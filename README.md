@@ -17,21 +17,6 @@ The core produces draw data and does not depend on a window system or a graphics
 - The core outputs `DrawData`, a list of triangles that any renderer can draw.
 - Backends: SDL3 and SDL2 for windows and input, OpenGL 3.3 core / ES 3.0 and a software renderer for drawing.
 
-## Usage example
-
-The following example creates a window with a few widgets.
-
-```cpp
-ui.newFrame();
-ui.begin("Settings");
-if (ui.button("Save", {.cls = "primary"})) save();
-ui.checkbox("Anti-aliasing", aa);
-ui.slider("Volume", volume, 0.f, 1.f);
-ui.inputText("Name", name);
-ui.end();
-const cx::gui::DrawData& d = ui.render();
-```
-
 | Dark | Light |
 |---|---|
 | ![dark](docs/01_dark.png) | ![light](docs/04_light.png) |

@@ -17,21 +17,6 @@ gui는 C++20 즉시 모드(immediate mode) GUI 라이브러리입니다.
 - 코어는 삼각형 목록인 `DrawData`를 출력합니다. 렌더러는 이 목록을 그리기만 하면 됩니다.
 - 백엔드: 창과 입력은 SDL3, SDL2, 그리기는 OpenGL 3.3 core / ES 3.0과 소프트웨어 렌더러.
 
-## 사용 예제
-
-다음 예제에서는 창 하나에 위젯 몇 개를 만듭니다.
-
-```cpp
-ui.newFrame();
-ui.begin("Settings");
-if (ui.button("Save", {.cls = "primary"})) save();
-ui.checkbox("Anti-aliasing", aa);
-ui.slider("Volume", volume, 0.f, 1.f);
-ui.inputText("Name", name);
-ui.end();
-const cx::gui::DrawData& d = ui.render();
-```
-
 | 다크 | 라이트 |
 |---|---|
 | ![dark](docs/01_dark.png) | ![light](docs/04_light.png) |
