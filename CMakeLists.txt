@@ -117,6 +117,13 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_core PRIVATE cx_gui_software)
   add_test(NAME cx_gui_core COMMAND cx_gui_test_core)
 
+  if(TARGET cx_gui_sdl3)
+    add_executable(cx_gui_test_window tests/test_window.cpp)
+    target_link_libraries(cx_gui_test_window PRIVATE cx_gui_sdl3)
+    add_test(NAME cx_gui_window COMMAND cx_gui_test_window)
+    set_tests_properties(cx_gui_window PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy")
+  endif()
+
   # Headless OpenGL test (EGL pbuffer): compares the GL output with the CPU rasteriser.
   find_library(CX_GUI_EGL_LIB NAMES EGL)
   find_library(CX_GUI_GL_LIB NAMES GL OpenGL)

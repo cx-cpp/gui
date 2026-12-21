@@ -9,12 +9,17 @@
 #include <vector>
 
 #include "cx/gui/context.h"
+#include "cx/gui/window.h"
 
 namespace cx::gui::sdl3 {
+
+// The SDL_Window* of a cx::gui::Window.
+SDL_Window* sdlWindow(const Window& window);
 
 class Backend {
 public:
     Backend(SDL_Window* window, SDL_Renderer* renderer = nullptr);
+    Backend(const Window& window, SDL_Renderer* renderer = nullptr) : Backend(sdlWindow(window), renderer) {}
     ~Backend();
     Backend(const Backend&) = delete;
     Backend& operator=(const Backend&) = delete;
