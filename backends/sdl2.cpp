@@ -8,11 +8,11 @@ namespace cx::gui::sdl2 {
 Backend::Backend(SDL_Window* window, SDL_Renderer* renderer) : window_(window), renderer_(renderer) {
     last_ticks_ = SDL_GetPerformanceCounter();
     SDL_StopTextInput();  // started on demand while a text field has focus
-    cursors_[std::to_underlying(Cursor::Arrow)] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
-    cursors_[std::to_underlying(Cursor::IBeam)] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
-    cursors_[std::to_underlying(Cursor::ResizeEW)] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEWE);
-    cursors_[std::to_underlying(Cursor::ResizeNS)] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENS);
-    cursors_[std::to_underlying(Cursor::ResizeNWSE)] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENWSE);
+    cursors_[(int)Cursor::Arrow] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_ARROW);
+    cursors_[(int)Cursor::IBeam] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_IBEAM);
+    cursors_[(int)Cursor::ResizeEW] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZEWE);
+    cursors_[(int)Cursor::ResizeNS] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENS);
+    cursors_[(int)Cursor::ResizeNWSE] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_SIZENWSE);
 }
 
 Backend::~Backend() {
@@ -167,7 +167,7 @@ const DrawData& Backend::finishFrame(Context& ui) {
     const DrawData& d = ui.render();
     if (ui.cursor() != cursor_ || !SDL_GetCursor()) {
         cursor_ = ui.cursor();
-        if (cursors_[std::to_underlying(cursor_)]) SDL_SetCursor(cursors_[std::to_underlying(cursor_)]);
+        if (cursors_[(int)cursor_]) SDL_SetCursor(cursors_[(int)cursor_]);
     }
     // Text input / IME: on while a text field has focus, with the candidate window next to the caret.
     if (ui.wantTextInput()) {

@@ -227,11 +227,11 @@ bool Context::listBox(const char* id, int& selected, const std::vector<std::stri
     // Keyboard: only while this list has focus (a click on a row gives it focus).
     ID cid = makeId(id);
     if (focus_id_ == cid && n > 0) {
-        int delta = frame_keys_[std::to_underlying(Key::Down)] - frame_keys_[std::to_underlying(Key::Up)];
+        int delta = frame_keys_[(int)Key::Down] - frame_keys_[(int)Key::Up];
         int ns = selected;
         if (delta != 0) ns = selected < 0 ? 0 : std::clamp(selected + delta, 0, n - 1);
-        if (frame_keys_[std::to_underlying(Key::Home)]) ns = 0;
-        if (frame_keys_[std::to_underlying(Key::End)]) ns = n - 1;
+        if (frame_keys_[(int)Key::Home]) ns = 0;
+        if (frame_keys_[(int)Key::End]) ns = n - 1;
         if (ns != selected) {
             selected = ns;
             changed = scroll_to = true;

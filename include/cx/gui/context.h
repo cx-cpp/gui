@@ -4,7 +4,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <utility>
 #include <vector>
 
 #include "draw.h"
@@ -41,7 +40,7 @@ struct IO {
 
     void addChar(uint32_t cp) { chars_.push_back(cp); }
     void addUtf8(std::string_view s);
-    void addKey(Key k) { ++keys_[std::to_underlying(k)]; }  // counted, so several presses in one frame all count
+    void addKey(Key k) { ++keys_[(int)k]; }  // counted, so several presses in one frame all count
     void setComposition(std::string_view utf8, int cursor_chars) {
         composition = std::string(utf8);
         composition_cursor = cursor_chars;
@@ -50,7 +49,7 @@ struct IO {
 private:
     friend class Context;
     std::vector<uint32_t> chars_;
-    int keys_[std::to_underlying(Key::Count)] = {};
+    int keys_[(int)Key::Count] = {};
 };
 
 // Per-widget options. `cls` picks style classes ("primary", "danger muted", ...).
@@ -203,7 +202,7 @@ private:
     Vec2 prev_mouse_{0, 0};
     Vec2 mouse_delta_{0, 0};
     std::vector<uint32_t> frame_chars_;
-    int frame_keys_[std::to_underlying(Key::Count)] = {};
+    int frame_keys_[(int)Key::Count] = {};
     float frame_wheel_ = 0, frame_wheel_x_ = 0;
     Cursor cursor_ = Cursor::Arrow;
     bool ime_active_ = false;

@@ -1,6 +1,6 @@
 # gui
 
-A C++23 GUI library (prototype) that needs no runtime. Like Dear ImGui, a few lines of code produce a UI, and
+A C++20 GUI library (prototype) that needs no runtime. Like Dear ImGui, a few lines of code produce a UI, and
 **the design of every widget can be changed with CSS-like rules or through a C++ API.**
 
 ```cpp
@@ -21,9 +21,6 @@ const cx::gui::DrawData& d = ui.render();   // a list of triangles; any renderer
 | ![editor](docs/09_editor_select_all.png) | ![wrap](docs/12_notes_wrap_undo.png) |
 
 ## Building
-
-Requires CMake 3.21 or newer and a C++23 compiler with `<expected>`: GCC 13+ or Clang 19+. Clang 18 is not
-supported: it reports `__cpp_concepts` as 201907, so libstdc++ 13 leaves `<expected>` empty.
 
 ```
 cmake -S . -B build -G Ninja
