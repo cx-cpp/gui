@@ -11,7 +11,6 @@
 
 - [라이브러리 사용](#라이브러리-사용)
 - [백엔드](#백엔드)
-- [라이브러리 개발](#라이브러리-개발)
 - [제한 사항](#제한-사항)
 
 ## 라이브러리 사용
@@ -29,13 +28,6 @@ gui를 윈도우 시스템이나 렌더러에 연결하는 개발자를 위한 �
 - [SDL 백엔드](backends/sdl.ko.md): SDL3 또는 SDL2를 통한 창, 입력, IME, 클립보드, 커서.
 - [OpenGL 백엔드](backends/opengl.ko.md): OpenGL 3.3 core 또는 OpenGL ES 3.0으로 `DrawData` 그리기.
 - [사용자 정의 백엔드](backends/custom.ko.md): 백엔드가 받는 데이터와 제공해야 하는 입력.
-
-## 라이브러리 개발
-
-이 저장소를 수정하는 개발자를 위한 문서입니다.
-
-- [빌드와 테스트](development/build-and-test.ko.md): 빌드, 테스트, 데모, 스크린샷, CMake 옵션.
-- [소스 구조](development/source-layout.ko.md): 디렉터리, 소스 파일, 이름 규칙.
 
 ## 제한 사항
 

@@ -193,5 +193,4 @@ Both backends can also draw with SDL_Renderer.
 - [Documentation index](docs/index.md): all documents, grouped by reader.
 - [Using the library](docs/index.md#using-the-library): windows, text input and styles.
 - [Backends](docs/index.md#backends): SDL, OpenGL and custom backends.
-- [Developing the library](docs/index.md#developing-the-library): build, tests and source layout.
 - [Limitations](docs/limitations.md): features that are not available.

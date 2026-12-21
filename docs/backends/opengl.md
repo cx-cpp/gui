@@ -49,4 +49,4 @@ See [Drawing with another renderer](sdl.md#drawing-with-another-renderer).
 
 - The UI works in window coordinates. `render` maps `data.display_size` onto the whole framebuffer, so HiDPI needs no extra scaling.
 - `get_proc` can be `SDL_GL_GetProcAddress`, `glfwGetProcAddress`, `eglGetProcAddress` or any function of the type `void* (*)(const char*)`.
-- The output matches the software renderer. `cx_gui_test_gl` checks this. See [Build and test](../development/build-and-test.md#tests).
+- The output matches the software renderer.

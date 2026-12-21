@@ -49,4 +49,4 @@ SDL 창에서는 렌더러 없이 백엔드를 사용합니다.
 
 - UI는 창 좌표로 동작합니다. `render`는 `data.display_size`를 프레임버퍼 전체에 대응시키므로 HiDPI에서도 추가 스케일링이 필요 없습니다.
 - `get_proc`에는 `SDL_GL_GetProcAddress`, `glfwGetProcAddress`, `eglGetProcAddress` 등 `void* (*)(const char*)` 형식의 함수를 사용합니다.
-- 출력은 소프트웨어 렌더러와 일치하며, `cx_gui_test_gl`이 이를 검사합니다. [빌드와 테스트](../development/build-and-test.ko.md#테스트)를 참고하세요.
+- 출력은 소프트웨어 렌더러와 일치합니다.
