@@ -105,9 +105,8 @@ target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
-    SDL_Window* win = SDL_CreateWindow("hello", 480, 300, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    SDL_Renderer* ren = SDL_CreateRenderer(win, nullptr);
+    cx::gui::Window window("hello", 480, 300);
+    if (!window.ok()) return 1;
 
     cx::gui::Context ui;
     if (!font || !ui.fonts.addFontFromFile(font)) {
@@ -115,32 +114,35 @@ int main(int argc, char** argv) {
         return 1;
     }
     ui.style.addCss(cx::gui::theme::dark());
-    cx::gui::sdl3::Backend backend(win, ren);
 
-    int clicks = 0;
-    for (bool running = true; running;) {
-        for (SDL_Event e; SDL_PollEvent(&e);) {
-            if (e.type == SDL_EVENT_QUIT) running = false;
-            backend.processEvent(ui, e);
+    SDL_Renderer* ren = SDL_CreateRenderer(cx::gui::sdl3::sdlWindow(window), nullptr);
+    {
+        cx::gui::sdl3::Backend backend(window, ren);
+        int clicks = 0;
+        for (bool running = true; running;) {
+            for (SDL_Event e; SDL_PollEvent(&e);) {
+                if (e.type == SDL_EVENT_QUIT) running = false;
+                backend.processEvent(ui, e);
+            }
+            backend.newFrame(ui);
+            ui.newFrame();
+            if (ui.begin("Hello")) {
+                if (ui.button("Click me")) ++clicks;
+                ui.label("Clicked " + std::to_string(clicks) + " times");
+                ui.end();
+            }
+            SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
+            SDL_RenderClear(ren);
+            backend.render(ui);
+            SDL_RenderPresent(ren);
         }
-        backend.newFrame(ui);
-        ui.newFrame();
-        if (ui.begin("Hello")) {
-            if (ui.button("Click me")) ++clicks;
-            ui.label("Clicked " + std::to_string(clicks) + " times");
-            ui.end();
-        }
-        SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
-        SDL_RenderClear(ren);
-        backend.render(ui);
-        SDL_RenderPresent(ren);
     }
     SDL_DestroyRenderer(ren);
-    SDL_DestroyWindow(win);
-    SDL_Quit();
 }
 ```
 
+- `cx::gui::Window window(title, width, height)`가 창을 만듭니다. SDL의 비디오 서브시스템을 시작하고, 소멸자가 창을 닫습니다.
+- `SDL_Renderer`는 예제의 안쪽 블록처럼 `Backend`보다 나중에 해제합니다. `Window`는 `main`이 끝날 때 닫힙니다.
 - 폰트 경로는 첫 번째 인자나 `CX_GUI_FONT`에서 읽습니다. 라이브러리에는 폰트가 포함되어 있지 않습니다.
 - `ui.style.addCss(cx::gui::theme::dark())`는 내장 다크 테마를 적용합니다. 테마가 없으면 위젯에 배경과 테두리가 없습니다.
 - `backend.newFrame(ui)`는 화면 크기, Shift와 Ctrl 상태, 클립보드, 프레임 시간을 설정합니다. `ui.newFrame()`보다 먼저 호출합니다.

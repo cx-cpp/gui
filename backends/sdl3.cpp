@@ -10,7 +10,7 @@ struct Window::Impl {
     std::string error;
 };
 
-Window::Window(const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
+Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         impl_->error = SDL_GetError();
         return;
@@ -19,7 +19,12 @@ Window::Window(const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
     SDL_WindowFlags flags = 0;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
     if (o.high_dpi) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
-    impl_->window = SDL_CreateWindow(o.title ? o.title : "", o.width, o.height, flags);
+    if (o.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
+    if (o.borderless) flags |= SDL_WINDOW_BORDERLESS;
+    if (o.maximized) flags |= SDL_WINDOW_MAXIMIZED;
+    if (o.always_on_top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
+    if (o.transparent) flags |= SDL_WINDOW_TRANSPARENT;
+    impl_->window = SDL_CreateWindow(title ? title : "", width, height, flags);
     if (!impl_->window) impl_->error = SDL_GetError();
 }
 
@@ -31,6 +36,14 @@ Window::~Window() {
 bool Window::ok() const { return impl_->window != nullptr; }
 const std::string& Window::error() const { return impl_->error; }
 void* Window::handle() const { return impl_->window; }
+
+void Window::setPosition(int x, int y) {
+    if (impl_->window) SDL_SetWindowPosition(impl_->window, x, y);
+}
+
+void Window::setMinSize(int width, int height) {
+    if (impl_->window) SDL_SetWindowMinimumSize(impl_->window, width, height);
+}
 
 }  // namespace cx::gui
 

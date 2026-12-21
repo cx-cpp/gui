@@ -25,6 +25,7 @@ gui로 UI를 만드는 방법과 gui를 윈도우 시스템이나 렌더러에 �
   - [1. CSS](#1-css)
   - [2. C++](#2-c)
 - [SDL 백엔드](#sdl-백엔드)
+  - [운영체제 창](#운영체제-창)
   - [프레임 순서](#프레임-순서)
   - [함수](#함수)
   - [다른 렌더러로 그리기](#다른-렌더러로-그리기)
@@ -332,6 +333,41 @@ SDL3와 SDL2 사이를 바꿀 때는 include와 네임스페이스만 바꿉니�
 - 텍스트 필드에 포커스가 있는 동안 SDL 텍스트 입력을 시작하고 멈추며, IME 후보 창을 캐럿 옆에 배치합니다.
 - `SDL_Renderer`로 `DrawData`를 그립니다.
 
+### 운영체제 창
+
+```cpp
+cx::gui::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
+if (!window.ok()) return 1;
+```
+
+`cx::gui::Window`(`<cx/gui/window.h>`)는 운영체제 창을 만듭니다.
+`cx::gui_sdl3`에 포함되어 있으므로 SDL3가 필요합니다. SDL2 백엔드에는 없습니다.
+생성자는 제목과 픽셀 단위 크기를 받고, 옵션은 마지막 인자로 선택적으로 전달합니다.
+기본값과 다른 옵션만 적습니다.
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `resizable` | `true` | `false`이면 크기 조절을 끕니다 |
+| `high_dpi` | `true` | HiDPI 화면에서 실제 픽셀 크기를 사용합니다 |
+| `fullscreen` | `false` | 화면 전체를 채웁니다 |
+| `borderless` | `false` | 제목줄과 테두리가 없습니다 |
+| `maximized` | `false` | 최대화된 상태로 시작합니다 |
+| `always_on_top` | `false` | 다른 창 위에 고정됩니다 |
+| `transparent` | `false` | 배경이 투명한 창 |
+
+| 함수 | 설명 |
+|---|---|
+| `ok()` | SDL이나 창을 시작하지 못하면 `false`입니다 |
+| `error()` | 실패했을 때 SDL의 메시지 |
+| `setPosition(x, y)` | 창을 옮깁니다 |
+| `setMinSize(width, height)` | 사용자가 줄일 수 있는 가장 작은 크기를 정합니다 |
+| `handle()` | `SDL_Window*`를 `void*`로 반환합니다 |
+
+- 생성자는 SDL의 비디오 서브시스템을 시작하고, 소멸자는 창을 닫고 서브시스템을 멈춥니다.
+- `SDL_CreateRenderer` 같은 SDL 호출에는 `sdl3::sdlWindow(window)`가 반환하는 `SDL_Window*`를 사용합니다.
+- `sdl3::Backend`는 `Window`를 바로 받습니다.
+- `SDL_Renderer`와 `Backend`는 `Window`보다 먼저 해제합니다.
+
 ### 프레임 순서
 
 한 프레임에서 함수를 다음 순서로 호출합니다.
@@ -347,7 +383,7 @@ SDL3와 SDL2 사이를 바꿀 때는 include와 네임스페이스만 바꿉니�
 
 | 함수 | 설명 |
 |---|---|
-| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `render`로 그리려면 렌더러를 전달합니다 |
+| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::Window` 또는 `SDL_Window*`입니다.<br>`render`로 그리려면 렌더러를 전달합니다 |
 | `processEvent(ui, e)` | SDL 이벤트 하나를 처리합니다.<br>UI가 이벤트를 필요로 하면 `true`를 반환합니다. 마우스가 창 위에 있거나, 위젯을 끌고 있거나, 텍스트 필드에 포커스가 있는 경우입니다.<br>이때 애플리케이션은 자체 처리를 건너뛸 수 있습니다 |
 | `newFrame(ui)` | 화면 크기와 프레임 시간을 설정합니다. Shift와 Ctrl 상태를 설정하고 클립보드를 연결합니다.<br>`ui.newFrame()` 바로 앞에서 호출합니다 |
 | `render(ui)` | `finishFrame`을 호출한 뒤 렌더러의 내용 위에 UI를 그립니다.<br>`SDL_Renderer`가 없으면 아무것도 그리지 않습니다 |

@@ -25,6 +25,7 @@ How to build a UI with gui and how to connect gui to a window system or a render
   - [1. CSS](#1-css)
   - [2. C++](#2-c)
 - [SDL backend](#sdl-backend)
+  - [OS window](#os-window)
   - [Frame order](#frame-order)
   - [Functions](#functions)
   - [Drawing with another renderer](#drawing-with-another-renderer)
@@ -332,6 +333,41 @@ The backend does the following:
 - Starts and stops the SDL text input while a text field has focus, and places the IME candidate window at the caret.
 - Draws `DrawData` with `SDL_Renderer`.
 
+### OS window
+
+```cpp
+cx::gui::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
+if (!window.ok()) return 1;
+```
+
+`cx::gui::Window` (`<cx/gui/window.h>`) creates the OS window.
+It is part of `cx::gui_sdl3`, so it needs SDL3. The SDL2 backend does not have it.
+The constructor takes the title and the size in pixels, and the options as an optional last argument.
+Write only the options that differ from the default.
+
+| Option | Default | Description |
+|---|---|---|
+| `resizable` | `true` | `false` disables resizing |
+| `high_dpi` | `true` | Uses the real pixel size on HiDPI screens |
+| `fullscreen` | `false` | Fills the whole screen |
+| `borderless` | `false` | No title bar and no border |
+| `maximized` | `false` | Starts maximized |
+| `always_on_top` | `false` | Stays above other windows |
+| `transparent` | `false` | Window with a transparent buffer |
+
+| Function | Description |
+|---|---|
+| `ok()` | `false` if SDL or the window could not be started |
+| `error()` | The message of SDL for a failure |
+| `setPosition(x, y)` | Moves the window |
+| `setMinSize(width, height)` | Sets the smallest size the user can resize to |
+| `handle()` | The `SDL_Window*` as `void*` |
+
+- The constructor starts SDL's video subsystem, and the destructor closes the window and stops it.
+- `sdl3::sdlWindow(window)` returns the `SDL_Window*` for SDL calls such as `SDL_CreateRenderer`.
+- `sdl3::Backend` accepts a `Window` directly.
+- Destroy the `SDL_Renderer` and the `Backend` before the `Window`.
+
 ### Frame order
 
 A frame calls the functions in this order:
@@ -347,7 +383,7 @@ The complete loop is in the example of the [README](../README.md#example).
 
 | Function | Description |
 |---|---|
-| `Backend(window, renderer = nullptr)` | Creates the backend. Pass a renderer to draw with `render` |
+| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
 | `processEvent(ui, e)` | Handles one SDL event.<br>Returns `true` if the UI wants the event: the mouse is over a window, a widget is being dragged, or a text field has focus.<br>The application can skip its own handling then |
 | `newFrame(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |
 | `render(ui)` | Calls `finishFrame`, then draws the UI on top of the renderer content.<br>Without an `SDL_Renderer`, it draws nothing |

@@ -16,7 +16,7 @@ static int checks = 0, failures = 0;
 
 int main() {
     {
-        cx::gui::Window window({.title = "test", .width = 320, .height = 200});
+        cx::gui::Window window("test", 320, 200);
         CHECK(window.ok());
         CHECK(window.error().empty());
         CHECK(window.handle() != nullptr);
@@ -26,7 +26,10 @@ int main() {
         SDL_GetWindowSize(w, &width, &height);
         CHECK(width == 320 && height == 200);
         CHECK(std::string(SDL_GetWindowTitle(w)) == "test");
-        CHECK((SDL_GetWindowFlags(w) & SDL_WINDOW_RESIZABLE) != 0);
+        const SDL_WindowFlags f = SDL_GetWindowFlags(w);
+        CHECK((f & SDL_WINDOW_RESIZABLE) != 0);
+        CHECK((f & SDL_WINDOW_BORDERLESS) == 0);
+        CHECK((f & SDL_WINDOW_ALWAYS_ON_TOP) == 0);
 
         SDL_Renderer* ren = SDL_CreateRenderer(w, nullptr);
         CHECK(ren != nullptr);
@@ -45,18 +48,31 @@ int main() {
     CHECK((SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) == 0);  // the destructor stopped the video subsystem
 
     {
-        cx::gui::Window second({.resizable = false, .high_dpi = false});
-        CHECK(second.ok());
-        CHECK((SDL_GetWindowFlags(cx::gui::sdl3::sdlWindow(second)) & SDL_WINDOW_RESIZABLE) == 0);
+        cx::gui::Window w("options", 200, 100, {.resizable = false, .high_dpi = false, .borderless = true, .always_on_top = true});
+        CHECK(w.ok());
+        const SDL_WindowFlags f = SDL_GetWindowFlags(cx::gui::sdl3::sdlWindow(w));
+        CHECK((f & SDL_WINDOW_RESIZABLE) == 0);
+        CHECK((f & SDL_WINDOW_BORDERLESS) != 0);
+        CHECK((f & SDL_WINDOW_ALWAYS_ON_TOP) != 0);
+        CHECK((f & SDL_WINDOW_HIGH_PIXEL_DENSITY) == 0);
     }
 
     {
-        cx::gui::Window plain("plain", 400, 300);
-        CHECK(plain.ok());
-        int width = 0, height = 0;
-        SDL_GetWindowSize(cx::gui::sdl3::sdlWindow(plain), &width, &height);
-        CHECK(width == 400 && height == 300);
-        CHECK((SDL_GetWindowFlags(cx::gui::sdl3::sdlWindow(plain)) & SDL_WINDOW_RESIZABLE) != 0);
+        cx::gui::Window w("size", 400, 300);
+        CHECK(w.ok());
+        w.setPosition(50, 60);
+        w.setMinSize(250, 150);
+        SDL_Window* sw = cx::gui::sdl3::sdlWindow(w);
+        int x = 0, y = 0, mw = 0, mh = 0;
+        SDL_GetWindowPosition(sw, &x, &y);
+        SDL_GetWindowMinimumSize(sw, &mw, &mh);
+        CHECK(x == 50 && y == 60);
+        CHECK(mw == 250 && mh == 150);
+    }
+
+    {
+        cx::gui::Window w("every option", 200, 100, {.fullscreen = true, .maximized = true, .transparent = true});
+        CHECK(w.ok());
     }
 
     {
@@ -65,6 +81,8 @@ int main() {
         CHECK(!bad.ok());
         CHECK(!bad.error().empty());
         CHECK(bad.handle() == nullptr);
+        bad.setPosition(1, 2);  // no window: must not crash
+        bad.setMinSize(1, 2);
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     }
 

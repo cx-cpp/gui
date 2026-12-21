@@ -7,18 +7,21 @@
 
 namespace cx::gui {
 
+// On/off settings applied when the window is created. Write only the ones that differ from the default:
+//   Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
 struct WindowOptions {
-    const char* title = "gui";
-    int width = 640;
-    int height = 480;
     bool resizable = true;
     bool high_dpi = true;  // use the real pixel size on HiDPI screens (see sdl3::Backend::framebufferSize())
+    bool fullscreen = false;
+    bool borderless = false;
+    bool maximized = false;
+    bool always_on_top = false;
+    bool transparent = false;
 };
 
 class Window {
 public:
-    explicit Window(const WindowOptions& options = {});
-    Window(const char* title, int width, int height) : Window(WindowOptions{.title = title, .width = width, .height = height}) {}
+    Window(const char* title, int width, int height, const WindowOptions& options = {});
     ~Window();
     Window(const Window&) = delete;
     Window& operator=(const Window&) = delete;
@@ -27,6 +30,9 @@ public:
     const std::string& error() const;
     // The SDL_Window*. Use sdl3::sdlWindow(window) from <cx/gui/backend/sdl3.h> to get the typed pointer.
     void* handle() const;
+
+    void setPosition(int x, int y);
+    void setMinSize(int width, int height);
 
 private:
     struct Impl;
