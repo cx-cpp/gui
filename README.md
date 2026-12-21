@@ -57,6 +57,156 @@ are static, so it is the only DLL the demo needs besides the Visual C++ runtime.
 `C:/Windows/Fonts`; set `CX_GUI_FONT` to a font file to use another one. Sources are UTF-8, so the build passes `/utf-8`
 to MSVC. Only 64-bit Windows has been considered: the OpenGL function pointers are declared without `APIENTRY`.
 
+## Quick start: a new project
+
+Start from an empty folder that will hold your own program:
+
+```
+hello_gui/
+  CMakeLists.txt
+  main.cpp
+  external/gui/        <- the library (step 1, option A or B)
+```
+
+### 1. Get the library (pick one)
+
+**A. Clone it into your project.** The library has no dependencies besides an optional SDL.
+
+```
+cd hello_gui
+git clone https://github.com/cx-cpp/gui external/gui
+```
+
+**B. Add it as a git submodule** (your repository then records which version you use).
+
+```
+cd hello_gui
+git submodule add https://github.com/cx-cpp/gui external/gui
+```
+
+On a fresh clone of your own project, fetch the submodule with `git clone --recurse-submodules <url>`
+(or `git submodule update --init` afterwards).
+
+**C. Let CMake download it.** No clone and no `external/` folder; see the `CMakeLists.txt` below.
+
+### 2. `CMakeLists.txt`
+
+With option A or B:
+
+```cmake
+cmake_minimum_required(VERSION 3.21)
+project(hello_gui LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)               # your own code needs C++20 too (the library's headers use it)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+add_subdirectory(external/gui)           # defines cx::gui, cx::gui_sdl3, ...
+
+add_executable(hello_gui main.cpp)
+target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
+```
+
+With option C, replace the `add_subdirectory` line with:
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(gui
+  GIT_REPOSITORY https://github.com/cx-cpp/gui.git
+  GIT_TAG main                           # pin a commit hash here for reproducible builds
+  GIT_SHALLOW ON)
+FetchContent_MakeAvailable(gui)
+```
+
+Which targets to link (the full list is in the table below): `cx::gui` is always needed. Add `cx::gui_sdl3`
+(or `cx::gui_sdl2`) for a window, input and IME, and `cx::gui_gl` if you draw with OpenGL. To only produce `DrawData`
+for your own engine, link `cx::gui` alone.
+
+On Windows also copy the SDL DLL next to your executable (the library does this for its own demo):
+
+```cmake
+if(WIN32)
+  add_custom_command(TARGET hello_gui POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:hello_gui> $<TARGET_FILE_DIR:hello_gui>
+    COMMAND_EXPAND_LISTS)
+endif()
+```
+
+### 3. `main.cpp`
+
+A window with one button, drawn through SDL_Renderer:
+
+```cpp
+#include <SDL3/SDL_main.h>
+
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <cx/gui/backend/sdl3.h>
+#include <cx/gui/gui.h>
+
+int main(int argc, char** argv) {
+    const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");  // path to a .ttf / .otf file
+    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
+    SDL_Window* win = SDL_CreateWindow("hello", 480, 300, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
+    SDL_Renderer* ren = SDL_CreateRenderer(win, nullptr);
+
+    cx::gui::Context ui;
+    if (!font || !ui.fonts.addFontFromFile(font)) {
+        std::fprintf(stderr, "usage: hello_gui <font.ttf>   (or set CX_GUI_FONT)\n");
+        return 1;
+    }
+    ui.style.addCss(cx::gui::theme::dark());
+    cx::gui::sdl3::Backend backend(win, ren);
+
+    int clicks = 0;
+    for (bool running = true; running;) {
+        for (SDL_Event e; SDL_PollEvent(&e);) {
+            if (e.type == SDL_EVENT_QUIT) running = false;
+            backend.processEvent(ui, e);
+        }
+        backend.newFrame(ui);
+        ui.newFrame();
+        if (ui.begin("Hello")) {
+            if (ui.button("Click me")) ++clicks;
+            ui.label("Clicked " + std::to_string(clicks) + " times");
+            ui.end();
+        }
+        SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
+        SDL_RenderClear(ren);
+        backend.render(ui);
+        SDL_RenderPresent(ren);
+    }
+    SDL_DestroyRenderer(ren);
+    SDL_DestroyWindow(win);
+    SDL_Quit();
+}
+```
+
+### 4. Build and run
+
+```
+cmake -S . -B build -G Ninja -DCMAKE_PREFIX_PATH=/path/to/SDL3    # the prefix is only needed if SDL3 is not installed system-wide
+cmake --build build
+./build/hello_gui /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf    # any .ttf or .otf file
+```
+
+On Windows with SDL3 from vcpkg (`vcpkg install sdl3:x64-windows`), in a Visual Studio command prompt:
+
+```
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+build\Release\hello_gui.exe C:\Windows\Fonts\malgun.ttf
+```
+
+### If it does not work
+
+| Message | Cause and fix |
+|---|---|
+| `Target "hello_gui" links to: cx::gui_sdl3 ... but the target was not found` (CMake prints it on several lines) | SDL3 was not found, so the SDL3 backend was skipped. Look for `SDL3 not found: skipping cx_gui_sdl3` in the CMake output, then pass `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` (or `-DSDL3_DIR=<folder with SDL3Config.cmake>`). To use SDL2 instead, link `cx::gui_sdl2` and include `<cx/gui/backend/sdl2.h>`. |
+| `usage: hello_gui <font.ttf>` | The library ships no font. Pass a font file as the first argument or set `CX_GUI_FONT`. For Korean text use a font that has Hangul, e.g. `malgun.ttf` on Windows or NanumGothic on Linux. |
+| Compile errors in the library headers, for example `defaulted 'operator==' ... only available with '-std=c++20'` | Your project is compiled below C++20. Set `CMAKE_CXX_STANDARD` to 20 or higher. |
+| Korean string literals in your own source come out garbled with MSVC | Add `if(MSVC) add_compile_options(/utf-8) endif()` to your `CMakeLists.txt`; the library sets this only for its own files. |
+
 ## Using it in a project
 
 ```cmake
@@ -162,6 +312,11 @@ gl.render(d, ui.fonts, framebuffer_width, framebuffer_height);   // draws into t
 ## Changing the design
 
 There are three ways to do it, and all of them use the same rule system.
+
+CSS is optional. Every widget gets its look from a rule system; CSS text is one way to write the rules, and the
+built-in `theme::dark()` and `theme::light()` are written in it. You do not have to write any CSS yourself:
+add a built-in theme and change what you want from C++ (way 2 below). Without any theme the widgets have no
+backgrounds or borders and only the text and marks are drawn.
 
 **1. A CSS file** (live reload, no recompilation)
 
