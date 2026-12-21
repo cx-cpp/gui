@@ -7,13 +7,6 @@
 Features that gui does not provide.
 For developers who decide whether gui fits a project.
 
-## Contents
-
-- [Widgets](#widgets)
-- [Text](#text)
-- [Rendering](#rendering)
-- [Other](#other)
-
 ## Widgets
 
 - Combo boxes, tabs, trees and tables are not available.
