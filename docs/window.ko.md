@@ -10,6 +10,7 @@
 
 - [예제](#예제)
 - [옵션](#옵션)
+- [제목줄](#제목줄)
 - [크기 조절](#크기-조절)
 - [창 정보](#창-정보)
 - [하위 영역](#하위-영역)
@@ -18,7 +19,7 @@
 
 ## 예제
 
-다음 프로그램은 라이브러리의 모든 위젯을 두 개의 창에 보여 줍니다.
+다음 프로그램은 라이브러리의 모든 위젯을 세 개의 창에 보여 줍니다.
 
 ![창 예제](window_example.png)
 
@@ -36,7 +37,7 @@ using namespace cx::gui;
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    Window window("gui example", 760, 420);
+    Window window("gui example", 760, 460);
     if (!window.ok()) return 1;
 
     Context ui;
@@ -49,7 +50,7 @@ int main(int argc, char** argv) {
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
 
-    bool enabled = true, more = true;
+    bool enabled = true, more = true, show_lists = true;
     float volume = 0.6f;
     int clicks = 0, file = 1;
     std::string name = "gui";
@@ -64,7 +65,7 @@ int main(int argc, char** argv) {
             backend.sync(ui);
             ui.newFrame();
 
-            if (ui.begin("Widgets", {.pos = {20, 20}, .width = 390})) {
+            if (ui.begin("Widgets", {.pos = {20, 20}, .width = 390, .collapsible = true})) {
                 ui.label("Buttons", {.cls = "muted"});
                 if (ui.button("Default")) ++clicks;
                 ui.sameLine();
@@ -76,6 +77,7 @@ int main(int argc, char** argv) {
                 ui.label("Clicked " + std::to_string(clicks) + " times");
                 ui.separator();
                 ui.checkbox("Enabled", enabled);
+                ui.checkbox("Show the lists window", show_lists);
                 ui.slider("Volume", volume, 0.f, 1.f, "%.2f");
                 ui.progress(volume);
                 ui.space(8);
@@ -83,7 +85,7 @@ int main(int argc, char** argv) {
                 ui.end();
             }
 
-            if (ui.begin("Text and lists", {.pos = {430, 20}, .width = 310})) {
+            if (ui.begin("Text and lists", {.pos = {430, 20}, .width = 310, .open = &show_lists})) {
                 ui.inputText("Name", name);
                 ui.inputMultiline("##notes", notes, {.width = -1, .height = 64});
                 ui.listBox("files", file, files, {.height = 80});
@@ -91,6 +93,11 @@ int main(int argc, char** argv) {
                     for (const std::string& line : log) ui.selectable(line.c_str(), false);
                     ui.endChild();
                 }
+                ui.end();
+            }
+
+            if (ui.begin("Status", {.pos = {20, 368}, .width = 390, .resizable = false, .title_bar = false})) {
+                ui.label(enabled ? "Ready" : "Disabled", {.cls = "muted"});
                 ui.end();
             }
 
@@ -108,6 +115,9 @@ int main(int argc, char** argv) {
 - `{.cls = "primary"}`와 `{.cls = "danger"}`는 스타일 클래스를 고릅니다. `{.disabled = true}`는 위젯을 비활성화합니다.
 - `slider(label, value, min, max, format)`는 `value`를 편집하고 `format`으로 표시합니다. `progress(fraction)`은 0에서 1 사이의 값을 받습니다.
 - `header(label, open)`은 클릭하면 `open`을 바꾸고 그 값을 반환합니다.
+- `.collapsible = true`는 제목줄에 화살표를 추가합니다. 창을 접으면 본문이 숨겨지고 `begin`은 `false`를 반환합니다.
+- `.open = &show_lists`는 닫기 버튼을 추가합니다. 누르면 `show_lists`가 `false`가 되고, 값이 다시 `true`가 될 때까지 창은 숨겨집니다.
+- `.title_bar = false`는 제목줄을 없앱니다. Status 창이 사용합니다.
 - 레이블에서 `##` 뒤의 글자는 ID에만 쓰이고 화면에는 표시되지 않습니다.
 - `{.width = -1}`은 줄의 남은 너비를 채웁니다.
 - `listBox`와 `beginChild`는 행이 영역보다 많으면 스크롤됩니다. [리스트 박스](#리스트-박스)와 [하위 영역](#하위-영역)을 참고하세요.
@@ -134,6 +144,27 @@ if (ui.begin("Log", {.width = 320, .max_height = 200})) {
 | `resizable` | `true` | `false`이면 크기 조절을 끕니다 |
 | `max_height` | `0` | `0`이면 높이가 내용을 따릅니다.<br>더 큰 값이면 높이를 제한하고, 넘치는 내용은 스크롤됩니다 |
 | `min_width` | `160` | 최소 너비(픽셀) |
+| `open` | `nullptr` | `bool`을 가리키는 포인터. 제목줄에 닫기 버튼을 추가합니다.<br>누르면 값이 `false`가 됩니다. 값이 `false`인 동안 창은 숨겨지고 `begin`은 `false`를 반환합니다 |
+| `collapsible` | `false` | 제목줄에 본문을 숨기고 보이는 화살표를 추가합니다.<br>창이 접혀 있는 동안 `begin`은 `false`를 반환합니다 |
+| `title_bar` | `true` | `false`이면 제목줄을 없애며, 제목, 닫기 버튼, 화살표, 끌어서 옮기기도 함께 없어집니다 |
+
+## 제목줄
+
+```cpp
+bool show = true;
+if (ui.begin("Tools", {.open = &show, .collapsible = true})) {
+    ui.label("Ready");
+    ui.end();
+}
+```
+
+- `open`은 닫기 버튼을, `collapsible`은 접기 화살표를 추가합니다. 함께 쓰거나 하나만 쓸 수 있습니다.
+- 창을 다시 열려면 `show`를 `true`로 바꿉니다. 예를 들어 다른 창의 체크박스에서 바꿉니다.
+- `begin`이 `false`를 반환하면 `end()`를 호출하지 않습니다. 접힌 창도 마찬가지입니다.
+- 창은 닫혀 있거나 접혀 있는 동안에도 위치, 크기, 스크롤 위치를 유지합니다.
+- 접힌 창은 제목줄만 보이며 크기를 조절할 수 없습니다.
+- 닫기 버튼과 화살표는 `grip` 규칙의 `mark` 색을 사용합니다. [스타일](usage.ko.md#속성)을 참고하세요.
+- 제목줄이 없으면 사용자가 창을 옮길 수 없고 `movable`은 효과가 없습니다.
 
 ## 크기 조절
 

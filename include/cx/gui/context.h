@@ -69,6 +69,9 @@ struct WindowOpts {
     bool resizable = true;     // grab the bottom-right corner or the right/bottom edge
     float max_height = 0;      // 0 = grow with the content; otherwise scroll beyond this height
     float min_width = 160;
+    bool* open = nullptr;      // non-null: a close button; clicking it sets *open = false. While *open is false the window is hidden and begin() returns false
+    bool collapsible = false;  // an arrow in the title bar hides the body; begin() returns false while collapsed
+    bool title_bar = true;     // false: no title bar (and so no close button, arrow or dragging)
 };
 
 // Cursor shape the UI wants right now; the backend applies it (see Context::cursor()).

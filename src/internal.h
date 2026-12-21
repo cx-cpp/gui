@@ -81,6 +81,10 @@ struct Context::Window {
     bool resizable = true;
     Vec2 rs_mouse{0, 0}, rs_size{0, 0};
     bool grip_hot = false;
+    // title bar
+    bool has_title = true, closable = false, collapsible = false, collapsed = false;
+    bool close_hot = false, arrow_hot = false;
+    Rect close_r, arrow_r;
     // scroll
     ScrollState sc;
     Rect content_clip;

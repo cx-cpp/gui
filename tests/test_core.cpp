@@ -1193,6 +1193,111 @@ static void testIme() {
     CHECK(f.text == "ab한");
 }
 
+static void testTitleBar() {
+    Context ui;
+    loadExampleFonts(ui.fonts);
+    ui.style.addCss(theme::dark());
+    ui.io.display_size = {800, 600};
+    bool open = true;
+    bool shown = false;
+    WindowOpts wo{.pos = {20, 20}, .width = 300, .open = &open, .collapsible = true};
+    auto frame = [&](int k = 1) {
+        for (int f = 0; f < k; ++f) {
+            ui.newFrame();
+            shown = ui.begin("T", wo);
+            if (shown) {
+                ui.label("hello");
+                ui.end();
+            }
+            ui.render();
+        }
+    };
+    auto info = [&] { WindowInfo wi; CHECK(ui.windowInfo("T", wi)); return wi; };
+    auto click = [&](Vec2 p) {
+        ui.io.mouse_pos = p;
+        frame(2);
+        ui.io.mouse_down[0] = true;
+        frame(2);
+        ui.io.mouse_down[0] = false;
+        frame(2);
+    };
+
+    frame(4);
+    CHECK(shown);
+    const float full_h = info().size.y;
+    CHECK(full_h > 45);
+
+    // the title bar is 40 px: the arrow is centred at x = 40 and the close button at x = 300
+    click({40, 40});
+    CHECK(!shown);
+    NEAR(info().size.y, 40, 0.5);
+    NEAR(info().size.x, 300, 0.5);
+    CHECK(info().max_scroll < 0.5f && info().max_scroll_x < 0.5f);
+    click({40, 40});
+    CHECK(shown);
+    NEAR(info().size.y, full_h, 0.5);
+
+    click({300, 40});
+    CHECK(!open);
+    frame(3);
+    CHECK(!shown);
+    open = true;
+    frame(3);
+    CHECK(shown);
+    NEAR(info().pos.x, 20, 0.5);
+
+    // dragging the title bar moves the window, and pressing on the buttons does not
+    ui.io.mouse_pos = {150, 30};
+    frame(2);
+    ui.io.mouse_down[0] = true;
+    frame(2);
+    ui.io.mouse_pos = {250, 80};
+    frame(3);
+    ui.io.mouse_down[0] = false;
+    frame(3);
+    NEAR(info().pos.x, 120, 1.0);
+    NEAR(info().pos.y, 70, 1.0);
+
+    // without a title bar there is no title, no buttons and no dragging
+    WindowOpts plain{.pos = {20, 20}, .width = 300, .open = &open, .collapsible = true, .title_bar = false};
+    bool pshown = false;
+    auto pframe = [&](int k = 1) {
+        for (int f = 0; f < k; ++f) {
+            ui.newFrame();
+            pshown = ui.begin("P", plain);
+            if (pshown) {
+                ui.label("hello");
+                ui.end();
+            }
+            ui.render();
+        }
+    };
+    pframe(4);
+    CHECK(pshown);
+    WindowInfo pi;
+    CHECK(ui.windowInfo("P", pi));
+    CHECK(pi.size.y < full_h - 30);
+    ui.io.mouse_pos = {300, 30};
+    pframe(2);
+    ui.io.mouse_down[0] = true;
+    pframe(2);
+    ui.io.mouse_down[0] = false;
+    pframe(2);
+    CHECK(open);
+    CHECK(pshown);
+    ui.io.mouse_pos = {150, 30};
+    pframe(2);
+    ui.io.mouse_down[0] = true;
+    pframe(2);
+    ui.io.mouse_pos = {250, 80};
+    pframe(3);
+    ui.io.mouse_down[0] = false;
+    pframe(3);
+    CHECK(ui.windowInfo("P", pi));
+    NEAR(pi.pos.x, 20, 0.5);
+    NEAR(pi.pos.y, 20, 0.5);
+}
+
 int main() {
     testScroll();
     testResize();
@@ -1211,6 +1316,7 @@ int main() {
     testIme();
     testUndoRedo();
     testWrap();
+    testTitleBar();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
