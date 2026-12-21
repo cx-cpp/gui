@@ -71,6 +71,17 @@ bool Renderer::ok() const { return impl_->renderer != nullptr; }
 const std::string& Renderer::error() const { return impl_->error; }
 void* Renderer::handle() const { return impl_->renderer; }
 
+void Renderer::fill(int r, int g, int b, int a) {
+    if (!impl_->renderer) return;
+    SDL_SetRenderDrawColor(impl_->renderer, static_cast<Uint8>(std::clamp(r, 0, 255)), static_cast<Uint8>(std::clamp(g, 0, 255)),
+                           static_cast<Uint8>(std::clamp(b, 0, 255)), static_cast<Uint8>(std::clamp(a, 0, 255)));
+    SDL_RenderClear(impl_->renderer);
+}
+
+void Renderer::show() {
+    if (impl_->renderer) SDL_RenderPresent(impl_->renderer);
+}
+
 SDL_Renderer* sdlRenderer(const Renderer& renderer) { return static_cast<SDL_Renderer*>(renderer.handle()); }
 
 SDL_Window* sdlWindow(const Window& window) { return static_cast<SDL_Window*>(window.handle()); }
@@ -169,7 +180,16 @@ bool Backend::processEvent(Context& ui, const SDL_Event& e) {
     }
 }
 
-void Backend::newFrame(Context& ui) {
+Events Backend::pollEvents(Context& ui) {
+    Events events;
+    for (SDL_Event e; SDL_PollEvent(&e);) {
+        if (e.type == SDL_EVENT_QUIT) events.close_ = true;
+        processEvent(ui, e);
+    }
+    return events;
+}
+
+void Backend::sync(Context& ui) {
     updateModifiers(ui.io);
     ui.io.ctrl |= ctrl_latch_;
     ui.io.shift |= shift_latch_;
@@ -216,7 +236,7 @@ void Backend::uploadAtlas(FontAtlas& atlas) {
     atlas_version_ = atlas.version();
 }
 
-void Backend::render(Context& ui) {
+void Backend::draw(Context& ui) {
     const DrawData& d = finishFrame(ui);
     if (!renderer_) return;
     if (d.vtx.empty()) return;

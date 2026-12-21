@@ -119,37 +119,32 @@ int main(int argc, char** argv) {
 
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
-    SDL_Renderer* ren = sdl::sdlRenderer(renderer);
     {
-        sdl::Backend backend(window, ren);
+        sdl::Backend backend(window, renderer);
         int clicks = 0;
-        for (bool running = true; running;) {
-            for (SDL_Event e; SDL_PollEvent(&e);) {
-                if (e.type == SDL_EVENT_QUIT) running = false;
-                backend.processEvent(ui, e);
-            }
-            backend.newFrame(ui);
+        while (!backend.pollEvents(ui).close()) {
+            backend.sync(ui);
             ui.newFrame();
             if (ui.begin("Hello")) {
                 if (ui.button("Click me")) ++clicks;
                 ui.label("Clicked " + std::to_string(clicks) + " times");
                 ui.end();
             }
-            SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
-            SDL_RenderClear(ren);
-            backend.render(ui);
-            SDL_RenderPresent(ren);
+            renderer.fill(11, 12, 15, 255);
+            backend.draw(ui);
+            renderer.show();
         }
     }
 }
 ```
 
 - `Window window(title, width, height)`가 창을 만듭니다. SDL의 비디오 서브시스템을 시작하고, 소멸자가 창을 닫습니다.
-- `sdl::Renderer renderer(window)`가 그 창에 그릴 렌더러를 만들고, `sdl::sdlRenderer(renderer)`가 `SDL_Renderer*`를 반환합니다. `Backend`는 예제의 안쪽 블록처럼 렌더러보다 먼저 해제합니다. 렌더러와 `Window`는 `main`이 끝날 때 닫힙니다.
+- `sdl::Renderer renderer(window)`가 그 창에 그릴 렌더러를 만들고, `sdl::Backend`가 그것을 바로 받습니다. `Backend`는 예제의 안쪽 블록처럼 렌더러보다 먼저 해제합니다. 렌더러와 `Window`는 `main`이 끝날 때 닫힙니다.
 - 폰트 경로는 첫 번째 인자나 `CX_GUI_FONT`에서 읽습니다. 라이브러리에는 폰트가 포함되어 있지 않습니다.
 - `ui.style.addCss(theme::dark())`는 내장 다크 테마를 적용합니다. 테마가 없으면 위젯에 배경과 테두리가 없습니다.
-- `backend.newFrame(ui)`는 화면 크기, Shift와 Ctrl 상태, 클립보드, 프레임 시간을 설정합니다. `ui.newFrame()`보다 먼저 호출합니다.
-- `backend.render(ui)`는 SDL_Renderer로 UI를 그립니다.
+- `backend.pollEvents(ui)`는 쌓여 있는 입력 이벤트를 꺼내서 UI에 넘깁니다. 사용자가 창 닫기를 요청하면 `.close()`가 `true`입니다.
+- `backend.sync(ui)`는 화면 크기, Shift와 Ctrl 상태, 클립보드, 프레임 시간을 설정합니다. `ui.newFrame()`보다 먼저 호출합니다.
+- `backend.draw(ui)`는 SDL_Renderer로 UI를 그립니다.
 
 ### 빌드와 실행
 

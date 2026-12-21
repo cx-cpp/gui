@@ -119,37 +119,32 @@ int main(int argc, char** argv) {
 
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
-    SDL_Renderer* ren = sdl::sdlRenderer(renderer);
     {
-        sdl::Backend backend(window, ren);
+        sdl::Backend backend(window, renderer);
         int clicks = 0;
-        for (bool running = true; running;) {
-            for (SDL_Event e; SDL_PollEvent(&e);) {
-                if (e.type == SDL_EVENT_QUIT) running = false;
-                backend.processEvent(ui, e);
-            }
-            backend.newFrame(ui);
+        while (!backend.pollEvents(ui).close()) {
+            backend.sync(ui);
             ui.newFrame();
             if (ui.begin("Hello")) {
                 if (ui.button("Click me")) ++clicks;
                 ui.label("Clicked " + std::to_string(clicks) + " times");
                 ui.end();
             }
-            SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
-            SDL_RenderClear(ren);
-            backend.render(ui);
-            SDL_RenderPresent(ren);
+            renderer.fill(11, 12, 15, 255);
+            backend.draw(ui);
+            renderer.show();
         }
     }
 }
 ```
 
 - `Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
-- `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::sdlRenderer(renderer)` returns its `SDL_Renderer*`. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
+- `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::Backend` takes it directly. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
-- `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
-- `backend.render(ui)` draws the UI with SDL_Renderer.
+- `backend.pollEvents(ui)` takes the pending input events and feeds them to the UI. `.close()` is `true` once the user asks to close the window.
+- `backend.sync(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
+- `backend.draw(ui)` draws the UI with SDL_Renderer.
 
 ### Build and run
 

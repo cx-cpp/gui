@@ -36,7 +36,7 @@ int main() {
         {
             cx::gui::Context ui;
             cx::gui::sdl::Backend backend(window, ren);
-            backend.newFrame(ui);
+            backend.sync(ui);
             CHECK(ui.io.display_size.x == 320.f && ui.io.display_size.y == 200.f);
             ui.newFrame();
             if (ui.begin("t")) { ui.label("x"); ui.end(); }
@@ -96,11 +96,13 @@ int main() {
         CHECK(SDL_GetRenderWindow(ren) == cx::gui::sdl::sdlWindow(window));
         {
             cx::gui::Context ui;
-            cx::gui::sdl::Backend backend(window, ren);
-            backend.newFrame(ui);
+            cx::gui::sdl::Backend backend(window, renderer);  // takes the Renderer directly
+            backend.sync(ui);
             ui.newFrame();
             if (ui.begin("t")) { ui.label("x"); ui.end(); }
-            backend.render(ui);
+            renderer.fill(11, 12, 15, 255);
+            backend.draw(ui);
+            renderer.show();
         }
     }
 
@@ -109,6 +111,29 @@ int main() {
         cx::gui::sdl::Renderer renderer(window, "software");
         CHECK(renderer.ok());
         CHECK(std::string(SDL_GetRendererName(cx::gui::sdl::sdlRenderer(renderer))) == "software");
+    }
+
+    {
+        cx::gui::Window window("fill", 64, 64);
+        cx::gui::sdl::Renderer renderer(window, "software");
+        CHECK(renderer.ok());
+        auto pixel = [&](Uint8& r, Uint8& g, Uint8& b, Uint8& a) {
+            SDL_Surface* s = SDL_RenderReadPixels(cx::gui::sdl::sdlRenderer(renderer), nullptr);
+            const bool got = s != nullptr && SDL_ReadSurfacePixel(s, 5, 5, &r, &g, &b, &a);
+            if (s) SDL_DestroySurface(s);
+            return got;
+        };
+        Uint8 r = 0, g = 0, b = 0, a = 0;
+        renderer.fill(11, 12, 15, 255);
+        CHECK(pixel(r, g, b, a));
+        CHECK(r == 11 && g == 12 && b == 15 && a == 255);
+        renderer.fill(200, 100, 50, 255);  // a second fill replaces the first
+        CHECK(pixel(r, g, b, a));
+        CHECK(r == 200 && g == 100 && b == 50);
+        renderer.fill(-5, 300, 15, 255);  // out-of-range values are clamped to 0-255
+        CHECK(pixel(r, g, b, a));
+        CHECK(r == 0 && g == 255 && b == 15);
+        renderer.show();
     }
 
     {
@@ -126,7 +151,28 @@ int main() {
         CHECK(!renderer.ok());
         CHECK(!renderer.error().empty());
         CHECK(renderer.handle() == nullptr);
+        renderer.fill(1, 2, 3, 255);  // no renderer: must not crash
+        renderer.show();
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
+
+    {
+        cx::gui::Window window("events", 200, 100);
+        cx::gui::Context ui;
+        cx::gui::sdl::Backend backend(window);
+        CHECK(!backend.pollEvents(ui).close());  // nothing pending
+        SDL_Event motion = {};
+        motion.type = SDL_EVENT_MOUSE_MOTION;
+        motion.motion.x = 12.f;
+        motion.motion.y = 34.f;
+        SDL_PushEvent(&motion);
+        CHECK(!backend.pollEvents(ui).close());
+        CHECK(ui.io.mouse_pos.x == 12.f && ui.io.mouse_pos.y == 34.f);  // the event reached the UI
+        SDL_Event quit = {};
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+        CHECK(backend.pollEvents(ui).close());
+        CHECK(!backend.pollEvents(ui).close());  // the quit was consumed
     }
 
     std::printf("%d checks, %d failed\n", checks, failures);
