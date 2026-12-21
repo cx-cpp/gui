@@ -190,5 +190,6 @@ Both backends can also draw with SDL_Renderer.
 
 ## Documentation
 
-- [Usage](docs/usage.md): windows, text input, styles and backends.
+- [Window](docs/window.md): windows, child regions, list boxes and scrolling.
+- [Usage](docs/usage.md): text input, styles and backends.
 - [Limitations](docs/limitations.md): features that are not available.

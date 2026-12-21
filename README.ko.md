@@ -190,5 +190,6 @@ cmake --build build
 
 ## 문서
 
-- [사용 방법](docs/usage.ko.md): 창, 텍스트 입력, 스타일, 백엔드.
+- [창](docs/window.ko.md): 창, 하위 영역, 리스트 박스, 스크롤.
+- [사용 방법](docs/usage.ko.md): 텍스트 입력, 스타일, 백엔드.
 - [제한 사항](docs/limitations.ko.md): 제공하지 않는 기능.
