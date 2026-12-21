@@ -190,5 +190,8 @@ Both backends can also draw with SDL_Renderer.
 
 ## Documentation
 
-- [Usage](docs/usage.md): fonts, windows, child regions, text input, styles and the OpenGL backend.
-- [Development](docs/development.md): building and testing this repository, CMake options and source layout.
+- [Documentation index](docs/index.md): all documents, grouped by reader.
+- [Using the library](docs/index.md#using-the-library): windows, text input and styles.
+- [Backends](docs/index.md#backends): SDL, OpenGL and custom backends.
+- [Developing the library](docs/index.md#developing-the-library): build, tests and source layout.
+- [Limitations](docs/limitations.md): features that are not available.
