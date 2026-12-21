@@ -1,6 +1,6 @@
 [English](limitations.md) | [한국어](limitations.ko.md)
 
-[Documentation](index.md) / Limitations
+[README](../README.md) / Limitations
 
 # Limitations
 
@@ -28,7 +28,7 @@ For developers who decide whether gui fits a project.
 
 ## Rendering
 
-- OpenGL is the only GPU renderer. Other graphics APIs need a [custom backend](backends/custom.md).
+- OpenGL is the only GPU renderer. Other graphics APIs need a [custom backend](usage.md#custom-backends).
 - The font atlas has a fixed size of 1024 x 1024.
 
 ## Other

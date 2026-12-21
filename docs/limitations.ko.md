@@ -1,6 +1,6 @@
 [English](limitations.md) | [한국어](limitations.ko.md)
 
-[문서](index.ko.md) / 제한 사항
+[README](../README.ko.md) / 제한 사항
 
 # 제한 사항
 
@@ -28,7 +28,7 @@ gui가 프로젝트에 맞는지 판단하는 개발자를 위한 문서입니�
 
 ## 렌더링
 
-- GPU 렌더러는 OpenGL뿐입니다. 다른 그래픽스 API는 [사용자 정의 백엔드](backends/custom.ko.md)가 필요합니다.
+- GPU 렌더러는 OpenGL뿐입니다. 다른 그래픽스 API는 [사용자 정의 백엔드](usage.ko.md#사용자-정의-백엔드)가 필요합니다.
 - 폰트 아틀라스의 크기는 1024 x 1024로 고정입니다.
 
 ## 기타

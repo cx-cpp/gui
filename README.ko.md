@@ -190,7 +190,5 @@ cmake --build build
 
 ## 문서
 
-- [문서 목차](docs/index.ko.md): 독자별로 나눈 전체 문서.
-- [라이브러리 사용](docs/index.ko.md#라이브러리-사용): 창, 텍스트 입력, 스타일.
-- [백엔드](docs/index.ko.md#백엔드): SDL, OpenGL, 사용자 정의 백엔드.
+- [사용 방법](docs/usage.ko.md): 창, 텍스트 입력, 스타일, 백엔드.
 - [제한 사항](docs/limitations.ko.md): 제공하지 않는 기능.
