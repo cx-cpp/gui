@@ -336,11 +336,11 @@ SDL3와 SDL2 사이를 바꿀 때는 include와 네임스페이스만 바꿉니�
 ### 운영체제 창
 
 ```cpp
-cx::gui::sdl::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
+cx::gui::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
 if (!window.ok()) return 1;
 ```
 
-`cx::gui::sdl::Window`(`<cx/gui/window.h>`)는 운영체제 창을 만듭니다.
+`cx::gui::Window`(`<cx/gui/window.h>`)는 운영체제 창을 만듭니다.
 `cx::gui_sdl3`에 포함되어 있으므로 SDL3가 필요합니다. SDL2 백엔드에는 없습니다.
 생성자는 제목과 픽셀 단위 크기를 받고, 옵션은 마지막 인자로 선택적으로 전달합니다.
 기본값과 다른 옵션만 적습니다.
@@ -383,7 +383,7 @@ if (!window.ok()) return 1;
 
 | 함수 | 설명 |
 |---|---|
-| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::sdl::Window` 또는 `SDL_Window*`입니다.<br>`render`로 그리려면 렌더러를 전달합니다 |
+| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::Window` 또는 `SDL_Window*`입니다.<br>`render`로 그리려면 렌더러를 전달합니다 |
 | `processEvent(ui, e)` | SDL 이벤트 하나를 처리합니다.<br>UI가 이벤트를 필요로 하면 `true`를 반환합니다. 마우스가 창 위에 있거나, 위젯을 끌고 있거나, 텍스트 필드에 포커스가 있는 경우입니다.<br>이때 애플리케이션은 자체 처리를 건너뛸 수 있습니다 |
 | `newFrame(ui)` | 화면 크기와 프레임 시간을 설정합니다. Shift와 Ctrl 상태를 설정하고 클립보드를 연결합니다.<br>`ui.newFrame()` 바로 앞에서 호출합니다 |
 | `render(ui)` | `finishFrame`을 호출한 뒤 렌더러의 내용 위에 UI를 그립니다.<br>`SDL_Renderer`가 없으면 아무것도 그리지 않습니다 |

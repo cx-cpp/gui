@@ -1,4 +1,4 @@
-// cx::gui::sdl::Window: creation, failure reporting and use with sdl::Backend. Runs on SDL's dummy video driver.
+// cx::gui::Window: creation, failure reporting and use with sdl::Backend. Runs on SDL's dummy video driver.
 #include <cstdio>
 
 #include <cx/gui/backend/sdl3.h>
@@ -16,7 +16,7 @@ static int checks = 0, failures = 0;
 
 int main() {
     {
-        cx::gui::sdl::Window window("test", 320, 200);
+        cx::gui::Window window("test", 320, 200);
         CHECK(window.ok());
         CHECK(window.error().empty());
         CHECK(window.handle() != nullptr);
@@ -48,7 +48,7 @@ int main() {
     CHECK((SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) == 0);  // the destructor stopped the video subsystem
 
     {
-        cx::gui::sdl::Window w("options", 200, 100, {.resizable = false, .high_dpi = false, .borderless = true, .always_on_top = true});
+        cx::gui::Window w("options", 200, 100, {.resizable = false, .high_dpi = false, .borderless = true, .always_on_top = true});
         CHECK(w.ok());
         const SDL_WindowFlags f = SDL_GetWindowFlags(cx::gui::sdl::sdlWindow(w));
         CHECK((f & SDL_WINDOW_RESIZABLE) == 0);
@@ -58,7 +58,7 @@ int main() {
     }
 
     {
-        cx::gui::sdl::Window w("size", 400, 300);
+        cx::gui::Window w("size", 400, 300);
         CHECK(w.ok());
         w.setPosition(50, 60);
         w.setMinSize(250, 150);
@@ -71,13 +71,13 @@ int main() {
     }
 
     {
-        cx::gui::sdl::Window w("every option", 200, 100, {.fullscreen = true, .maximized = true, .transparent = true});
+        cx::gui::Window w("every option", 200, 100, {.fullscreen = true, .maximized = true, .transparent = true});
         CHECK(w.ok());
     }
 
     {
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "no_such_driver", SDL_HINT_OVERRIDE);
-        cx::gui::sdl::Window bad("bad", 100, 100);
+        cx::gui::Window bad("bad", 100, 100);
         CHECK(!bad.ok());
         CHECK(!bad.error().empty());
         CHECK(bad.handle() == nullptr);

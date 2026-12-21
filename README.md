@@ -107,7 +107,7 @@ using namespace cx::gui;
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    sdl::Window window("hello", 480, 300);
+    Window window("hello", 480, 300);
     if (!window.ok()) return 1;
 
     Context ui;
@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
 }
 ```
 
-- `sdl::Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
+- `Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
 - Destroy the `SDL_Renderer` after the `Backend`, as the example does with the inner block. The `Window` closes when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.

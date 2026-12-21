@@ -13,7 +13,7 @@
 
 namespace cx::gui::sdl {
 
-// The SDL_Window* of a cx::gui::sdl::Window.
+// The SDL_Window* of a cx::gui::Window.
 SDL_Window* sdlWindow(const Window& window);
 
 class Backend {

@@ -1,11 +1,11 @@
 #pragma once
-// An OS window (cx::gui::sdl::Window). The implementation is in cx::gui_sdl3 (SDL3); this header does not include SDL.
+// An OS window (cx::gui::Window). The implementation is in cx::gui_sdl3 (SDL3); this header does not include SDL.
 //  - Creates the window and starts SDL's video subsystem; the destructor closes the window and stops it again.
 //  - Destroy anything made from the window (SDL_Renderer, sdl::Backend) before the Window itself.
 #include <memory>
 #include <string>
 
-namespace cx::gui::sdl {
+namespace cx::gui {
 
 // On/off settings applied when the window is created. Write only the ones that differ from the default:
 //   Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
@@ -39,4 +39,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace cx::gui::sdl
+}  // namespace cx::gui

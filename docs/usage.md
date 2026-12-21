@@ -336,11 +336,11 @@ The backend does the following:
 ### OS window
 
 ```cpp
-cx::gui::sdl::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
+cx::gui::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
 if (!window.ok()) return 1;
 ```
 
-`cx::gui::sdl::Window` (`<cx/gui/window.h>`) creates the OS window.
+`cx::gui::Window` (`<cx/gui/window.h>`) creates the OS window.
 It is part of `cx::gui_sdl3`, so it needs SDL3. The SDL2 backend does not have it.
 The constructor takes the title and the size in pixels, and the options as an optional last argument.
 Write only the options that differ from the default.
@@ -383,7 +383,7 @@ The complete loop is in the example of the [README](../README.md#example).
 
 | Function | Description |
 |---|---|
-| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::sdl::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
+| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
 | `processEvent(ui, e)` | Handles one SDL event.<br>Returns `true` if the UI wants the event: the mouse is over a window, a widget is being dragged, or a text field has focus.<br>The application can skip its own handling then |
 | `newFrame(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |
 | `render(ui)` | Calls `finishFrame`, then draws the UI on top of the renderer content.<br>Without an `SDL_Renderer`, it draws nothing |

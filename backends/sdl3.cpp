@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace cx::gui::sdl {
+namespace cx::gui {
 
 struct Window::Impl {
     SDL_Window* window = nullptr;
@@ -45,7 +45,7 @@ void Window::setMinSize(int width, int height) {
     if (impl_->window) SDL_SetWindowMinimumSize(impl_->window, width, height);
 }
 
-}  // namespace cx::gui::sdl
+}  // namespace cx::gui
 
 namespace cx::gui::sdl {
 
