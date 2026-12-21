@@ -1,0 +1,5 @@
+build*/
+out/
+*.bmp
+.cache/
+compile_commands.json
