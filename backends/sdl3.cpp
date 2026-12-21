@@ -49,6 +49,30 @@ void Window::setMinSize(int width, int height) {
 
 namespace cx::gui::sdl {
 
+struct Renderer::Impl {
+    SDL_Renderer* renderer = nullptr;
+    std::string error;
+};
+
+Renderer::Renderer(const Window& window, const char* driver) : impl_(std::make_unique<Impl>()) {
+    if (!window.ok()) {
+        impl_->error = "the window is not valid";
+        return;
+    }
+    impl_->renderer = SDL_CreateRenderer(static_cast<SDL_Window*>(window.handle()), driver);
+    if (!impl_->renderer) impl_->error = SDL_GetError();
+}
+
+Renderer::~Renderer() {
+    if (impl_->renderer) SDL_DestroyRenderer(impl_->renderer);
+}
+
+bool Renderer::ok() const { return impl_->renderer != nullptr; }
+const std::string& Renderer::error() const { return impl_->error; }
+void* Renderer::handle() const { return impl_->renderer; }
+
+SDL_Renderer* sdlRenderer(const Renderer& renderer) { return static_cast<SDL_Renderer*>(renderer.handle()); }
+
 SDL_Window* sdlWindow(const Window& window) { return static_cast<SDL_Window*>(window.handle()); }
 
 Backend::Backend(SDL_Window* window, SDL_Renderer* renderer) : window_(window), renderer_(renderer) {

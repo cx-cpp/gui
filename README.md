@@ -117,7 +117,9 @@ int main(int argc, char** argv) {
     }
     ui.style.addCss(theme::dark());
 
-    SDL_Renderer* ren = SDL_CreateRenderer(sdl::sdlWindow(window), nullptr);
+    sdl::Renderer renderer(window);
+    if (!renderer.ok()) return 1;
+    SDL_Renderer* ren = sdl::sdlRenderer(renderer);
     {
         sdl::Backend backend(window, ren);
         int clicks = 0;
@@ -139,12 +141,11 @@ int main(int argc, char** argv) {
             SDL_RenderPresent(ren);
         }
     }
-    SDL_DestroyRenderer(ren);
 }
 ```
 
 - `Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
-- Destroy the `SDL_Renderer` after the `Backend`, as the example does with the inner block. The `Window` closes when `main` ends.
+- `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::sdlRenderer(renderer)` returns its `SDL_Renderer*`. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
 - `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.

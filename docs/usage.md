@@ -26,6 +26,7 @@ How to build a UI with gui and how to connect gui to a window system or a render
   - [2. C++](#2-c)
 - [SDL backend](#sdl-backend)
   - [OS window](#os-window)
+  - [Renderer](#renderer)
   - [Frame order](#frame-order)
   - [Functions](#functions)
   - [Drawing with another renderer](#drawing-with-another-renderer)
@@ -367,6 +368,27 @@ Write only the options that differ from the default.
 - `sdl::sdlWindow(window)` returns the `SDL_Window*` for SDL calls such as `SDL_CreateRenderer`.
 - `sdl::Backend` accepts a `Window` directly.
 - Destroy the `SDL_Renderer` and the `Backend` before the `Window`.
+
+### Renderer
+
+```cpp
+cx::gui::sdl::Renderer renderer(window);
+if (!renderer.ok()) return 1;
+```
+
+`cx::gui::sdl::Renderer` (`<cx/gui/renderer.h>`) creates the renderer that `sdl::Backend` draws with.
+It belongs to a `Window` and is part of `cx::gui_sdl3`.
+The constructor takes the window and, as an optional second argument, the name of an SDL render driver such as `"software"`.
+Without a name, SDL chooses the driver.
+
+| Function | Description |
+|---|---|
+| `ok()` | `false` if the window is not valid or the renderer could not be created |
+| `error()` | The message for a failure |
+| `handle()` | The `SDL_Renderer*` as `void*` |
+
+- `sdl::sdlRenderer(renderer)` returns the `SDL_Renderer*` for SDL calls and for `sdl::Backend`.
+- The destructor destroys the renderer. Destroy the `Backend` before the renderer, and the renderer before the `Window`.
 
 ### Frame order
 

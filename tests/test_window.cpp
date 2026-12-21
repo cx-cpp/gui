@@ -86,6 +86,49 @@ int main() {
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
     }
 
+    {
+        cx::gui::Window window("renderer", 200, 100);
+        cx::gui::sdl::Renderer renderer(window);
+        CHECK(renderer.ok());
+        CHECK(renderer.error().empty());
+        SDL_Renderer* ren = cx::gui::sdl::sdlRenderer(renderer);
+        CHECK(ren != nullptr && ren == renderer.handle());
+        CHECK(SDL_GetRenderWindow(ren) == cx::gui::sdl::sdlWindow(window));
+        {
+            cx::gui::Context ui;
+            cx::gui::sdl::Backend backend(window, ren);
+            backend.newFrame(ui);
+            ui.newFrame();
+            if (ui.begin("t")) { ui.label("x"); ui.end(); }
+            backend.render(ui);
+        }
+    }
+
+    {
+        cx::gui::Window window("software", 100, 100);
+        cx::gui::sdl::Renderer renderer(window, "software");
+        CHECK(renderer.ok());
+        CHECK(std::string(SDL_GetRendererName(cx::gui::sdl::sdlRenderer(renderer))) == "software");
+    }
+
+    {
+        cx::gui::Window window("unknown driver", 100, 100);
+        cx::gui::sdl::Renderer renderer(window, "no_such_driver");
+        CHECK(!renderer.ok());
+        CHECK(!renderer.error().empty());
+        CHECK(renderer.handle() == nullptr);
+    }
+
+    {
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "no_such_driver", SDL_HINT_OVERRIDE);
+        cx::gui::Window bad("bad", 100, 100);
+        cx::gui::sdl::Renderer renderer(bad);  // no window: must report, not crash
+        CHECK(!renderer.ok());
+        CHECK(!renderer.error().empty());
+        CHECK(renderer.handle() == nullptr);
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
+
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }
