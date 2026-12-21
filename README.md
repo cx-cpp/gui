@@ -29,11 +29,33 @@ cmake --build build
 ./build/cx_gui_test_gl          # OpenGL backend tests (26 checks): creates headless GL 3.3 core and ES 3.0 contexts via EGL
                                 # and compares the output with the CPU rasteriser pixel by pixel
 ./build/cx_gui_screenshot out   # writes PNG screenshots without a window
-./build/cx_gui_demo             # window demo (requires SDL2); saving examples/theme_custom.css reloads the styles live
+./build/cx_gui_demo             # window demo (SDL3, or SDL2 if SDL3 is not found); saving examples/theme_custom.css reloads the styles live
+./build/cx_gui_demo_sdl2        # the same demo on SDL2 (built only when both SDL3 and SDL2 are found)
 ./build/cx_gui_demo --gl        # the same demo drawn by the OpenGL backend
 SDL_VIDEODRIVER=dummy ./build/cx_gui_demo --script out/x.bmp            # verifies the event path on a machine without a display
 SDL_VIDEODRIVER=offscreen ./build/cx_gui_demo --gl --script out/x.bmp   # the same check through the GL path (needs Mesa software GL or similar)
 ```
+
+### Windows
+
+Needs Visual Studio 2022 (the "Desktop development with C++" workload), CMake 3.21+ and SDL3 (or SDL2) for the window demo.
+The core, the CPU rasteriser, the tests and `cx_gui_screenshot` need nothing else.
+
+```
+:: SDL3 through vcpkg (use sdl2:x64-windows for SDL2)
+vcpkg install sdl3:x64-windows
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+build\Release\cx_gui_demo.exe            :: SDL_Renderer path
+build\Release\cx_gui_demo.exe --gl       :: OpenGL path
+ctest --test-dir build -C Release         :: core tests (the EGL based GL test is skipped on Windows)
+```
+
+With the official SDL development zip (VC) pass `-DSDL3_DIR=C:/SDL3-3.x.y/cmake` (or `-DSDL2_DIR=C:/SDL2-2.x.y/cmake`) instead of
+the toolchain file. `SDL3.dll` (or `SDL2.dll`) is copied next to the demo executable by the build; the cx::gui libraries
+are static, so it is the only DLL the demo needs besides the Visual C++ runtime. The demo looks for Segoe UI and Malgun Gothic in
+`C:/Windows/Fonts`; set `CX_GUI_FONT` to a font file to use another one. Sources are UTF-8, so the build passes `/utf-8`
+to MSVC. Only 64-bit Windows has been considered: the OpenGL function pointers are declared without `APIENTRY`.
 
 ## Using it in a project
 
@@ -52,11 +74,12 @@ In code the namespace is `cx::gui`. The `cx` prefix keeps the names from collidi
 |---|---|---|
 | `cx::gui` | Core: widgets, styling, layout, text. No platform or GPU dependencies | `<cx/gui/gui.h>` |
 | `cx::gui_gl` | OpenGL 3.3 core / ES 3.0 renderer | `<cx/gui/backend/opengl.h>` |
-| `cx::gui_sdl2` | SDL2 window, input, IME, clipboard (built only if SDL2 is found) | `<cx/gui/backend/sdl2.h>` |
+| `cx::gui_sdl3` | SDL3 window, input, IME, clipboard (built only if SDL3 is found) | `<cx/gui/backend/sdl3.h>` |
+| `cx::gui_sdl2` | The same for SDL2 (built only if SDL2 is found) | `<cx/gui/backend/sdl2.h>` |
 | `cx::gui_software` | CPU rasteriser (tests, screenshots) | `<cx/gui/backend/software.h>` |
 
 - When the library is added as a subdirectory of another project, the examples and tests are not built. They are enabled only for the top-level project; to turn them on explicitly, pass `-DCX_GUI_BUILD_EXAMPLES=ON -DCX_GUI_BUILD_TESTS=ON`.
-- All macros and CMake options use the `CX_GUI_` prefix (`CX_GUI_BUILD_SDL2`, `CX_GUI_FONT`, ...).
+- All macros and CMake options use the `CX_GUI_` prefix (`CX_GUI_BUILD_SDL3`, `CX_GUI_BUILD_SDL2`, `CX_GUI_FONT`, ...).
 
 No font is bundled with the library. `examples/font_search.h` looks for a system font, and
 `CX_GUI_FONT=/path/font.ttf` selects one explicitly. To display Korean, add a Korean font with `addFontFromFile`.
@@ -110,7 +133,7 @@ ui.inputMultiline("##code", text, {.width = -1, .height = 150, .wrap = false}); 
 | Hangul composition | The text being composed (preedit) is drawn underlined at the caret. While composing, editing keys are left to the IME |
 | Style | The `selection` colour of `input` (`selection: alpha(var(--accent), 0.40)`) |
 
-What a backend has to do (the SDL2 backend already does all of it):
+What a backend has to do (the SDL3 and SDL2 backends already do all of it):
 - Fill `io.shift` and `io.ctrl` (Cmd on macOS), and forward `Ctrl+A/C/V/X/Z/Y` and the arrow keys with `io.addKey`. The Shift/Ctrl state at the time of a key event must still be visible in the frame that handles it: the SDL backend keeps the state from the event, so a `Ctrl+Z` that is pressed and released quickly is not lost.
 - Forward the text being composed with `io.setComposition(text, cursor)` and committed text with `io.addUtf8`, and clear the composition when the text is committed.
 - Start the platform's text input (IME) only while `ui.wantTextInput()` is true, and place the candidate window at `ui.imeRect()`.
@@ -133,7 +156,7 @@ gl.render(d, ui.fonts, framebuffer_width, framebuffer_height);   // draws into t
 ```
 - **HiDPI**: the UI keeps working in window coordinates. Pass the framebuffer size in pixels and the output is scaled automatically. For smoother text on a scaled framebuffer, use `{.linear_filter = true}`.
 - **Embedding in an engine**: every piece of GL state the renderer changes (program, VAO, buffers, texture unit, blending, scissor, viewport, depth/cull/stencil, colour mask, pixel-store state) is saved and restored, so it is safe to call in the middle of an engine frame.
-- To use it with an SDL2 window, create the backend without a renderer, as in `sdl2::Backend backend(win)`, and pass the `DrawData` returned by `backend.finishFrame(ui)` to `gl.render()` (see the `--gl` path in `examples/sdl_demo.cpp`).
+- To use it with an SDL window, create the backend without a renderer, as in `sdl3::Backend backend(win)` (or `sdl2::Backend`; the interface is the same), and pass the `DrawData` returned by `backend.finishFrame(ui)` to `gl.render()` (see the `--gl` path in `examples/sdl_demo.cpp`).
 - Colour is blended with straight alpha and the destination alpha is accumulated, so drawing into a transparent framebuffer composites correctly.
 
 ## Changing the design
@@ -186,7 +209,7 @@ Widget names: `window title label button checkbox slider input progress separato
 include/cx/gui/*.h, src/               include/cx/gui/backend/*.h, backends/
  core (no platform/GPU dependency)     software  CPU rasteriser -> PNG (tests, screenshots, reference output)
  types, font (stb_truetype),           opengl    GL 3.3 core / ES 3.0 renderer (you pass a loader)
- draw (triangle list), style, context  sdl2      window, input, IME, clipboard, cursors (+ drawing through SDL_Renderer)
+ draw (triangle list), style, context  sdl3/sdl2 window, input, IME, clipboard, cursors (+ drawing through SDL_Renderer)
 ```
 The only output of the core is `DrawData`: vertex-coloured triangles and one atlas texture. To integrate the library into a game engine,
 draw the `DrawData` with the engine's renderer and fill in `io`. `wantCaptureMouse()` tells whether the UI is using the mouse.
@@ -203,7 +226,7 @@ draw the `DrawData` with the engine's renderer and fill in `io`. `wantCaptureMou
 | Text selection or caret position is off | In the `caretFromMouse` lambda in `src/textedit.cpp`, print `m.x - originX()` and the returned byte offset. For keyboard input, print `frame_keys_[]`, `io.ctrl` and `io.shift` at the top of the `// ---- keyboard` block |
 | Wrapping is wrong, or the caret is drawn on the wrong line | At the end of `wrapLogical()` in `src/textedit.cpp` (just before `out.push_back`), print `pos`, `cut`, `cur` and `width`. For the line the caret is drawn on, print `caret`, `ws.eol_pos` and `k` in the `caretLineOf` lambda (the key point is whether `eol_pos` is cleared every time the caret moves) |
 | Ctrl+Z does nothing | Just before the `if (ctrl) {` line in `textEdit()`, print `ctrl`, `shift`, `key(Key::Z)` and `ws.undo.size()`. If `ctrl` is 0, the backend did not fill in the Shift/Ctrl state; if `ws.undo.size()` is 0, `apply()` did not record the edit |
-| Hangul composition is invisible or overlaps | In the backend, just before `io.setComposition()` is called (for SDL, the `SDL_TEXTEDITING` case in `backends/sdl2.cpp`), print `e.edit.text`. In the core, print `io.composition` at the `const bool composing` line of `textEdit()` |
+| Hangul composition is invisible or overlaps | In the backend, just before `io.setComposition()` is called (for SDL, the `SDL_EVENT_TEXT_EDITING` case in `backends/sdl3.cpp`, or `SDL_TEXTEDITING` in `backends/sdl2.cpp`), print `e.edit.text`. In the core, print `io.composition` at the `const bool composing` line of `textEdit()` |
 | Resizing cannot be grabbed | Inside the `zones[]` loop of `Context::begin()`, print `z.r` and `in.hovered` (the zones are based on the window size of the previous frame) |
 | The wrong window reacts when windows overlap | Right after the "topmost window under the mouse" loop in `Context::newFrame()`, print `hovered_window_` |
 | Widget position or size is wrong | At the end of `Context::allocate()`, print `r`, `w.line_top` and `w.line_h` |
