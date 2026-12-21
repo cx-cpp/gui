@@ -219,41 +219,41 @@ const ColorProp kColorProps[] = {CX_GUI_COLOR_PROPS(X)};
 const FloatProp kFloatProps[] = {CX_GUI_FLOAT_PROPS(X)};
 #undef X
 
-// Applies `name: value` to `o`. Returns an error message or "" on success.
-std::string applyDecl(StyleOverride& o, const std::string& rawName, const std::string& value) {
+// Applies `name: value` to `o`. On failure the error holds a message for the user.
+std::expected<void, std::string> applyDecl(StyleOverride& o, const std::string& rawName, const std::string& value) {
     std::string name = normName(rawName);
     auto toks = tokens(value);
-    if (toks.empty()) return "empty value for '" + rawName + "'";
+    if (toks.empty()) return std::unexpected("empty value for '" + rawName + "'");
 
     if (name == "background" || name == "background_color") {
         Color a, b;
-        if (toks.size() > 2 || !parseColor(toks[0], a)) return "bad color '" + value + "'";
+        if (toks.size() > 2 || !parseColor(toks[0], a)) return std::unexpected("bad color '" + value + "'");
         b = a;
-        if (toks.size() == 2 && !parseColor(toks[1], b)) return "bad color '" + toks[1] + "'";
+        if (toks.size() == 2 && !parseColor(toks[1], b)) return std::unexpected("bad color '" + toks[1] + "'");
         o.background = a;
         o.background2 = b;
-        return "";
+        return {};
     }
     if (name == "border") {  // any order: width and/or color; "none" disables
-        if (toks.size() == 1 && lower(toks[0]) == "none") { o.border_width = 0.f; return ""; }
+        if (toks.size() == 1 && lower(toks[0]) == "none") { o.border_width = 0.f; return {}; }
         for (auto& t : toks) {
             float f; Color c;
             if (parseFloat(t, f)) o.border_width = f;
             else if (parseColor(t, c)) o.border = c;
-            else return "bad border value '" + t + "'";
+            else return std::unexpected("bad border value '" + t + "'");
         }
-        return "";
+        return {};
     }
     if (name == "border_color") {
         Color c;
-        if (!parseColor(toks[0], c)) return "bad color '" + toks[0] + "'";
+        if (!parseColor(toks[0], c)) return std::unexpected("bad color '" + toks[0] + "'");
         o.border = c;
-        return "";
+        return {};
     }
     if (name == "border_radius") name = "radius";
     if (name == "shadow" || name == "box_shadow") {
         Shadow s;
-        if (lower(toks[0]) == "none") { o.shadow = s; return ""; }
+        if (lower(toks[0]) == "none") { o.shadow = s; return {}; }
         float nums[4] = {0, 0, 0, 0};
         size_t n = 0;
         s.color = {0, 0, 0, 0.5f};
@@ -261,38 +261,38 @@ std::string applyDecl(StyleOverride& o, const std::string& rawName, const std::s
             float f; Color c;
             if (n < 4 && parseFloat(t, f)) nums[n++] = f;
             else if (parseColor(t, c)) s.color = c;
-            else return "bad shadow value '" + t + "'";
+            else return std::unexpected("bad shadow value '" + t + "'");
         }
-        if (n < 2) return "shadow needs at least x and y offsets";
+        if (n < 2) return std::unexpected("shadow needs at least x and y offsets");
         s.offset = {nums[0], nums[1]};
         s.blur = nums[2];
         s.spread = nums[3];
         o.shadow = s;
-        return "";
+        return {};
     }
     if (name == "padding") {
         float a, b;
-        if (!parseFloat(toks[0], a)) return "bad padding '" + toks[0] + "'";
+        if (!parseFloat(toks[0], a)) return std::unexpected("bad padding '" + toks[0] + "'");
         b = a;
-        if (toks.size() > 1 && !parseFloat(toks[1], b)) return "bad padding '" + toks[1] + "'";
+        if (toks.size() > 1 && !parseFloat(toks[1], b)) return std::unexpected("bad padding '" + toks[1] + "'");
         o.padding = Vec2(a, b);
-        return "";
+        return {};
     }
     for (auto& p : kColorProps)
         if (name == p.name) {
             Color c;
-            if (!parseColor(toks[0], c)) return "bad color '" + value + "'";
+            if (!parseColor(toks[0], c)) return std::unexpected("bad color '" + value + "'");
             (o.*p.m) = c;
-            return "";
+            return {};
         }
     for (auto& p : kFloatProps)
         if (name == p.name) {
             float f;
-            if (!parseFloat(toks[0], f, name == "transition")) return "bad number '" + value + "'";
+            if (!parseFloat(toks[0], f, name == "transition")) return std::unexpected("bad number '" + value + "'");
             (o.*p.m) = f;
-            return "";
+            return {};
         }
-    return "unknown property '" + rawName + "'";
+    return std::unexpected("unknown property '" + rawName + "'");
 }
 
 }  // namespace
@@ -303,9 +303,10 @@ int StyleSheet::Rule::specificity() const {
     return (widget != "*" ? 1 : 0) + (cls.empty() ? 0 : 1) + std::popcount(states);
 }
 
-bool StyleSheet::parseSelector(std::string_view sel, Rule& out, std::string& err) {
+std::expected<StyleSheet::Rule, std::string> StyleSheet::parseSelector(std::string_view sel) {
     std::string s = trim(sel);
-    if (s.empty()) { err = "empty selector"; return false; }
+    if (s.empty()) return std::unexpected("empty selector");
+    Rule out;
     size_t i = 0;
     auto readIdent = [&]() {
         size_t a = i;
@@ -314,12 +315,10 @@ bool StyleSheet::parseSelector(std::string_view sel, Rule& out, std::string& err
     };
     std::string w = readIdent();
     out.widget = w.empty() ? "*" : w;
-    out.cls.clear();
-    out.states = 0;
     if (i < s.size() && s[i] == '.') {
         ++i;
         out.cls = readIdent();
-        if (out.cls.empty()) { err = "empty class in '" + s + "'"; return false; }
+        if (out.cls.empty()) return std::unexpected("empty class in '" + s + "'");
     }
     while (i < s.size() && s[i] == ':') {
         ++i;
@@ -329,10 +328,10 @@ bool StyleSheet::parseSelector(std::string_view sel, Rule& out, std::string& err
         else if (st == "focus") out.states |= StateFocus;
         else if (st == "disabled") out.states |= StateDisabled;
         else if (st == "checked") out.states |= StateChecked;
-        else { err = "unknown state ':" + st + "'"; return false; }
+        else return std::unexpected("unknown state ':" + st + "'");
     }
-    if (i != s.size()) { err = "cannot parse selector '" + s + "'"; return false; }
-    return true;
+    if (i != s.size()) return std::unexpected("cannot parse selector '" + s + "'");
+    return out;
 }
 
 void StyleSheet::clear() {
@@ -407,11 +406,8 @@ void StyleSheet::setAccent(Color c) {
 
 StyleOverride& StyleSheet::rule(std::string_view selector) {
     Rule r;
-    std::string err;
-    if (!parseSelector(selector, r, err)) {
-        errors_.push_back("rule(): " + err);
-        r = Rule{};
-    }
+    if (auto parsed = parseSelector(selector)) r = std::move(*parsed);
+    else errors_.push_back("rule(): " + parsed.error());
     for (auto& c : code_)
         if (c.widget == r.widget && c.cls == r.cls && c.states == r.states) return c.o;
     code_.push_back(std::move(r));
@@ -456,14 +452,13 @@ void StyleSheet::rebuild() {
             std::vector<Rule> group;
             bool ok = true;
             for (auto& selText : splitTop(b.selector, ',')) {
-                Rule r;
-                std::string err;
-                if (!parseSelector(selText, r, err)) {
-                    errors_.push_back(where + "line " + std::to_string(b.line) + ": " + err);
+                auto r = parseSelector(selText);
+                if (!r) {
+                    errors_.push_back(where + "line " + std::to_string(b.line) + ": " + r.error());
                     ok = false;
                     continue;
                 }
-                group.push_back(std::move(r));
+                group.push_back(std::move(*r));
             }
             if (!ok && group.empty()) continue;
             StyleOverride o;
@@ -479,8 +474,8 @@ void StyleSheet::rebuild() {
                 std::string verr;
                 std::string value = substituteVars(trim(decl.substr(colon + 1)), vars, verr);
                 if (!verr.empty()) errors_.push_back(where + "line " + std::to_string(declLine) + ": " + verr);
-                std::string err = applyDecl(o, name, value);
-                if (!err.empty()) errors_.push_back(where + "line " + std::to_string(declLine) + ": " + err);
+                if (auto applied = applyDecl(o, name, value); !applied)
+                    errors_.push_back(where + "line " + std::to_string(declLine) + ": " + applied.error());
             }
             for (auto& r : group) {
                 r.o = o;

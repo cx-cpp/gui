@@ -55,7 +55,7 @@ void Context::newFrame() {
 
     frame_chars_ = std::move(io.chars_);
     io.chars_.clear();
-    for (int i = 0; i < (int)Key::Count; ++i) {
+    for (int i = 0; i < std::to_underlying(Key::Count); ++i) {
         frame_keys_[i] = io.keys_[i];
         io.keys_[i] = 0;
     }

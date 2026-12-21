@@ -295,7 +295,7 @@ bool Context::textEdit(const char* label, std::string& text, const Opts& o, bool
         auto lo = [&] { return std::min(ws.caret, ws.anchor); };
         auto hi = [&] { return std::max(ws.caret, ws.anchor); };
         auto hasSel = [&] { return ws.caret != ws.anchor; };
-        auto key = [&](Key k) { return frame_keys_[(int)k]; };
+        auto key = [&](Key k) { return frame_keys_[std::to_underlying(k)]; };
 
         // Every edit goes through here: replaces [a, b) with `ins`, records it for undo and puts the caret after it.
         enum { kOther = 0, kTyping = 1, kBackspace = 2, kDelete = 3 };
@@ -474,7 +474,7 @@ bool Context::textEdit(const char* label, std::string& text, const Opts& o, bool
                 ws.pref_x = -1;
             }
             if (key(Key::Escape)) focus_id_ = 0;
-            for (int k = 0; k < (int)Key::Count; ++k) activity |= frame_keys_[k] > 0;
+            for (int k = 0; k < std::to_underlying(Key::Count); ++k) activity |= frame_keys_[k] > 0;
         }
         activity |= changed || moved;
         ws.blink = activity ? 0.f : ws.blink + io.dt;

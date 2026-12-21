@@ -22,6 +22,9 @@ const cx::gui::DrawData& d = ui.render();   // a list of triangles; any renderer
 
 ## Building
 
+Requires CMake 3.21 or newer and a C++23 compiler with `<expected>`: GCC 13+ or Clang 19+. Clang 18 is not
+supported: it reports `__cpp_concepts` as 201907, so libstdc++ 13 leaves `<expected>` empty.
+
 ```
 cmake -S . -B build -G Ninja
 cmake --build build

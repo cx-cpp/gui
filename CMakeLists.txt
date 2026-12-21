@@ -4,6 +4,15 @@ project(cx_gui LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+
+# Fail early with a readable message instead of dozens of errors about std::expected.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("#include <expected>
+int main() { std::expected<int, int> e = 1; return *e - 1; }" CX_GUI_HAS_STD_EXPECTED)
+if(NOT CX_GUI_HAS_STD_EXPECTED)
+  message(FATAL_ERROR "cx::gui needs std::expected (C++23): GCC 13+ or Clang 19+. "
+                      "Found ${CMAKE_CXX_COMPILER_ID} ${CMAKE_CXX_COMPILER_VERSION}.")
+endif()
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()

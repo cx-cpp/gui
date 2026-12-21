@@ -1,5 +1,6 @@
 #pragma once
 #include <deque>
+#include <expected>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -105,7 +106,7 @@ private:
         std::filesystem::file_time_type mtime{};
     };
     void rebuild();
-    static bool parseSelector(std::string_view sel, Rule& out, std::string& err);
+    static std::expected<Rule, std::string> parseSelector(std::string_view sel);
 
     std::vector<Source> sources_;
     std::map<std::string, std::string> var_overrides_;
