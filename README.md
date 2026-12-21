@@ -35,6 +35,26 @@ SDL_VIDEODRIVER=dummy ./build/cx_gui_demo --script out/x.bmp            # verifi
 SDL_VIDEODRIVER=offscreen ./build/cx_gui_demo --gl --script out/x.bmp   # the same check through the GL path (needs Mesa software GL or similar)
 ```
 
+### Windows
+
+Needs Visual Studio 2022 (the "Desktop development with C++" workload), CMake 3.21+ and SDL2 for the window demo.
+The core, the CPU rasteriser, the tests and `cx_gui_screenshot` need nothing else.
+
+```
+:: SDL2 through vcpkg
+vcpkg install sdl2:x64-windows
+cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake
+cmake --build build --config Release
+build\Release\cx_gui_demo.exe            :: SDL_Renderer path
+build\Release\cx_gui_demo.exe --gl       :: OpenGL path
+ctest --test-dir build -C Release         :: core tests (the EGL based GL test is skipped on Windows)
+```
+
+With the official SDL2 development zip (VC) pass `-DSDL2_DIR=C:/SDL2-2.x.y/cmake` instead of the toolchain file.
+`SDL2.dll` is copied next to `cx_gui_demo.exe` by the build. The demo looks for Segoe UI and Malgun Gothic in
+`C:/Windows/Fonts`; set `CX_GUI_FONT` to a font file to use another one. Sources are UTF-8, so the build passes `/utf-8`
+to MSVC. Only 64-bit Windows has been considered: the OpenGL function pointers are declared without `APIENTRY`.
+
 ## Using it in a project
 
 ```cmake

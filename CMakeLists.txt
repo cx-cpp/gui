@@ -4,6 +4,11 @@ project(cx_gui LANGUAGES CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
+if(MSVC)
+  # Sources are UTF-8 (tests and examples contain Korean string literals).  Without this MSVC reads
+  # them in the system code page, e.g. CP949 on Korean Windows.
+  add_compile_options(/utf-8)
+endif()
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release)
 endif()
@@ -67,6 +72,16 @@ if(CX_GUI_BUILD_EXAMPLES)
     target_include_directories(cx_gui_demo PRIVATE examples)
     target_compile_definitions(cx_gui_demo PRIVATE CX_GUI_EXAMPLES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/examples")
     target_link_libraries(cx_gui_demo PRIVATE cx_gui_sdl2 cx_gui_gl)
+    if(TARGET SDL2::SDL2main)
+      # On Windows SDL renames main() to SDL_main(); SDL2main provides the real entry point.
+      target_link_libraries(cx_gui_demo PRIVATE SDL2::SDL2main)
+    endif()
+    if(WIN32)
+      # Put SDL2.dll next to the executable so it starts by double-click.
+      add_custom_command(TARGET cx_gui_demo POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_RUNTIME_DLLS:cx_gui_demo> $<TARGET_FILE_DIR:cx_gui_demo>
+        COMMAND_EXPAND_LISTS)
+    endif()
   endif()
 endif()
 
