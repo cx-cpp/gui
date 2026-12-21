@@ -17,21 +17,6 @@ gui는 C++20 즉시 모드(immediate mode) GUI 라이브러리입니다.
 - 코어는 삼각형 목록인 `DrawData`를 출력합니다. 렌더러는 이 목록을 그리기만 하면 됩니다.
 - 백엔드: 창과 입력은 SDL3, SDL2, 그리기는 OpenGL 3.3 core / ES 3.0과 소프트웨어 렌더러.
 
-## 사용 예제
-
-다음 예제에서는 창 하나에 위젯 몇 개를 만듭니다.
-
-```cpp
-ui.newFrame();
-ui.begin("Settings");
-if (ui.button("Save", {.cls = "primary"})) save();
-ui.checkbox("Anti-aliasing", aa);
-ui.slider("Volume", volume, 0.f, 1.f);
-ui.inputText("Name", name);
-ui.end();
-const cx::gui::DrawData& d = ui.render();
-```
-
 | 다크 | 라이트 |
 |---|---|
 | ![dark](docs/01_dark.png) | ![light](docs/04_light.png) |
@@ -105,7 +90,7 @@ target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
 - `add_subdirectory(external/gui)`는 `cx::gui` 타깃을 정의합니다. FetchContent를 쓴다면 이 줄 대신 설치 섹션의 FetchContent 코드를 사용합니다.
 - SDL2를 쓰려면 `cx::gui_sdl3` 대신 `cx::gui_sdl2`를 링크합니다.
 
-### 최소 예제
+### 예제
 
 다음 예제에서는 버튼 하나가 있는 창을 엽니다.
 
@@ -205,5 +190,5 @@ cmake --build build
 
 ## 문서
 
-- [사용 방법](docs/usage.ko.md): 폰트, 창, 하위 영역, 텍스트 입력, 스타일, OpenGL 백엔드.
-- [개발](docs/development.ko.md): 이 저장소의 빌드와 테스트, CMake 옵션, 소스 구조.
+- [사용 방법](docs/usage.ko.md): 창, 텍스트 입력, 스타일, 백엔드.
+- [제한 사항](docs/limitations.ko.md): 제공하지 않는 기능.

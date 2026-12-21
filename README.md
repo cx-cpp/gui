@@ -17,21 +17,6 @@ The core produces draw data and does not depend on a window system or a graphics
 - The core outputs `DrawData`, a list of triangles that any renderer can draw.
 - Backends: SDL3 and SDL2 for windows and input, OpenGL 3.3 core / ES 3.0 and a software renderer for drawing.
 
-## Usage example
-
-The following example creates a window with a few widgets.
-
-```cpp
-ui.newFrame();
-ui.begin("Settings");
-if (ui.button("Save", {.cls = "primary"})) save();
-ui.checkbox("Anti-aliasing", aa);
-ui.slider("Volume", volume, 0.f, 1.f);
-ui.inputText("Name", name);
-ui.end();
-const cx::gui::DrawData& d = ui.render();
-```
-
 | Dark | Light |
 |---|---|
 | ![dark](docs/01_dark.png) | ![light](docs/04_light.png) |
@@ -105,7 +90,7 @@ target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
 - `add_subdirectory(external/gui)` defines the `cx::gui` targets. With FetchContent, use the FetchContent lines from the Installation section instead.
 - Link `cx::gui_sdl2` instead of `cx::gui_sdl3` to use SDL2.
 
-### Minimal example
+### Example
 
 The following example opens a window with one button.
 
@@ -205,5 +190,5 @@ Both backends can also draw with SDL_Renderer.
 
 ## Documentation
 
-- [Usage](docs/usage.md): fonts, windows, child regions, text input, styles and the OpenGL backend.
-- [Development](docs/development.md): building and testing this repository, CMake options and source layout.
+- [Usage](docs/usage.md): windows, text input, styles and backends.
+- [Limitations](docs/limitations.md): features that are not available.
