@@ -131,10 +131,9 @@ int main(int argc, char** argv) {
                 ui.label("Clicked " + std::to_string(clicks) + " times");
                 ui.end();
             }
-            SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
-            SDL_RenderClear(ren);
-            backend.render(ui);
-            SDL_RenderPresent(ren);
+            renderer.fill(11, 12, 15, 255);
+            backend.draw(ui);
+            renderer.show();
         }
     }
 }
@@ -146,7 +145,7 @@ int main(int argc, char** argv) {
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
 - `backend.pollEvents(ui)` takes the pending input events and feeds them to the UI. `.close()` is `true` once the user asks to close the window.
 - `backend.sync(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
-- `backend.render(ui)` draws the UI with SDL_Renderer.
+- `backend.draw(ui)` draws the UI with SDL_Renderer.
 
 ### Build and run
 

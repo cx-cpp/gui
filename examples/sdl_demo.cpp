@@ -294,7 +294,7 @@ int main(int argc, char** argv) {
         if (ren) {
             SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
             SDL_RenderClear(ren);
-            backend.render(ui);
+            backend.draw(ui);
             SDL_RenderPresent(ren);
         } else {
             int fw, fh;

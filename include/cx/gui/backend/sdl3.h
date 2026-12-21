@@ -1,7 +1,7 @@
 #pragma once
 // SDL3 platform backend (events, cursors, IME, clipboard, timing) plus an optional SDL_Renderer drawer.
 // Same interface as the SDL2 backend (cx/gui/backend/sdl2.h), so switching is a namespace change.
-//  - With an SDL_Renderer: render() draws on whatever GPU API SDL picks.
+//  - With an SDL_Renderer: draw() draws on whatever GPU API SDL picks.
 //  - With only a window (e.g. an SDL_WINDOW_OPENGL window): pass renderer = nullptr, call finishFrame() and
 //    draw the returned DrawData yourself, e.g. with cx::gui::gl::Renderer.
 #include <SDL3/SDL.h>
@@ -45,7 +45,7 @@ public:
     // Call right before ui.newFrame(): reads the display size, Shift/Ctrl, clipboard and delta time into ui.io.
     void sync(Context& ui);
     // Call after building the UI; draws on top of whatever is in the renderer (needs an SDL_Renderer).
-    void render(Context& ui);
+    void draw(Context& ui);
     // Ends the frame without drawing: builds the DrawData and applies the mouse cursor and the text input / IME
     // state. Use it when you draw the data yourself. Window size in pixels (for the GL viewport) is in framebufferSize().
     const DrawData& finishFrame(Context& ui);

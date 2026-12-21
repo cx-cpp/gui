@@ -156,7 +156,7 @@ void Backend::uploadAtlas(FontAtlas& atlas) {
     atlas_version_ = atlas.version();
 }
 
-void Backend::render(Context& ui) {
+void Backend::draw(Context& ui) {
     const DrawData& d = finishFrame(ui);
     if (!renderer_) return;
     if (d.vtx.empty()) return;

@@ -386,6 +386,8 @@ if (!renderer.ok()) return 1;
 | `ok()` | 창이 유효하지 않거나 렌더러를 만들지 못하면 `false`입니다 |
 | `error()` | 실패했을 때의 메시지 |
 | `handle()` | `SDL_Renderer*`를 `void*`로 반환합니다 |
+| `fill(r, g, b, a)` | 프레임 전체를 한 색으로 칠합니다. 각 값은 0에서 255이고, `a`가 255이면 불투명합니다 |
+| `show()` | 완성된 프레임을 창에 내보냅니다 |
 
 - `sdl::sdlRenderer(renderer)`는 SDL 호출과 `sdl::Backend`에 쓸 `SDL_Renderer*`를 반환합니다.
 - 소멸자가 렌더러를 해제합니다. `Backend`는 렌더러보다 먼저, 렌더러는 `Window`보다 먼저 해제합니다.
@@ -394,10 +396,15 @@ if (!renderer.ok()) return 1;
 
 한 프레임에서 함수를 다음 순서로 호출합니다.
 
-1. `pollEvents(ui)`. SDL 이벤트를 직접 꺼낸다면 모든 이벤트에 `processEvent(ui, e)`.
-2. `sync(ui)`, 그다음 `ui.newFrame()`.
-3. 위젯 호출.
-4. `render(ui)`.
+1. `pollEvents(ui)`가 입력 이벤트를 꺼냅니다. 이벤트를 직접 꺼낸다면 모든 SDL 이벤트에 `processEvent(ui, e)`를 호출합니다.
+2. `sync(ui)`가 화면 크기, Shift와 Ctrl 상태, 클립보드, 프레임 시간을 읽습니다.
+3. `ui.newFrame()`이 프레임을 시작합니다.
+4. 위젯 호출.
+5. `renderer.fill(r, g, b, a)`가 프레임을 배경색으로 칠합니다.
+6. `backend.draw(ui)`가 UI를 그립니다.
+7. `renderer.show()`가 완성된 프레임을 창에 내보냅니다.
+
+매 프레임 `draw`보다 먼저 `fill`을 호출합니다. `show` 뒤에는 프레임 버퍼의 내용이 정해져 있지 않습니다.
 
 전체 루프는 [README](../README.ko.md#예제)의 예제에 있습니다.
 
@@ -405,11 +412,11 @@ if (!renderer.ok()) return 1;
 
 | 함수 | 설명 |
 |---|---|
-| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::Window` 또는 `SDL_Window*`입니다.<br>`render`로 그리려면 렌더러를 전달합니다 |
+| `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::Window` 또는 `SDL_Window*`입니다.<br>`draw`로 그리려면 렌더러를 전달합니다 |
 | `pollEvents(ui)` | 쌓여 있는 SDL 이벤트를 모두 꺼내 `processEvent`처럼 처리합니다.<br>`Events` 객체를 반환합니다. 사용자가 창 닫기를 요청하면 `close()`가 `true`입니다 |
 | `processEvent(ui, e)` | SDL 이벤트 하나를 처리합니다.<br>UI가 이벤트를 필요로 하면 `true`를 반환합니다. 마우스가 창 위에 있거나, 위젯을 끌고 있거나, 텍스트 필드에 포커스가 있는 경우입니다.<br>이때 애플리케이션은 자체 처리를 건너뛸 수 있습니다 |
 | `sync(ui)` | 화면 크기와 프레임 시간을 설정합니다. Shift와 Ctrl 상태를 설정하고 클립보드를 연결합니다.<br>`ui.newFrame()` 바로 앞에서 호출합니다 |
-| `render(ui)` | `finishFrame`을 호출한 뒤 렌더러의 내용 위에 UI를 그립니다.<br>`SDL_Renderer`가 없으면 아무것도 그리지 않습니다 |
+| `draw(ui)` | `finishFrame`을 호출한 뒤 렌더러의 내용 위에 UI를 그립니다.<br>`SDL_Renderer`가 없으면 아무것도 그리지 않습니다 |
 | `finishFrame(ui)` | 그리지 않고 프레임을 마칩니다.<br>`DrawData`를 반환하고, 커서를 적용하고, 텍스트 입력 상태를 갱신합니다 |
 | `framebufferSize(w, h)` | 그릴 수 있는 영역의 크기(픽셀). HiDPI 화면에서는 창 크기와 다릅니다 |
 
