@@ -99,7 +99,16 @@ bool Backend::processEvent(Context& ui, const SDL_Event& e) {
     }
 }
 
-void Backend::newFrame(Context& ui) {
+Events Backend::pollEvents(Context& ui) {
+    Events events;
+    for (SDL_Event e; SDL_PollEvent(&e);) {
+        if (e.type == SDL_QUIT) events.close_ = true;
+        processEvent(ui, e);
+    }
+    return events;
+}
+
+void Backend::sync(Context& ui) {
     updateModifiers(ui.io);
     ui.io.ctrl |= ctrl_latch_;
     ui.io.shift |= shift_latch_;

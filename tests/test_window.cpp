@@ -36,7 +36,7 @@ int main() {
         {
             cx::gui::Context ui;
             cx::gui::sdl::Backend backend(window, ren);
-            backend.newFrame(ui);
+            backend.sync(ui);
             CHECK(ui.io.display_size.x == 320.f && ui.io.display_size.y == 200.f);
             ui.newFrame();
             if (ui.begin("t")) { ui.label("x"); ui.end(); }
@@ -97,7 +97,7 @@ int main() {
         {
             cx::gui::Context ui;
             cx::gui::sdl::Backend backend(window, ren);
-            backend.newFrame(ui);
+            backend.sync(ui);
             ui.newFrame();
             if (ui.begin("t")) { ui.label("x"); ui.end(); }
             backend.render(ui);
@@ -127,6 +127,25 @@ int main() {
         CHECK(!renderer.error().empty());
         CHECK(renderer.handle() == nullptr);
         SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+    }
+
+    {
+        cx::gui::Window window("events", 200, 100);
+        cx::gui::Context ui;
+        cx::gui::sdl::Backend backend(window);
+        CHECK(!backend.pollEvents(ui).close());  // nothing pending
+        SDL_Event motion = {};
+        motion.type = SDL_EVENT_MOUSE_MOTION;
+        motion.motion.x = 12.f;
+        motion.motion.y = 34.f;
+        SDL_PushEvent(&motion);
+        CHECK(!backend.pollEvents(ui).close());
+        CHECK(ui.io.mouse_pos.x == 12.f && ui.io.mouse_pos.y == 34.f);  // the event reached the UI
+        SDL_Event quit = {};
+        quit.type = SDL_EVENT_QUIT;
+        SDL_PushEvent(&quit);
+        CHECK(backend.pollEvents(ui).close());
+        CHECK(!backend.pollEvents(ui).close());  // the quit was consumed
     }
 
     std::printf("%d checks, %d failed\n", checks, failures);

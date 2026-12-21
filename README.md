@@ -123,12 +123,8 @@ int main(int argc, char** argv) {
     {
         sdl::Backend backend(window, ren);
         int clicks = 0;
-        for (bool running = true; running;) {
-            for (SDL_Event e; SDL_PollEvent(&e);) {
-                if (e.type == SDL_EVENT_QUIT) running = false;
-                backend.processEvent(ui, e);
-            }
-            backend.newFrame(ui);
+        while (!backend.pollEvents(ui).close()) {
+            backend.sync(ui);
             ui.newFrame();
             if (ui.begin("Hello")) {
                 if (ui.button("Click me")) ++clicks;
@@ -148,7 +144,8 @@ int main(int argc, char** argv) {
 - `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::sdlRenderer(renderer)` returns its `SDL_Renderer*`. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
-- `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
+- `backend.pollEvents(ui)` takes the pending input events and feeds them to the UI. `.close()` is `true` once the user asks to close the window.
+- `backend.sync(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
 - `backend.render(ui)` draws the UI with SDL_Renderer.
 
 ### Build and run

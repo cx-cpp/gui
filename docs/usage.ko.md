@@ -394,8 +394,8 @@ if (!renderer.ok()) return 1;
 
 한 프레임에서 함수를 다음 순서로 호출합니다.
 
-1. 모든 SDL 이벤트에 `processEvent(ui, e)`.
-2. `newFrame(ui)`, 그다음 `ui.newFrame()`.
+1. `pollEvents(ui)`. SDL 이벤트를 직접 꺼낸다면 모든 이벤트에 `processEvent(ui, e)`.
+2. `sync(ui)`, 그다음 `ui.newFrame()`.
 3. 위젯 호출.
 4. `render(ui)`.
 
@@ -406,8 +406,9 @@ if (!renderer.ok()) return 1;
 | 함수 | 설명 |
 |---|---|
 | `Backend(window, renderer = nullptr)` | 백엔드를 만듭니다. `window`는 `cx::gui::Window` 또는 `SDL_Window*`입니다.<br>`render`로 그리려면 렌더러를 전달합니다 |
+| `pollEvents(ui)` | 쌓여 있는 SDL 이벤트를 모두 꺼내 `processEvent`처럼 처리합니다.<br>`Events` 객체를 반환합니다. 사용자가 창 닫기를 요청하면 `close()`가 `true`입니다 |
 | `processEvent(ui, e)` | SDL 이벤트 하나를 처리합니다.<br>UI가 이벤트를 필요로 하면 `true`를 반환합니다. 마우스가 창 위에 있거나, 위젯을 끌고 있거나, 텍스트 필드에 포커스가 있는 경우입니다.<br>이때 애플리케이션은 자체 처리를 건너뛸 수 있습니다 |
-| `newFrame(ui)` | 화면 크기와 프레임 시간을 설정합니다. Shift와 Ctrl 상태를 설정하고 클립보드를 연결합니다.<br>`ui.newFrame()` 바로 앞에서 호출합니다 |
+| `sync(ui)` | 화면 크기와 프레임 시간을 설정합니다. Shift와 Ctrl 상태를 설정하고 클립보드를 연결합니다.<br>`ui.newFrame()` 바로 앞에서 호출합니다 |
 | `render(ui)` | `finishFrame`을 호출한 뒤 렌더러의 내용 위에 UI를 그립니다.<br>`SDL_Renderer`가 없으면 아무것도 그리지 않습니다 |
 | `finishFrame(ui)` | 그리지 않고 프레임을 마칩니다.<br>`DrawData`를 반환하고, 커서를 적용하고, 텍스트 입력 상태를 갱신합니다 |
 | `framebufferSize(w, h)` | 그릴 수 있는 영역의 크기(픽셀). HiDPI 화면에서는 창 크기와 다릅니다 |

@@ -9,6 +9,16 @@
 
 namespace cx::gui::sdl2 {
 
+// What pollEvents() found this frame.
+class Events {
+public:
+    bool close() const { return close_; }  // true once the user asks to close the window
+
+private:
+    friend class Backend;
+    bool close_ = false;
+};
+
 class Backend {
 public:
     Backend(SDL_Window* window, SDL_Renderer* renderer = nullptr);
@@ -19,8 +29,10 @@ public:
     // Feed every SDL event. Returns true when the UI wants it (mouse over a window,
     // dragging a widget, or a text field has focus), so the app can skip its own handling.
     bool processEvent(Context& ui, const SDL_Event& e);
-    // Call right before ui.newFrame(): display size, delta time.
-    void newFrame(Context& ui);
+    // Takes every pending SDL event and feeds it to the UI like processEvent(). Call it once per frame.
+    Events pollEvents(Context& ui);
+    // Call right before ui.newFrame(): reads the display size, Shift/Ctrl, clipboard and delta time into ui.io.
+    void sync(Context& ui);
     // Call after building the UI; draws on top of whatever is in the renderer (needs an SDL_Renderer).
     void render(Context& ui);
     // Ends the frame without drawing: builds the DrawData and applies the mouse cursor and the text input / IME

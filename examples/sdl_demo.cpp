@@ -288,7 +288,7 @@ int main(int argc, char** argv) {
             if (frame == 80 && ren) capture();  // GL captures after drawing, below
         }
 
-        backend.newFrame(ui);
+        backend.sync(ui);
         ui.newFrame();
         demoUI(ui, st);
         if (ren) {

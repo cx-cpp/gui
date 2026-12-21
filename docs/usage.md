@@ -394,8 +394,8 @@ Without a name, SDL chooses the driver.
 
 A frame calls the functions in this order:
 
-1. `processEvent(ui, e)` for every SDL event.
-2. `newFrame(ui)`, then `ui.newFrame()`.
+1. `pollEvents(ui)`, or `processEvent(ui, e)` for every SDL event if you poll the events yourself.
+2. `sync(ui)`, then `ui.newFrame()`.
 3. The widget calls.
 4. `render(ui)`.
 
@@ -406,8 +406,9 @@ The complete loop is in the example of the [README](../README.md#example).
 | Function | Description |
 |---|---|
 | `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
+| `pollEvents(ui)` | Takes every pending SDL event and handles it like `processEvent`.<br>Returns an `Events` object. `close()` is `true` once the user asks to close the window |
 | `processEvent(ui, e)` | Handles one SDL event.<br>Returns `true` if the UI wants the event: the mouse is over a window, a widget is being dragged, or a text field has focus.<br>The application can skip its own handling then |
-| `newFrame(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |
+| `sync(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |
 | `render(ui)` | Calls `finishFrame`, then draws the UI on top of the renderer content.<br>Without an `SDL_Renderer`, it draws nothing |
 | `finishFrame(ui)` | Ends the frame without drawing.<br>Returns the `DrawData`, applies the cursor and updates the text input state |
 | `framebufferSize(w, h)` | Size of the drawable area in pixels. It differs from the window size on HiDPI screens |
