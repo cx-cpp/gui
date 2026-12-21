@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(cx_gui LANGUAGES CXX)
 
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -25,7 +25,9 @@ add_library(cx_gui
   src/scroll.cpp
   src/textedit.cpp)
 add_library(cx::gui ALIAS cx_gui)
-target_include_directories(cx_gui PUBLIC include PRIVATE third_party src)
+target_include_directories(cx_gui PUBLIC include PRIVATE src)
+# SYSTEM: warnings inside the vendored stb headers are not ours to fix.
+target_include_directories(cx_gui SYSTEM PRIVATE third_party)
 if(MSVC)
   target_compile_options(cx_gui PRIVATE /W4)
 else()
@@ -35,7 +37,7 @@ endif()
 # ---- CPU rasteriser backend (screenshots, tests, reference output).  cx::gui_software
 add_library(cx_gui_software backends/software.cpp)
 add_library(cx::gui_software ALIAS cx_gui_software)
-target_include_directories(cx_gui_software PRIVATE third_party)
+target_include_directories(cx_gui_software SYSTEM PRIVATE third_party)
 target_link_libraries(cx_gui_software PUBLIC cx_gui)
 
 # ---- SDL2 window backend (optional).  cx::gui_sdl2

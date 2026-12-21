@@ -1,6 +1,6 @@
 # gui
 
-A C++20 GUI library (prototype) that needs no runtime. Like Dear ImGui, a few lines of code produce a UI, and
+A C++23 GUI library (prototype) that needs no runtime. Like Dear ImGui, a few lines of code produce a UI, and
 **the design of every widget can be changed with CSS-like rules or through a C++ API.**
 
 ```cpp

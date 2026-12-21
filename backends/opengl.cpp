@@ -34,7 +34,7 @@ constexpr GLenum GL_TEXTURE_2D = 0x0DE1, GL_BLEND = 0x0BE2, GL_CULL_FACE = 0x0B4
                  GL_ACTIVE_TEXTURE = 0x84E0, GL_TEXTURE0 = 0x84C0, GL_TEXTURE_BINDING_2D = 0x8069,
                  GL_BLEND_SRC_RGB = 0x80C9, GL_BLEND_DST_RGB = 0x80C8, GL_BLEND_SRC_ALPHA = 0x80CB,
                  GL_BLEND_DST_ALPHA = 0x80CA, GL_BLEND_EQUATION_RGB = 0x8009, GL_BLEND_EQUATION_ALPHA = 0x883D,
-                 GL_FUNC_ADD = 0x8006, GL_COLOR_WRITEMASK = 0x0C23, GL_FALSE = 0, GL_TRUE = 1, GL_NO_ERROR = 0;
+                 GL_FUNC_ADD = 0x8006, GL_COLOR_WRITEMASK = 0x0C23, GL_FALSE = 0, GL_TRUE = 1;
 
 #define CX_GUI_GL_FUNCS(X)                                                                                  \
     X(void, glGenVertexArrays, GLsizei, GLuint*)                                                          \
