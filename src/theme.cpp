@@ -79,6 +79,37 @@ progress { background: var(--input); border: 1 var(--border); radius: 99; accent
 
 separator { background: var(--border); height: 1; }
 
+window.popup { padding: 6 6; radius: 9; spacing: 2; }
+
+tooltip { background: var(--btn-bot); border: 1 var(--border-strong); radius: 7; padding: 10 6;
+          shadow: 0 6 18 0 var(--shadow); }
+
+radio { background: var(--input); border: 1 var(--border-strong); size: 18; mark: var(--accent); padding: 9 4; }
+radio:hover    { border-color: var(--accent); }
+radio:checked  { border-color: var(--accent); }
+radio:disabled { color: var(--muted); border-color: var(--border); }
+
+combo { background: var(--input); border: 1 var(--border-strong); radius: var(--radius); padding: 10 7; mark: var(--muted); }
+combo:hover    { border-color: var(--border-focus-hint); }
+combo:checked  { border-color: var(--accent); shadow: 0 0 0 3 alpha(var(--accent), 0.30); }
+combo:disabled { color: var(--muted); }
+
+tab { background: transparent; radius: 7; padding: 14 8; color: var(--muted); accent: var(--accent); }
+tab:hover   { background: alpha(var(--text), 0.06); color: var(--text); }
+tab:checked { color: var(--text); }
+
+tree { background: transparent; radius: 5; padding: 8 5; mark: var(--muted); size: 18; }
+tree:hover  { background: alpha(var(--text), 0.07); mark: var(--text); }
+tree:active { background: alpha(var(--text), 0.12); }
+
+menubar { background: alpha(var(--text), 0.04); border: 1 var(--border); radius: var(--radius); padding: 4 3; }
+menu { background: transparent; radius: 6; padding: 12 5; }
+menu:hover   { background: alpha(var(--text), 0.08); }
+menu:checked { background: alpha(var(--text), 0.14); }
+
+colorbox { border: 1 var(--border-strong); radius: 6; size: 44; height: 24; }
+colorbox:hover { border-color: var(--accent); }
+
 header { background: var(--btn-top) var(--btn-bot); border: 1 var(--border-hi); radius: var(--radius);
          padding: 12 7; mark: var(--muted); }
 header:hover  { background: var(--btn-hover-top) var(--btn-hover-bot); mark: var(--text); }

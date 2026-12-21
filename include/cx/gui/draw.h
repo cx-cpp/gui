@@ -43,6 +43,8 @@ public:
     void addBorder(Rect r, float radius, float width, Color c);
     // Soft box shadow for a box of rect `r` and corner radius `radius`.
     void addShadow(Rect r, float radius, const Shadow& s);
+    // Axis-aligned rectangle with a colour at each corner (not anti-aliased).
+    void addColorQuad(Rect r, Color top_left, Color top_right, Color bottom_right, Color bottom_left);
     void addLine(Vec2 a, Vec2 b, float thickness, Color c);
     void addPolyline(const Vec2* pts, int n, float thickness, Color c);
     void addConvexPoly(const Vec2* pts, int n, Color c);  // anti-aliased

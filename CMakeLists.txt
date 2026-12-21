@@ -28,6 +28,7 @@ add_library(cx_gui
   src/theme.cpp
   src/context.cpp
   src/widgets.cpp
+  src/widgets_ext.cpp
   src/scroll.cpp
   src/textedit.cpp)
 add_library(cx::gui ALIAS cx_gui)

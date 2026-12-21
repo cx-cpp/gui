@@ -56,19 +56,19 @@ struct Egl {
 
 static void buildUi(Context& ui, bool hover) {
     ui.newFrame();
-    ui.begin("cx::gui", {.pos = {16, 16}, .width = 300});
-    ui.label("OpenGL backend", {.cls = "heading"});
-    ui.button("Default");
-    ui.sameLine();
-    ui.button("Primary", {.cls = "primary"});
-    static bool chk = true;
-    static float v = 0.4f;
-    static std::string text = "한글 text";
-    ui.checkbox("Check", chk);
-    ui.slider("Value", v, 0.f, 1.f);
-    ui.inputText("Name", text);
-    ui.progress(0.6f);
-    ui.end();
+    if (auto _ = ui.window("cx::gui", {.pos = {16, 16}, .width = 300})) {
+        ui.label("OpenGL backend", {.cls = "heading"});
+        ui.button("Default");
+        ui.sameLine();
+        ui.button("Primary", {.cls = "primary"});
+        static bool chk = true;
+        static float v = 0.4f;
+        static std::string text = "한글 text";
+        ui.checkbox("Check", chk);
+        ui.slider("Value", v, 0.f, 1.f);
+        ui.inputText("Name", text);
+        ui.progress(0.6f);
+    }
     (void)hover;
 }
 
@@ -198,9 +198,9 @@ int main(int argc, char** argv) {
         u2.io.display_size = {100, 60};
         for (int i = 0; i < 3; ++i) {
             u2.newFrame();
-            u2.begin("Box", {.pos = {10, 10}, .width = 80, .resizable = false});
-            u2.button("Hi");
-            u2.end();
+            if (auto _ = u2.window("Box", {.pos = {10, 10}, .width = 80, .resizable = false})) {
+                u2.button("Hi");
+            }
             u2.render();
         }
         const DrawData& d2 = u2.render();

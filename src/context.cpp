@@ -69,9 +69,16 @@ void Context::newFrame() {
     }
     if (mouse_pressed_) {
         focus_id_ = 0;
-        if (best) best->z = ++z_counter_;
+        if (best && !best->popup) best->z = ++z_counter_;
     }
     hovered_window_ = best ? best->id : 0;
+
+    // a popup closes on Escape and on a press outside of it (the widget that opened it counts as inside)
+    if (popup_id_) {
+        if (frame_keys_[(int)Key::Escape]) popup_id_ = 0;
+        else if (mouse_pressed_ && !(best && best->popup) && !popup_anchor_.contains(io.mouse_pos)) popup_id_ = 0;
+    }
+    overlay_.reset({{0, 0}, io.display_size}, fonts.whiteUV());
 
     // Who gets the wheel: the innermost scrollable region under the mouse that can still move in
     // that direction (regions are registered inner-first, so this chains to the parent at the end).
@@ -90,6 +97,8 @@ void Context::newFrame() {
 
     window_stack_.clear();
     child_stack_.clear();
+    columns_stack_.clear();
+    indent_stack_.clear();
     id_stack_.clear();
     cur_ = nullptr;
 
@@ -142,12 +151,14 @@ const DrawData& Context::render() {
         append(w->bg);
         append(w->fg);
     }
+    append(overlay_);
     return draw_data_;
 }
 
 // ---------------------------------------------------------------- windows
 
 bool Context::begin(const char* title, const WindowOpts& o) {
+    if (o.open && !*o.open) return false;
     ID id = hashStr(title, 0);
     auto& up = windows_[id];
     if (!up) {
@@ -159,6 +170,20 @@ bool Context::begin(const char* title, const WindowOpts& o) {
         up->z = ++z_counter_;
     }
     Window& w = *up;
+    if (popup_begin_) {
+        popup_begin_ = false;
+        w.popup = true;
+        w.z = 1 << 28;  // always above the other windows
+        if (popup_fresh_) {
+            popup_fresh_ = false;
+            w.pos = popup_pos_;
+            w.user_w = w.user_h = 0;
+            w.sc = {};
+            w.size = {o.width, 120};
+        }
+        w.pos.x = std::clamp(w.pos.x, 0.f, std::max(0.f, io.display_size.x - w.size.x));
+        w.pos.y = std::clamp(w.pos.y, 0.f, std::max(0.f, io.display_size.y - w.size.y));
+    }
     w.last_frame = frame_;
     w.resizable = o.resizable;
     w.max_h = o.max_height;
@@ -167,6 +192,11 @@ bool Context::begin(const char* title, const WindowOpts& o) {
     w.tstyle = style.resolve("title", cstr(o.cls), 0);
     float lh = fonts.lineHeight(w.tstyle.font_size);
     w.title_h = w.tstyle.height > 0 ? w.tstyle.height : lh + 2 * w.tstyle.padding.y;
+    w.has_title = o.title_bar;
+    w.closable = o.title_bar && o.open != nullptr;
+    w.collapsible = o.title_bar && o.collapsible;
+    if (!w.has_title) w.title_h = 0;
+    if (!w.collapsible) w.collapsed = false;
     const BoxStyle gs = style.resolve("grip", cstr(o.cls), 0);
     const BoxStyle sbs = style.resolve("scrollbar", cstr(o.cls), 0);
     const float min_h = w.title_h + 40.f;
@@ -176,9 +206,29 @@ bool Context::begin(const char* title, const WindowOpts& o) {
     id_stack_.push_back(id);
 
     // ---- interactions that use last frame's geometry (so their effect is visible this frame)
+    // 0) title bar buttons: close (right) and collapse arrow (left)
+    w.close_hot = w.arrow_hot = false;
+    w.close_r = w.arrow_r = {};
+    if (w.closable || w.collapsible) {
+        const float cw = w.user_w > 0 ? w.user_w : o.width;
+        const float btn = std::max(12.f, std::min(w.title_h * 0.5f, 22.f));
+        const float mg = (w.title_h - btn) * 0.5f;
+        if (w.closable) {
+            w.close_r = {{w.pos.x + cw - mg - btn, w.pos.y + mg}, {w.pos.x + cw - mg, w.pos.y + mg + btn}};
+            Interact in = behavior(hashStr("##close", id), w.close_r, false, false);
+            w.close_hot = in.hovered || in.held;
+            if (in.clicked) *o.open = false;
+        }
+        if (w.collapsible) {
+            w.arrow_r = {{w.pos.x + mg, w.pos.y + mg}, {w.pos.x + mg + btn, w.pos.y + mg + btn}};
+            Interact in = behavior(hashStr("##arrow", id), w.arrow_r, false, false);
+            w.arrow_hot = in.hovered || in.held;
+            if (in.clicked) w.collapsed = !w.collapsed;
+        }
+    }
     // 1) resize: bottom-right corner, right edge, bottom edge
     w.grip_hot = false;
-    if (w.resizable) {
+    if (w.resizable && !w.collapsed) {
         Rect wr{w.pos, w.pos + w.size};
         const float g = gs.size;
         struct Zone { const char* tag; Rect r; bool sx, sy; Cursor c; } zones[3] = {
@@ -204,8 +254,9 @@ bool Context::begin(const char* title, const WindowOpts& o) {
     scrollBegin(w.sc, id, false);
 
     // 3) title bar drag
-    if (o.movable) {
-        Rect tr{w.pos, {w.pos.x + w.width, w.pos.y + w.title_h}};
+    if (o.movable && w.has_title) {
+        Rect tr{{w.collapsible ? w.arrow_r.max.x : w.pos.x, w.pos.y},
+                {w.closable ? w.close_r.min.x : w.pos.x + w.width, w.pos.y + w.title_h}};
         Interact in = behavior(hashStr("##title", id), tr, false, false);
         if (in.held) w.pos += mouse_delta_;
     }
@@ -232,7 +283,17 @@ bool Context::begin(const char* title, const WindowOpts& o) {
     L.content_bottom = L.content_min.y;
     L.line_top = L.cursor_y;
     L.max_right = L.content_min.x;
+    if (w.collapsed) {
+        end();
+        return false;
+    }
     return true;
+}
+
+Scope Context::window(const char* title, const WindowOpts& o) { return scoped(begin(title, o), &Context::end); }
+
+Scope::~Scope() {
+    if (ctx_) (ctx_->*end_)();
 }
 
 void Context::end() {
@@ -246,10 +307,12 @@ void Context::end() {
     // Extents of everything that was laid out, in unscrolled units.
     float content_h = (L.content_bottom - (w.pos.y + w.title_h - w.sc.y)) + w.wstyle.padding.y;
     float content_w = (L.max_right - (w.pos.x - w.sc.x)) + w.wstyle.padding.x;
+    if (w.popup) w.auto_w = content_w;
     float h = w.title_h + content_h + (content_w > w.width + 0.5f ? bar : 0.f);
     if (w.max_h > 0) h = std::min(h, w.max_h);
     if (w.user_h > 0) h = w.user_h;
     h = std::max(h, w.title_h + w.wstyle.padding.y * 2);
+    if (w.collapsed) h = w.title_h;
     w.size = {w.width, h};
     w.fg.popClip();
 
@@ -260,27 +323,55 @@ void Context::end() {
     w.bg.addRect(r, ws.background, ws.background2, ws.radius);
 
     Rect tr{w.pos, {w.pos.x + w.width, w.pos.y + w.title_h}};
-    if (ts.background.a > 0 || ts.background2.a > 0) {
-        w.bg.pushClip(tr);
-        w.bg.addRect({tr.min, {tr.max.x, tr.max.y + ws.radius + 2}}, ts.background, ts.background2, ws.radius);
-        w.bg.popClip();
+    if (w.has_title) {
+        if (ts.background.a > 0 || ts.background2.a > 0) {
+            w.bg.pushClip(tr);
+            w.bg.addRect({tr.min, {tr.max.x, tr.max.y + ws.radius + 2}}, ts.background, ts.background2, ws.radius);
+            w.bg.popClip();
+        }
+        if (ts.border_width > 0 && !w.collapsed) {
+            float bw = ws.border_width;
+            w.bg.addRect({tr.min.x + bw, tr.max.y - ts.border_width, tr.max.x - bw, tr.max.y}, ts.border, 0);
+        }
+        float lh = fonts.lineHeight(ts.font_size);
+        float tx = w.pos.x + (w.collapsible ? w.arrow_r.max.x - w.pos.x + 6.f : ts.padding.x);
+        w.bg.addText(fonts, ts.font_size, {tx, w.pos.y + (w.title_h - lh) * 0.5f}, ts.color, w.title);
     }
-    if (ts.border_width > 0) {
-        float bw = ws.border_width;
-        w.bg.addRect({tr.min.x + bw, tr.max.y - ts.border_width, tr.max.x - bw, tr.max.y}, ts.border, 0);
-    }
-    float lh = fonts.lineHeight(ts.font_size);
-    w.bg.addText(fonts, ts.font_size, {w.pos.x + ts.padding.x, w.pos.y + (w.title_h - lh) * 0.5f}, ts.color, w.title);
     w.bg.addBorder(r, ws.radius, ws.border_width, ws.border);
+
+    // title bar buttons use the colors of the `grip` rule
+    if (w.collapsible) {
+        BoxStyle g = animStyle(hashStr("##arrow", w.id), "grip", "", w.arrow_hot ? (uint32_t)StateHover : 0u);
+        Vec2 c = w.arrow_r.center();
+        if (w.collapsed) {
+            Vec2 p[3] = {{c.x - 2.5f, c.y - 4.5f}, {c.x + 3.f, c.y}, {c.x - 2.5f, c.y + 4.5f}};
+            w.fg.addConvexPoly(p, 3, g.mark);
+        } else {
+            Vec2 p[3] = {{c.x - 4.5f, c.y - 2.5f}, {c.x + 4.5f, c.y - 2.5f}, {c.x, c.y + 3.f}};
+            w.fg.addConvexPoly(p, 3, g.mark);
+        }
+    }
+    if (w.closable) {
+        BoxStyle g = animStyle(hashStr("##close", w.id), "grip", "", w.close_hot ? (uint32_t)StateHover : 0u);
+        Vec2 c = w.close_r.center();
+        const float d = w.close_r.width() * 0.25f;
+        w.fg.addLine({c.x - d, c.y - d}, {c.x + d, c.y + d}, 1.6f, g.mark);
+        w.fg.addLine({c.x - d, c.y + d}, {c.x + d, c.y - d}, 1.6f, g.mark);
+    }
 
     // scrollbars, drawn above the content
     Rect body{{w.pos.x, w.pos.y + w.title_h}, {w.pos.x + w.width, w.pos.y + h}};
-    float inset = w.resizable ? gs.size - 2.f : 0.f;  // leave the corner to the resize grip
-    scrollEnd(w.sc, w.id, w.fg, body, {content_w, content_h}, sbs, inset, inset);
-    registerWheelRegion(w.id, body, w.sc);
+    float inset = w.resizable && !w.collapsed ? gs.size - 2.f : 0.f;  // leave the corner to the resize grip
+    if (w.collapsed) {
+        w.sc.max_x = w.sc.max_y = 0;
+        w.sc.hit_v = w.sc.hit_h = {};
+    } else {
+        scrollEnd(w.sc, w.id, w.fg, body, {content_w, content_h}, sbs, inset, inset);
+        registerWheelRegion(w.id, body, w.sc);
+    }
 
     // resize grip: six dots in the bottom-right corner
-    if (w.resizable) {
+    if (w.resizable && !w.collapsed) {
         ID gid = hashStr("##rc", w.id);
         BoxStyle g = animStyle(gid, "grip", "", w.grip_hot ? (uint32_t)StateHover : 0u);
         const float cx = r.max.x - 5.f, cy = r.max.y - 5.f;

@@ -2,6 +2,7 @@
 #include <functional>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "font_search.h"
@@ -176,22 +177,22 @@ struct Harness {
     void frame(int n = 1) {
         for (int i = 0; i < n; ++i) {
             ui.newFrame();
-            ui.begin("A", {.pos = {20, 20}, .width = 300});
-            clicks_a += ui.button("Go##a");
-            rb = ui.lastItemRect();
-            clicks_dis += ui.button("Off", {.disabled = true});
-            ui.checkbox("Check", checked);
-            rc = ui.lastItemRect();
-            ui.slider("Level", slider, 0.f, 10.f, "%.1f");
-            rs = ui.lastItemRect();
-            text_changed |= ui.inputText("Name", text);
-            ri = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("A", {.pos = {20, 20}, .width = 300})) {
+                clicks_a += ui.button("Go##a");
+                rb = ui.lastItemRect();
+                clicks_dis += ui.button("Off", {.disabled = true});
+                ui.checkbox("Check", checked);
+                rc = ui.lastItemRect();
+                ui.slider("Level", slider, 0.f, 10.f, "%.1f");
+                rs = ui.lastItemRect();
+                text_changed |= ui.inputText("Name", text);
+                ri = ui.lastItemRect();
+            }
             // Same position, created later => on top of A. Its button covers A's.
-            ui.begin("B", {.pos = {20, 20}, .width = 300});
-            clicks_b += ui.button("Go##b");
-            rb2 = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("B", {.pos = {20, 20}, .width = 300})) {
+                clicks_b += ui.button("Go##b");
+                rb2 = ui.lastItemRect();
+            }
             ui.render();
         }
     }
@@ -249,18 +250,18 @@ static void testWidgets() {
     auto frame = [&](int n = 1) {
         for (int i = 0; i < n; ++i) {
             ui.newFrame();
-            ui.begin("A", {.pos = {20, 20}, .width = 300});
-            clicks += ui.button("Go");
-            rb = ui.lastItemRect();
-            dis += ui.button("Off", {.disabled = true});
-            rd = ui.lastItemRect();
-            ui.checkbox("Check", checked);
-            rc = ui.lastItemRect();
-            ui.slider("Level", slider, 0.f, 10.f, "%.1f");
-            rs = ui.lastItemRect();
-            changed |= ui.inputText("Name", text);
-            ri = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("A", {.pos = {20, 20}, .width = 300})) {
+                clicks += ui.button("Go");
+                rb = ui.lastItemRect();
+                dis += ui.button("Off", {.disabled = true});
+                rd = ui.lastItemRect();
+                ui.checkbox("Check", checked);
+                rc = ui.lastItemRect();
+                ui.slider("Level", slider, 0.f, 10.f, "%.1f");
+                rs = ui.lastItemRect();
+                changed |= ui.inputText("Name", text);
+                ri = ui.lastItemRect();
+            }
             ui.render();
         }
     };
@@ -383,14 +384,14 @@ struct SW {
     void frame(int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            ui.begin("S", wo);
-            for (int i = 0; i < n; ++i) {
-                char b[16];
-                std::snprintf(b, sizeof b, "Btn %d", i);
-                if (ui.button(b, {.width = -1})) { ++clicks; last = i; }
-                items[i] = ui.lastItemRect();
+            if (auto _ = ui.window("S", wo)) {
+                for (int i = 0; i < n; ++i) {
+                    char b[16];
+                    std::snprintf(b, sizeof b, "Btn %d", i);
+                    if (ui.button(b, {.width = -1})) { ++clicks; last = i; }
+                    items[i] = ui.lastItemRect();
+                }
             }
-            ui.end();
             ui.render();
         }
     }
@@ -566,9 +567,9 @@ struct Scene {
     void frame(int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            ui.begin("W", wo);
-            body();
-            ui.end();
+            if (auto _ = ui.window("W", wo)) {
+                body();
+            }
             ui.render();
             ui.io.mouse_wheel = ui.io.mouse_wheel_x = 0;  // wheel is a per-frame event
         }
@@ -658,15 +659,15 @@ static void testChild() {
     Rect childRect;
     s.body = [&] {
         s.ui.label("top");
-        s.ui.beginChild("c", {0, 120});
-        childRect = s.ui.lastItemRect();
-        for (int i = 0; i < 30; ++i) {
-            char b[16];
-            std::snprintf(b, sizeof b, "Row %d", i);
-            if (s.ui.selectable(b, false)) clicked = i;
-            rows[i] = s.ui.lastItemRect();
+        if (auto _ = s.ui.child("c", {0, 120})) {
+            childRect = s.ui.lastItemRect();
+            for (int i = 0; i < 30; ++i) {
+                char b[16];
+                std::snprintf(b, sizeof b, "Row %d", i);
+                if (s.ui.selectable(b, false)) clicked = i;
+                rows[i] = s.ui.lastItemRect();
+            }
         }
-        s.ui.endChild();
         childRect = s.ui.lastItemRect();
         s.ui.label("bottom");
     };
@@ -706,9 +707,9 @@ static void testChild() {
     Rect cr;
     t.body = [&] {
         for (int i = 0; i < 6; ++i) t.ui.label("filler");
-        t.ui.beginChild("c", {0, 100});
-        for (int i = 0; i < 8; ++i) t.ui.selectable("row", false, {});
-        t.ui.endChild();
+        if (auto _ = t.ui.child("c", {0, 100})) {
+            for (int i = 0; i < 8; ++i) t.ui.selectable("row", false, {});
+        }
         cr = t.ui.lastItemRect();
         for (int i = 0; i < 6; ++i) t.ui.label("tail");
     };
@@ -1193,6 +1194,415 @@ static void testIme() {
     CHECK(f.text == "ab한");
 }
 
+static void testTitleBar() {
+    Context ui;
+    loadExampleFonts(ui.fonts);
+    ui.style.addCss(theme::dark());
+    ui.io.display_size = {800, 600};
+    bool open = true;
+    bool shown = false;
+    WindowOpts wo{.pos = {20, 20}, .width = 300, .open = &open, .collapsible = true};
+    auto frame = [&](int k = 1) {
+        for (int f = 0; f < k; ++f) {
+            ui.newFrame();
+            {
+                auto w = ui.window("T", wo);
+                shown = static_cast<bool>(w);
+                if (shown) ui.label("hello");
+            }
+            ui.render();
+        }
+    };
+    auto info = [&] { WindowInfo wi; CHECK(ui.windowInfo("T", wi)); return wi; };
+    auto click = [&](Vec2 p) {
+        ui.io.mouse_pos = p;
+        frame(2);
+        ui.io.mouse_down[0] = true;
+        frame(2);
+        ui.io.mouse_down[0] = false;
+        frame(2);
+    };
+
+    frame(4);
+    CHECK(shown);
+    const float full_h = info().size.y;
+    CHECK(full_h > 45);
+
+    // the title bar is 40 px: the arrow is centred at x = 40 and the close button at x = 300
+    click({40, 40});
+    CHECK(!shown);
+    NEAR(info().size.y, 40, 0.5);
+    NEAR(info().size.x, 300, 0.5);
+    CHECK(info().max_scroll < 0.5f && info().max_scroll_x < 0.5f);
+    click({40, 40});
+    CHECK(shown);
+    NEAR(info().size.y, full_h, 0.5);
+
+    click({300, 40});
+    CHECK(!open);
+    frame(3);
+    CHECK(!shown);
+    open = true;
+    frame(3);
+    CHECK(shown);
+    NEAR(info().pos.x, 20, 0.5);
+
+    // dragging the title bar moves the window, and pressing on the buttons does not
+    ui.io.mouse_pos = {150, 30};
+    frame(2);
+    ui.io.mouse_down[0] = true;
+    frame(2);
+    ui.io.mouse_pos = {250, 80};
+    frame(3);
+    ui.io.mouse_down[0] = false;
+    frame(3);
+    NEAR(info().pos.x, 120, 1.0);
+    NEAR(info().pos.y, 70, 1.0);
+
+    // without a title bar there is no title, no buttons and no dragging
+    WindowOpts plain{.pos = {20, 20}, .width = 300, .open = &open, .collapsible = true, .title_bar = false};
+    bool pshown = false;
+    auto pframe = [&](int k = 1) {
+        for (int f = 0; f < k; ++f) {
+            ui.newFrame();
+            {
+                auto w = ui.window("P", plain);
+                pshown = static_cast<bool>(w);
+                if (pshown) ui.label("hello");
+            }
+            ui.render();
+        }
+    };
+    pframe(4);
+    CHECK(pshown);
+    WindowInfo pi;
+    CHECK(ui.windowInfo("P", pi));
+    CHECK(pi.size.y < full_h - 30);
+    ui.io.mouse_pos = {300, 30};
+    pframe(2);
+    ui.io.mouse_down[0] = true;
+    pframe(2);
+    ui.io.mouse_down[0] = false;
+    pframe(2);
+    CHECK(open);
+    CHECK(pshown);
+    ui.io.mouse_pos = {150, 30};
+    pframe(2);
+    ui.io.mouse_down[0] = true;
+    pframe(2);
+    ui.io.mouse_pos = {250, 80};
+    pframe(3);
+    ui.io.mouse_down[0] = false;
+    pframe(3);
+    CHECK(ui.windowInfo("P", pi));
+    NEAR(pi.pos.x, 20, 0.5);
+    NEAR(pi.pos.y, 20, 0.5);
+}
+
+static size_t vertexCount(Context& ui) { return ui.render().vtx.size(); }
+
+static void testRadioTabsTree() {
+    Scene s;
+    int mode = 0, tab = 0;
+    bool open = false;
+    Rect r0, r1, bar, node, child, after;
+    s.body = [&] {
+        s.ui.radioButton("A", mode, 0);
+        r0 = s.ui.lastItemRect();
+        s.ui.radioButton("B", mode, 1);
+        r1 = s.ui.lastItemRect();
+        s.ui.tabBar("tabs", tab, {"One", "Two", "Three"});
+        bar = s.ui.lastItemRect();
+        {
+            auto tree = s.ui.treeNode("Node", open);
+            node = s.ui.lastItemRect();
+            if (tree) {
+                s.ui.label("child");
+                child = s.ui.lastItemRect();
+            }
+        }
+        s.ui.label("after");
+        after = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    s.click({r1.min.x + 6, r1.center().y});
+    CHECK(mode == 1);
+    s.click({r0.min.x + 6, r0.center().y});
+    CHECK(mode == 0);
+    s.click({r0.min.x + 6, r0.center().y});
+    CHECK(mode == 0);
+
+    s.click({bar.min.x + 90, bar.center().y});
+    CHECK(tab == 1);
+    s.click({bar.min.x + 160, bar.center().y});
+    CHECK(tab == 2);
+    s.click({bar.min.x + 10, bar.center().y});
+    CHECK(tab == 0);
+
+    const float after_closed = after.min.y;
+    CHECK(!open);
+    s.click({node.min.x + 30, node.center().y});
+    CHECK(open);
+    s.frame(2);
+    CHECK(child.min.x > node.min.x + 10);
+    NEAR(after.min.x, bar.min.x, 0.5);
+    CHECK(after.min.y > after_closed + 10);
+    s.click({node.min.x + 30, node.center().y});
+    CHECK(!open);
+}
+
+static void testComboAndPopup() {
+    Scene s;
+    int sel = 0;
+    std::vector<std::string> items = {"alpha", "beta", "gamma"};
+    Rect field;
+    s.body = [&] {
+        s.ui.combo("Mode", sel, items);
+        field = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    const size_t closed = vertexCount(s.ui);
+    const float rowH = s.ui.fonts.lineHeight(14.f) + 10.f;
+    const Vec2 first{field.min.x + 30, field.max.y + 2 + 6 + rowH * 0.5f};
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({first.x, first.y + rowH + 2});
+    CHECK(sel == 1);
+    CHECK(vertexCount(s.ui) < closed + 100);
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.key(Key::Escape);
+    s.frame(2);
+    CHECK(vertexCount(s.ui) < closed + 100);
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({700, 500});
+    CHECK(vertexCount(s.ui) < closed + 100);
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({field.min.x + 20, field.center().y});  // the field toggles it closed
+    CHECK(vertexCount(s.ui) < closed + 100);
+    CHECK(sel == 1);
+
+    Scene p;
+    Rect b;
+    int inside = 0;
+    p.body = [&] {
+        if (p.ui.button("Open")) p.ui.openPopup("p");
+        b = p.ui.lastItemRect();
+        if (auto _ = p.ui.popup("p")) {
+            ++inside;
+            p.ui.label("inside");
+        }
+    };
+    p.frame(4);
+    CHECK(!p.ui.popupOpen("p") && inside == 0);
+    p.click(b.center());
+    CHECK(p.ui.popupOpen("p") && inside > 0);
+    p.click({700, 500});
+    CHECK(!p.ui.popupOpen("p"));
+    p.click(b.center());
+    CHECK(p.ui.popupOpen("p"));
+    p.ui.closePopup();
+    p.frame(2);
+    CHECK(!p.ui.popupOpen("p"));
+}
+
+static void testTooltip() {
+    Scene s;
+    Rect b;
+    s.body = [&] {
+        s.ui.button("Hover me");
+        b = s.ui.lastItemRect();
+        s.ui.tooltip("a tooltip");
+    };
+    s.frame(4);
+    const size_t base = vertexCount(s.ui);
+    s.move(b.center());
+    s.frame(10);
+    CHECK(vertexCount(s.ui) <= base + 5);  // not yet: the mouse has not rested long enough
+    s.frame(40);
+    CHECK(vertexCount(s.ui) > base + 50);
+    s.move({700, 500});
+    s.frame(3);
+    CHECK(vertexCount(s.ui) <= base + 5);
+}
+
+static void testMenuBar() {
+    Scene s;
+    int opened = 0, copied = 0;
+    Rect bar;
+    s.body = [&] {
+        if (auto _ = s.ui.menuBar()) {
+            bar = s.ui.lastItemRect();
+            if (auto _ = s.ui.menu("File")) {
+                if (s.ui.menuItem("Open", "Ctrl+O")) ++opened;
+                s.ui.menuItem("Save");
+            }
+            if (auto _ = s.ui.menu("Edit")) {
+                if (s.ui.menuItem("Copy")) ++copied;
+            }
+        }
+        s.ui.label("body");
+    };
+    s.frame(4);
+    const size_t closed = vertexCount(s.ui);
+    const float rowH = s.ui.fonts.lineHeight(14.f) + 10.f;
+    const float y0 = bar.max.y + 2 + 6 + rowH * 0.5f;
+    s.click({bar.min.x + 20, bar.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({bar.min.x + 40, y0});
+    CHECK(opened == 1);
+    CHECK(vertexCount(s.ui) < closed + 100);
+    // with one menu open, moving onto another title opens that one
+    s.click({bar.min.x + 20, bar.center().y});
+    s.move({bar.min.x + 70, bar.center().y});
+    s.frame(3);
+    s.click({bar.min.x + 70 + 5, y0});
+    CHECK(copied == 1);
+    CHECK(opened == 1);
+}
+
+static void testColumns() {
+    Scene s;
+    Rect cell[2][3], after, wide[2];
+    s.body = [&] {
+        if (auto _ = s.ui.columns(3)) {
+            for (int r = 0; r < 2; ++r)
+                for (int c = 0; c < 3; ++c) {
+                    s.ui.label("cell");
+                    cell[r][c] = s.ui.lastItemRect();
+                    s.ui.nextColumn();
+                }
+        }
+        s.ui.label("after");
+        after = s.ui.lastItemRect();
+        if (auto _ = s.ui.columns(2, {1.f, 3.f})) {
+            s.ui.button("narrow", {.width = -1});
+            wide[0] = s.ui.lastItemRect();
+            s.ui.nextColumn();
+            s.ui.button("wide", {.width = -1});
+            wide[1] = s.ui.lastItemRect();
+        }
+    };
+    s.frame(4);
+    NEAR(cell[0][0].min.y, cell[0][2].min.y, 0.5);
+    CHECK(cell[0][1].min.x > cell[0][0].min.x + 20 && cell[0][2].min.x > cell[0][1].min.x + 20);
+    NEAR(cell[0][1].min.x - cell[0][0].min.x, cell[0][2].min.x - cell[0][1].min.x, 0.5);
+    NEAR(cell[1][0].min.x, cell[0][0].min.x, 0.5);
+    CHECK(cell[1][0].min.y > cell[0][0].min.y + 10);
+    NEAR(after.min.x, cell[0][0].min.x, 0.5);
+    CHECK(after.min.y > cell[1][0].max.y);
+    NEAR(wide[1].width() / wide[0].width(), 3.0, 0.1);
+    CHECK(wide[1].min.x > wide[0].max.x);
+
+    Scene t;
+    Rect name1, size1, row2;
+    t.body = [&] {
+        if (auto _ = t.ui.table({"Name", "Size"})) {
+            t.ui.label("a.txt");
+            name1 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("12 KB");
+            size1 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("b.txt");
+            row2 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("3 KB");
+            t.ui.nextColumn();
+        }
+    };
+    t.frame(4);
+    NEAR(name1.min.y, size1.min.y, 0.5);
+    CHECK(size1.min.x > name1.min.x + 20);
+    CHECK(row2.min.y > name1.min.y + 10);
+    NEAR(row2.min.x, name1.min.x, 0.5);
+}
+
+static void testColorEdit() {
+    Scene s;
+    Color col{1, 0, 0, 1};
+    bool changed = false;
+    Rect sw;
+    s.body = [&] {
+        changed |= s.ui.colorEdit("Tint", col);
+        sw = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    CHECK(!changed);
+    const size_t closed = vertexCount(s.ui);
+    s.click({sw.min.x + 10, sw.center().y});
+    CHECK(vertexCount(s.ui) > closed + 20);
+    // popup: padding 6, the square is 140 px tall and the hue bar follows after 2 px of spacing
+    const Vec2 pos{sw.min.x, sw.max.y + 2};
+    const float sx = pos.x + 6, sy = pos.y + 6, sw_ = 220.f - 12.f;
+    s.click({sx + sw_ * 0.5f, sy + 70.f});
+    CHECK(changed);
+    NEAR(col.r, 0.5, 0.05);
+    NEAR(col.g, 0.25, 0.05);
+    NEAR(col.b, 0.25, 0.05);
+    const float hy = sy + 140.f + 2.f + 8.f;
+    s.click({sx + sw_ * 0.5f, hy});
+    NEAR(col.r, 0.25, 0.05);
+    NEAR(col.g, 0.5, 0.05);
+    NEAR(col.b, 0.5, 0.05);
+    NEAR(col.a, 1.0, 1e-6);
+}
+
+static void testWindowScope() {
+    static_assert(!std::is_copy_constructible_v<Scope>);
+    static_assert(!std::is_copy_assignable_v<Scope>);
+    Context ui;
+    loadExampleFonts(ui.fonts);
+    ui.style.addCss(theme::dark());
+    ui.io.display_size = {800, 600};
+    bool open = true;
+    bool a_shown = false, b_shown = false, c_shown = false, moved_ok = false, empty_after_move = false;
+    auto frame = [&] {
+        ui.newFrame();
+        {
+            auto a = ui.window("A", {.pos = {20, 20}, .width = 200});
+            a_shown = static_cast<bool>(a);
+            ui.label("in A");
+        }
+        if (auto b = ui.window("B", {.pos = {300, 20}, .width = 200})) {
+            b_shown = true;
+            ui.label("in B");
+        }
+        {
+            auto c = ui.window("C", {.pos = {20, 300}, .width = 200, .open = &open});
+            c_shown = static_cast<bool>(c);
+        }
+        {
+            Scope first = ui.window("M", {.pos = {300, 300}, .width = 200});
+            Scope second = std::move(first);
+            empty_after_move = !first;
+            moved_ok = static_cast<bool>(second);
+            ui.label("in M");
+        }
+        ui.render();
+    };
+    frame();
+    frame();
+    CHECK(a_shown && b_shown && c_shown);
+    CHECK(moved_ok && empty_after_move);
+    WindowInfo ia, ib, im;
+    CHECK(ui.windowInfo("A", ia) && ui.windowInfo("B", ib) && ui.windowInfo("M", im));
+    CHECK(ia.pos.x == 20.f && ib.pos.x == 300.f && im.pos.y == 300.f);
+    CHECK(ia.size.x == 200.f && ib.size.x == 200.f);
+    open = false;
+    frame();
+    CHECK(!c_shown);
+    CHECK(a_shown && b_shown);
+    open = true;
+    frame();
+    CHECK(c_shown);
+}
+
 int main() {
     testScroll();
     testResize();
@@ -1211,6 +1621,14 @@ int main() {
     testIme();
     testUndoRedo();
     testWrap();
+    testTitleBar();
+    testRadioTabsTree();
+    testComboAndPopup();
+    testTooltip();
+    testMenuBar();
+    testColumns();
+    testColorEdit();
+    testWindowScope();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

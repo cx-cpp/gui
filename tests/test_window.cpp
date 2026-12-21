@@ -39,7 +39,7 @@ int main() {
             backend.sync(ui);
             CHECK(ui.io.display_size.x == 320.f && ui.io.display_size.y == 200.f);
             ui.newFrame();
-            if (ui.begin("t")) { ui.label("x"); ui.end(); }
+            if (auto _ = ui.window("t")) ui.label("x");
             const cx::gui::DrawData& d = backend.finishFrame(ui);
             CHECK(d.display_size.x == 320.f);
         }
@@ -99,7 +99,7 @@ int main() {
             cx::gui::sdl::Backend backend(window, renderer);  // takes the Renderer directly
             backend.sync(ui);
             ui.newFrame();
-            if (ui.begin("t")) { ui.label("x"); ui.end(); }
+            if (auto _ = ui.window("t")) ui.label("x");
             renderer.fill(11, 12, 15, 255);
             backend.draw(ui);
             renderer.show();
