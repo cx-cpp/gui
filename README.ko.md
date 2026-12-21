@@ -149,14 +149,14 @@ int main(int argc, char** argv) {
 ### 빌드와 실행
 
 ```
-cmake -S . -B build -G Ninja
+cmake -S . -B build
 cmake --build build
 ./build/hello_gui /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 ```
 
 | 명령어 | 설명 |
 |---|---|
-| `cmake -S . -B build -G Ninja` | 프로젝트를 설정합니다.<br>SDL3가 시스템에 설치되어 있지 않다면 `-DCMAKE_PREFIX_PATH=<SDL3 설치 폴더>`를 추가합니다 |
+| `cmake -S . -B build` | 프로젝트를 설정합니다.<br>SDL3가 시스템에 설치되어 있지 않다면 `-DCMAKE_PREFIX_PATH=<SDL3 설치 폴더>`를 추가합니다 |
 | `cmake --build build` | 프로그램을 빌드합니다 |
 | `./build/hello_gui <폰트>` | `.ttf` 또는 `.otf` 폰트 파일을 지정해 실행합니다 |
 

@@ -149,14 +149,14 @@ int main(int argc, char** argv) {
 ### Build and run
 
 ```
-cmake -S . -B build -G Ninja
+cmake -S . -B build
 cmake --build build
 ./build/hello_gui /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 ```
 
 | Command | Description |
 |---|---|
-| `cmake -S . -B build -G Ninja` | Configures the project.<br>Add `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` if SDL3 is not installed system-wide |
+| `cmake -S . -B build` | Configures the project.<br>Add `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` if SDL3 is not installed system-wide |
 | `cmake --build build` | Builds the program |
 | `./build/hello_gui <font>` | Runs the program with a `.ttf` or `.otf` font file |
 
