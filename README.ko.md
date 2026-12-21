@@ -105,7 +105,7 @@ target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
 - `add_subdirectory(external/gui)`는 `cx::gui` 타깃을 정의합니다. FetchContent를 쓴다면 이 줄 대신 설치 섹션의 FetchContent 코드를 사용합니다.
 - SDL2를 쓰려면 `cx::gui_sdl3` 대신 `cx::gui_sdl2`를 링크합니다.
 
-### 최소 예제
+### 예제
 
 다음 예제에서는 버튼 하나가 있는 창을 엽니다.
 
