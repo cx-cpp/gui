@@ -1,6 +1,8 @@
+English | [한국어](README.ko.md)
+
 # gui
 
-A C++20 GUI library (prototype) that needs no runtime. Like Dear ImGui, a few lines of code produce a UI, and
+A C++20 GUI library (prototype) that needs no runtime. A few lines of code produce a UI, and
 **the design of every widget can be changed with CSS-like rules or through a C++ API.**
 
 ```cpp
@@ -399,7 +401,7 @@ draw the `DrawData` with the engine's renderer and fill in `io`. `wantCaptureMou
 - Combo boxes, tabs, trees, tables
 - Accessibility
 - HiDPI font scaling (text is currently scaled up and looks soft)
-- Vulkan, D3D and Metal backends (only OpenGL is supported; connecting ImGui's backends through an adapter is an option)
+- Vulkan, D3D and Metal backends (only OpenGL is supported)
 - Growing the font atlas (fixed at 1024²)
 - A built-in default font
 - A C ABI
