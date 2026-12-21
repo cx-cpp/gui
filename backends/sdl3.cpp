@@ -2,7 +2,54 @@
 
 #include <algorithm>
 
+namespace cx::gui {
+
+struct Window::Impl {
+    SDL_Window* window = nullptr;
+    bool video = false;
+    std::string error;
+};
+
+Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        impl_->error = SDL_GetError();
+        return;
+    }
+    impl_->video = true;
+    SDL_WindowFlags flags = 0;
+    if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
+    if (o.high_dpi) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (o.fullscreen) flags |= SDL_WINDOW_FULLSCREEN;
+    if (o.borderless) flags |= SDL_WINDOW_BORDERLESS;
+    if (o.maximized) flags |= SDL_WINDOW_MAXIMIZED;
+    if (o.always_on_top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
+    if (o.transparent) flags |= SDL_WINDOW_TRANSPARENT;
+    impl_->window = SDL_CreateWindow(title ? title : "", width, height, flags);
+    if (!impl_->window) impl_->error = SDL_GetError();
+}
+
+Window::~Window() {
+    if (impl_->window) SDL_DestroyWindow(impl_->window);
+    if (impl_->video) SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
+bool Window::ok() const { return impl_->window != nullptr; }
+const std::string& Window::error() const { return impl_->error; }
+void* Window::handle() const { return impl_->window; }
+
+void Window::setPosition(int x, int y) {
+    if (impl_->window) SDL_SetWindowPosition(impl_->window, x, y);
+}
+
+void Window::setMinSize(int width, int height) {
+    if (impl_->window) SDL_SetWindowMinimumSize(impl_->window, width, height);
+}
+
+}  // namespace cx::gui
+
 namespace cx::gui::sdl3 {
+
+SDL_Window* sdlWindow(const Window& window) { return static_cast<SDL_Window*>(window.handle()); }
 
 Backend::Backend(SDL_Window* window, SDL_Renderer* renderer) : window_(window), renderer_(renderer) {
     last_ticks_ = SDL_GetPerformanceCounter();

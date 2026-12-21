@@ -105,9 +105,8 @@ The following example opens a window with one button.
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    if (!SDL_Init(SDL_INIT_VIDEO)) return 1;
-    SDL_Window* win = SDL_CreateWindow("hello", 480, 300, SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
-    SDL_Renderer* ren = SDL_CreateRenderer(win, nullptr);
+    cx::gui::Window window("hello", 480, 300);
+    if (!window.ok()) return 1;
 
     cx::gui::Context ui;
     if (!font || !ui.fonts.addFontFromFile(font)) {
@@ -115,32 +114,35 @@ int main(int argc, char** argv) {
         return 1;
     }
     ui.style.addCss(cx::gui::theme::dark());
-    cx::gui::sdl3::Backend backend(win, ren);
 
-    int clicks = 0;
-    for (bool running = true; running;) {
-        for (SDL_Event e; SDL_PollEvent(&e);) {
-            if (e.type == SDL_EVENT_QUIT) running = false;
-            backend.processEvent(ui, e);
+    SDL_Renderer* ren = SDL_CreateRenderer(cx::gui::sdl3::sdlWindow(window), nullptr);
+    {
+        cx::gui::sdl3::Backend backend(window, ren);
+        int clicks = 0;
+        for (bool running = true; running;) {
+            for (SDL_Event e; SDL_PollEvent(&e);) {
+                if (e.type == SDL_EVENT_QUIT) running = false;
+                backend.processEvent(ui, e);
+            }
+            backend.newFrame(ui);
+            ui.newFrame();
+            if (ui.begin("Hello")) {
+                if (ui.button("Click me")) ++clicks;
+                ui.label("Clicked " + std::to_string(clicks) + " times");
+                ui.end();
+            }
+            SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
+            SDL_RenderClear(ren);
+            backend.render(ui);
+            SDL_RenderPresent(ren);
         }
-        backend.newFrame(ui);
-        ui.newFrame();
-        if (ui.begin("Hello")) {
-            if (ui.button("Click me")) ++clicks;
-            ui.label("Clicked " + std::to_string(clicks) + " times");
-            ui.end();
-        }
-        SDL_SetRenderDrawColor(ren, 11, 12, 15, 255);
-        SDL_RenderClear(ren);
-        backend.render(ui);
-        SDL_RenderPresent(ren);
     }
     SDL_DestroyRenderer(ren);
-    SDL_DestroyWindow(win);
-    SDL_Quit();
 }
 ```
 
+- `cx::gui::Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
+- Destroy the `SDL_Renderer` after the `Backend`, as the example does with the inner block. The `Window` closes when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(cx::gui::theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
 - `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
@@ -149,14 +151,14 @@ int main(int argc, char** argv) {
 ### Build and run
 
 ```
-cmake -S . -B build -G Ninja
+cmake -S . -B build
 cmake --build build
 ./build/hello_gui /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
 ```
 
 | Command | Description |
 |---|---|
-| `cmake -S . -B build -G Ninja` | Configures the project.<br>Add `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` if SDL3 is not installed system-wide |
+| `cmake -S . -B build` | Configures the project.<br>Add `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` if SDL3 is not installed system-wide |
 | `cmake --build build` | Builds the program |
 | `./build/hello_gui <font>` | Runs the program with a `.ttf` or `.otf` font file |
 
