@@ -69,9 +69,16 @@ void Context::newFrame() {
     }
     if (mouse_pressed_) {
         focus_id_ = 0;
-        if (best) best->z = ++z_counter_;
+        if (best && !best->popup) best->z = ++z_counter_;
     }
     hovered_window_ = best ? best->id : 0;
+
+    // a popup closes on Escape and on a press outside of it (the widget that opened it counts as inside)
+    if (popup_id_) {
+        if (frame_keys_[(int)Key::Escape]) popup_id_ = 0;
+        else if (mouse_pressed_ && !(best && best->popup) && !popup_anchor_.contains(io.mouse_pos)) popup_id_ = 0;
+    }
+    overlay_.reset({{0, 0}, io.display_size}, fonts.whiteUV());
 
     // Who gets the wheel: the innermost scrollable region under the mouse that can still move in
     // that direction (regions are registered inner-first, so this chains to the parent at the end).
@@ -90,6 +97,8 @@ void Context::newFrame() {
 
     window_stack_.clear();
     child_stack_.clear();
+    columns_stack_.clear();
+    indent_stack_.clear();
     id_stack_.clear();
     cur_ = nullptr;
 
@@ -142,6 +151,7 @@ const DrawData& Context::render() {
         append(w->bg);
         append(w->fg);
     }
+    append(overlay_);
     return draw_data_;
 }
 
@@ -160,6 +170,20 @@ bool Context::begin(const char* title, const WindowOpts& o) {
         up->z = ++z_counter_;
     }
     Window& w = *up;
+    if (popup_begin_) {
+        popup_begin_ = false;
+        w.popup = true;
+        w.z = 1 << 28;  // always above the other windows
+        if (popup_fresh_) {
+            popup_fresh_ = false;
+            w.pos = popup_pos_;
+            w.user_w = w.user_h = 0;
+            w.sc = {};
+            w.size = {o.width, 120};
+        }
+        w.pos.x = std::clamp(w.pos.x, 0.f, std::max(0.f, io.display_size.x - w.size.x));
+        w.pos.y = std::clamp(w.pos.y, 0.f, std::max(0.f, io.display_size.y - w.size.y));
+    }
     w.last_frame = frame_;
     w.resizable = o.resizable;
     w.max_h = o.max_height;
@@ -277,6 +301,7 @@ void Context::end() {
     // Extents of everything that was laid out, in unscrolled units.
     float content_h = (L.content_bottom - (w.pos.y + w.title_h - w.sc.y)) + w.wstyle.padding.y;
     float content_w = (L.max_right - (w.pos.x - w.sc.x)) + w.wstyle.padding.x;
+    if (w.popup) w.auto_w = content_w;
     float h = w.title_h + content_h + (content_w > w.width + 0.5f ? bar : 0.f);
     if (w.max_h > 0) h = std::min(h, w.max_h);
     if (w.user_h > 0) h = w.user_h;

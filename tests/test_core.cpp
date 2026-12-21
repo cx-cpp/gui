@@ -1298,6 +1298,262 @@ static void testTitleBar() {
     NEAR(pi.pos.y, 20, 0.5);
 }
 
+static size_t vertexCount(Context& ui) { return ui.render().vtx.size(); }
+
+static void testRadioTabsTree() {
+    Scene s;
+    int mode = 0, tab = 0;
+    bool open = false;
+    Rect r0, r1, bar, node, child, after;
+    s.body = [&] {
+        s.ui.radioButton("A", mode, 0);
+        r0 = s.ui.lastItemRect();
+        s.ui.radioButton("B", mode, 1);
+        r1 = s.ui.lastItemRect();
+        s.ui.tabBar("tabs", tab, {"One", "Two", "Three"});
+        bar = s.ui.lastItemRect();
+        const bool is_open = s.ui.treeNode("Node", open);
+        node = s.ui.lastItemRect();
+        if (is_open) {
+            s.ui.label("child");
+            child = s.ui.lastItemRect();
+            s.ui.treePop();
+        }
+        s.ui.label("after");
+        after = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    s.click({r1.min.x + 6, r1.center().y});
+    CHECK(mode == 1);
+    s.click({r0.min.x + 6, r0.center().y});
+    CHECK(mode == 0);
+    s.click({r0.min.x + 6, r0.center().y});
+    CHECK(mode == 0);
+
+    s.click({bar.min.x + 90, bar.center().y});
+    CHECK(tab == 1);
+    s.click({bar.min.x + 160, bar.center().y});
+    CHECK(tab == 2);
+    s.click({bar.min.x + 10, bar.center().y});
+    CHECK(tab == 0);
+
+    const float after_closed = after.min.y;
+    CHECK(!open);
+    s.click({node.min.x + 30, node.center().y});
+    CHECK(open);
+    s.frame(2);
+    CHECK(child.min.x > node.min.x + 10);
+    NEAR(after.min.x, bar.min.x, 0.5);
+    CHECK(after.min.y > after_closed + 10);
+    s.click({node.min.x + 30, node.center().y});
+    CHECK(!open);
+}
+
+static void testComboAndPopup() {
+    Scene s;
+    int sel = 0;
+    std::vector<std::string> items = {"alpha", "beta", "gamma"};
+    Rect field;
+    s.body = [&] {
+        s.ui.combo("Mode", sel, items);
+        field = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    const size_t closed = vertexCount(s.ui);
+    const float rowH = s.ui.fonts.lineHeight(14.f) + 10.f;
+    const Vec2 first{field.min.x + 30, field.max.y + 2 + 6 + rowH * 0.5f};
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({first.x, first.y + rowH + 2});
+    CHECK(sel == 1);
+    CHECK(vertexCount(s.ui) < closed + 100);
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.key(Key::Escape);
+    s.frame(2);
+    CHECK(vertexCount(s.ui) < closed + 100);
+
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({700, 500});
+    CHECK(vertexCount(s.ui) < closed + 100);
+    s.click({field.min.x + 20, field.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({field.min.x + 20, field.center().y});  // the field toggles it closed
+    CHECK(vertexCount(s.ui) < closed + 100);
+    CHECK(sel == 1);
+
+    Scene p;
+    Rect b;
+    int inside = 0;
+    p.body = [&] {
+        if (p.ui.button("Open")) p.ui.openPopup("p");
+        b = p.ui.lastItemRect();
+        if (p.ui.beginPopup("p")) {
+            ++inside;
+            p.ui.label("inside");
+            p.ui.endPopup();
+        }
+    };
+    p.frame(4);
+    CHECK(!p.ui.popupOpen("p") && inside == 0);
+    p.click(b.center());
+    CHECK(p.ui.popupOpen("p") && inside > 0);
+    p.click({700, 500});
+    CHECK(!p.ui.popupOpen("p"));
+    p.click(b.center());
+    CHECK(p.ui.popupOpen("p"));
+    p.ui.closePopup();
+    p.frame(2);
+    CHECK(!p.ui.popupOpen("p"));
+}
+
+static void testTooltip() {
+    Scene s;
+    Rect b;
+    s.body = [&] {
+        s.ui.button("Hover me");
+        b = s.ui.lastItemRect();
+        s.ui.tooltip("a tooltip");
+    };
+    s.frame(4);
+    const size_t base = vertexCount(s.ui);
+    s.move(b.center());
+    s.frame(10);
+    CHECK(vertexCount(s.ui) <= base + 5);  // not yet: the mouse has not rested long enough
+    s.frame(40);
+    CHECK(vertexCount(s.ui) > base + 50);
+    s.move({700, 500});
+    s.frame(3);
+    CHECK(vertexCount(s.ui) <= base + 5);
+}
+
+static void testMenuBar() {
+    Scene s;
+    int opened = 0, copied = 0;
+    Rect bar;
+    s.body = [&] {
+        s.ui.beginMenuBar();
+        bar = s.ui.lastItemRect();
+        if (s.ui.beginMenu("File")) {
+            if (s.ui.menuItem("Open", "Ctrl+O")) ++opened;
+            s.ui.menuItem("Save");
+            s.ui.endMenu();
+        }
+        if (s.ui.beginMenu("Edit")) {
+            if (s.ui.menuItem("Copy")) ++copied;
+            s.ui.endMenu();
+        }
+        s.ui.endMenuBar();
+        s.ui.label("body");
+    };
+    s.frame(4);
+    const size_t closed = vertexCount(s.ui);
+    const float rowH = s.ui.fonts.lineHeight(14.f) + 10.f;
+    const float y0 = bar.max.y + 2 + 6 + rowH * 0.5f;
+    s.click({bar.min.x + 20, bar.center().y});
+    CHECK(vertexCount(s.ui) > closed + 100);
+    s.click({bar.min.x + 40, y0});
+    CHECK(opened == 1);
+    CHECK(vertexCount(s.ui) < closed + 100);
+    // with one menu open, moving onto another title opens that one
+    s.click({bar.min.x + 20, bar.center().y});
+    s.move({bar.min.x + 70, bar.center().y});
+    s.frame(3);
+    s.click({bar.min.x + 70 + 5, y0});
+    CHECK(copied == 1);
+    CHECK(opened == 1);
+}
+
+static void testColumns() {
+    Scene s;
+    Rect cell[2][3], after, wide[2];
+    s.body = [&] {
+        s.ui.beginColumns(3);
+        for (int r = 0; r < 2; ++r)
+            for (int c = 0; c < 3; ++c) {
+                s.ui.label("cell");
+                cell[r][c] = s.ui.lastItemRect();
+                s.ui.nextColumn();
+            }
+        s.ui.endColumns();
+        s.ui.label("after");
+        after = s.ui.lastItemRect();
+        s.ui.beginColumns(2, {1.f, 3.f});
+        s.ui.button("narrow", {.width = -1});
+        wide[0] = s.ui.lastItemRect();
+        s.ui.nextColumn();
+        s.ui.button("wide", {.width = -1});
+        wide[1] = s.ui.lastItemRect();
+        s.ui.endColumns();
+    };
+    s.frame(4);
+    NEAR(cell[0][0].min.y, cell[0][2].min.y, 0.5);
+    CHECK(cell[0][1].min.x > cell[0][0].min.x + 20 && cell[0][2].min.x > cell[0][1].min.x + 20);
+    NEAR(cell[0][1].min.x - cell[0][0].min.x, cell[0][2].min.x - cell[0][1].min.x, 0.5);
+    NEAR(cell[1][0].min.x, cell[0][0].min.x, 0.5);
+    CHECK(cell[1][0].min.y > cell[0][0].min.y + 10);
+    NEAR(after.min.x, cell[0][0].min.x, 0.5);
+    CHECK(after.min.y > cell[1][0].max.y);
+    NEAR(wide[1].width() / wide[0].width(), 3.0, 0.1);
+    CHECK(wide[1].min.x > wide[0].max.x);
+
+    Scene t;
+    Rect name1, size1, row2, head2;
+    t.body = [&] {
+        t.ui.beginTable({"Name", "Size"});
+        t.ui.label("a.txt");
+        name1 = t.ui.lastItemRect();
+        t.ui.nextColumn();
+        t.ui.label("12 KB");
+        size1 = t.ui.lastItemRect();
+        t.ui.nextColumn();
+        t.ui.label("b.txt");
+        row2 = t.ui.lastItemRect();
+        t.ui.nextColumn();
+        t.ui.label("3 KB");
+        t.ui.nextColumn();
+        t.ui.endTable();
+    };
+    t.frame(4);
+    NEAR(name1.min.y, size1.min.y, 0.5);
+    CHECK(size1.min.x > name1.min.x + 20);
+    CHECK(row2.min.y > name1.min.y + 10);
+    NEAR(row2.min.x, name1.min.x, 0.5);
+}
+
+static void testColorEdit() {
+    Scene s;
+    Color col{1, 0, 0, 1};
+    bool changed = false;
+    Rect sw;
+    s.body = [&] {
+        changed |= s.ui.colorEdit("Tint", col);
+        sw = s.ui.lastItemRect();
+    };
+    s.frame(4);
+    CHECK(!changed);
+    const size_t closed = vertexCount(s.ui);
+    s.click({sw.min.x + 10, sw.center().y});
+    CHECK(vertexCount(s.ui) > closed + 20);
+    // popup: padding 6, the square is 140 px tall and the hue bar follows after 2 px of spacing
+    const Vec2 pos{sw.min.x, sw.max.y + 2};
+    const float sx = pos.x + 6, sy = pos.y + 6, sw_ = 220.f - 12.f;
+    s.click({sx + sw_ * 0.5f, sy + 70.f});
+    CHECK(changed);
+    NEAR(col.r, 0.5, 0.05);
+    NEAR(col.g, 0.25, 0.05);
+    NEAR(col.b, 0.25, 0.05);
+    const float hy = sy + 140.f + 2.f + 8.f;
+    s.click({sx + sw_ * 0.5f, hy});
+    NEAR(col.r, 0.25, 0.05);
+    NEAR(col.g, 0.5, 0.05);
+    NEAR(col.b, 0.5, 0.05);
+    NEAR(col.a, 1.0, 1e-6);
+}
+
 int main() {
     testScroll();
     testResize();
@@ -1317,6 +1573,12 @@ int main() {
     testUndoRedo();
     testWrap();
     testTitleBar();
+    testRadioTabsTree();
+    testComboAndPopup();
+    testTooltip();
+    testMenuBar();
+    testColumns();
+    testColorEdit();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

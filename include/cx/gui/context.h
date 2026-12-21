@@ -74,6 +74,13 @@ struct WindowOpts {
     bool title_bar = true;     // false: no title bar (and so no close button, arrow or dragging)
 };
 
+struct PopupOpts {
+    float width = 0;        // 0 = as wide as the content (at least min_width)
+    float min_width = 120;
+    float max_height = 300;  // the content scrolls beyond this height
+    const char* cls = nullptr;
+};
+
 // Cursor shape the UI wants right now; the backend applies it (see Context::cursor()).
 enum class Cursor { Arrow, IBeam, ResizeEW, ResizeNS, ResizeNWSE };
 
@@ -151,6 +158,49 @@ public:
 
     // Last widget (handy for tests and for custom overlays)
     Rect lastItemRect() const { return last_rect_; }
+    // The mouse is over the last widget.
+    bool itemHovered() const;
+
+    // More widgets
+    // Selects `mine` when clicked. Returns true when the value changed.
+    bool radioButton(const char* label, int& value, int mine, const Opts& o = {});
+    // A drop-down list. `selected` is an index into `items` (-1 = none). Returns true when the selection changed.
+    bool combo(const char* label, int& selected, const std::vector<std::string>& items, const Opts& o = {});
+    // A row of tabs. `current` is the index of the selected tab. Returns true when it changed.
+    // Show the content of the tab with an `if` on `current`.
+    bool tabBar(const char* id, int& current, const std::vector<std::string>& labels, const Opts& o = {});
+    // A node that opens and closes. Returns `open`. Call treePop() after the children when it returns true.
+    bool treeNode(const char* label, bool& open, const Opts& o = {});
+    void treePop();
+    // A colour swatch that opens a colour picker. Returns true when the colour changed.
+    bool colorEdit(const char* label, Color& color, const Opts& o = {});
+    // A small box with text next to the mouse. Call it right after the widget it describes.
+    void tooltip(std::string_view text);
+
+    // Popups: a floating window that closes when the user clicks outside of it or presses Escape.
+    void openPopup(const char* id);                // below the last widget
+    void openPopupAt(const char* id, Vec2 pos);    // at a position, for example the mouse position
+    void closePopup();
+    bool popupOpen(const char* id) const;
+    bool beginPopup(const char* id, const PopupOpts& o = {});  // true while the popup is open
+    void endPopup();
+
+    // Menus. The menu bar is a row at the top of a window.
+    bool beginMenuBar();
+    void endMenuBar();
+    bool beginMenu(const char* label);  // true while the menu is open
+    void endMenu();
+    // A row in a menu. `shortcut` is shown at the right edge. Returns true when clicked.
+    bool menuItem(const char* label, const char* shortcut = nullptr, const Opts& o = {});
+
+    // Columns: the next widgets go into the next column. Call nextColumn() after every cell,
+    // including the last one of a row. `ratios` are relative widths (empty = equal).
+    void beginColumns(int count, const std::vector<float>& ratios = {});
+    void nextColumn();
+    void endColumns();
+    // Columns with a header row.
+    void beginTable(const std::vector<std::string>& headers, const std::vector<float>& ratios = {});
+    void endTable();
 
 private:
     struct Window;
@@ -182,6 +232,8 @@ private:
     bool beginChildEx(const char* id, Vec2 size, const char* widget, const Opts& o, bool focusable);
 
     bool textEdit(const char* label, std::string& text, const Opts& o, bool multiline);
+    void openPopupId(ID pid, Vec2 pos, Rect anchor, bool menu);
+    bool beginPopupId(ID pid, const PopupOpts& o);
     std::string clipboardGet();
     void clipboardSet(const std::string& s);
 
@@ -214,6 +266,22 @@ private:
     double time_ = 0;
     Rect last_rect_;
     DrawData draw_data_;
+
+    struct Columns {
+        int count = 0, col = 0;
+        std::vector<float> x, w;
+        float row_top = 0, row_bottom = 0, saved_min_x = 0, saved_right = 0;
+    };
+    std::vector<Columns> columns_stack_;
+    std::vector<float> indent_stack_;
+    ID popup_id_ = 0;
+    Vec2 popup_pos_{0, 0};
+    Rect popup_anchor_;
+    bool popup_fresh_ = false, popup_begin_ = false, popup_menu_ = false;
+    Rect menubar_rect_;
+    DrawList overlay_;
+    ID tip_key_ = 0;
+    float tip_time_ = 0;
 };
 
 }  // namespace cx::gui

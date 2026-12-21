@@ -141,6 +141,14 @@ void DrawList::addRect(Rect r, Color top, Color bottom, float radius) {
     emitRings(rings, segmentsFor(radius + f), r, top, bottom);
 }
 
+void DrawList::addColorQuad(Rect r, Color tl, Color tr, Color br, Color bl) {
+    if (r.width() <= 0 || r.height() <= 0) return;
+    ensureCmd();
+    uint32_t a = vert(r.min, tl), b = vert({r.max.x, r.min.y}, tr), c = vert(r.max, br), d = vert({r.min.x, r.max.y}, bl);
+    tri(a, b, c);
+    tri(a, c, d);
+}
+
 void DrawList::addBorder(Rect r, float radius, float width, Color c) {
     if (width <= 0 || c.a <= 0 || r.width() <= 0 || r.height() <= 0) return;
     if (width < 1.f) { c.a *= width; width = 1.f; }

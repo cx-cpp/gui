@@ -85,6 +85,9 @@ struct Context::Window {
     bool has_title = true, closable = false, collapsible = false, collapsed = false;
     bool close_hot = false, arrow_hot = false;
     Rect close_r, arrow_r;
+    // popups
+    bool popup = false;
+    float auto_w = 0;  // the width the content needed last frame
     // scroll
     ScrollState sc;
     Rect content_clip;
@@ -117,6 +120,7 @@ struct Context::WidgetState {
     std::vector<EditRec> undo, redo;
     bool merge_ok = false;  // the next edit may extend the last undo step
     ScrollState sc;  // multi-line fields scroll like child regions; single-line only uses sc.x
+    float hue = 0;   // colour picker: kept while the saturation or the value is 0
 };
 
 struct Context::ChildState {
