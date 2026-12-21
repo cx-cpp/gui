@@ -11,9 +11,9 @@
 #include "cx/gui/context.h"
 #include "cx/gui/window.h"
 
-namespace cx::gui::sdl3 {
+namespace cx::gui::sdl {
 
-// The SDL_Window* of a cx::gui::Window.
+// The SDL_Window* of a cx::gui::sdl::Window.
 SDL_Window* sdlWindow(const Window& window);
 
 class Backend {
@@ -54,4 +54,4 @@ private:
     bool ctrl_latch_ = false, shift_latch_ = false;
 };
 
-}  // namespace cx::gui::sdl3
+}  // namespace cx::gui::sdl

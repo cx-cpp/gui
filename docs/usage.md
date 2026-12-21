@@ -315,13 +315,13 @@ ui.style.setVariable("--radius", "12");
 
 Window, input, IME, clipboard and cursor through SDL3 or SDL2.
 
-`cx::gui::sdl3::Backend` and `cx::gui::sdl2::Backend` have the same functions.
+`cx::gui::sdl::Backend` and `cx::gui::sdl2::Backend` have the same functions.
 Switching between SDL3 and SDL2 changes the include and the namespace.
 
 | | SDL3 | SDL2 |
 |---|---|---|
 | Header | `<cx/gui/backend/sdl3.h>` | `<cx/gui/backend/sdl2.h>` |
-| Namespace | `cx::gui::sdl3` | `cx::gui::sdl2` |
+| Namespace | `cx::gui::sdl` | `cx::gui::sdl2` |
 | CMake target | `cx::gui_sdl3` | `cx::gui_sdl2` |
 
 The backend does the following:
@@ -336,11 +336,11 @@ The backend does the following:
 ### OS window
 
 ```cpp
-cx::gui::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
+cx::gui::sdl::Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
 if (!window.ok()) return 1;
 ```
 
-`cx::gui::Window` (`<cx/gui/window.h>`) creates the OS window.
+`cx::gui::sdl::Window` (`<cx/gui/window.h>`) creates the OS window.
 It is part of `cx::gui_sdl3`, so it needs SDL3. The SDL2 backend does not have it.
 The constructor takes the title and the size in pixels, and the options as an optional last argument.
 Write only the options that differ from the default.
@@ -364,8 +364,8 @@ Write only the options that differ from the default.
 | `handle()` | The `SDL_Window*` as `void*` |
 
 - The constructor starts SDL's video subsystem, and the destructor closes the window and stops it.
-- `sdl3::sdlWindow(window)` returns the `SDL_Window*` for SDL calls such as `SDL_CreateRenderer`.
-- `sdl3::Backend` accepts a `Window` directly.
+- `sdl::sdlWindow(window)` returns the `SDL_Window*` for SDL calls such as `SDL_CreateRenderer`.
+- `sdl::Backend` accepts a `Window` directly.
 - Destroy the `SDL_Renderer` and the `Backend` before the `Window`.
 
 ### Frame order
@@ -383,7 +383,7 @@ The complete loop is in the example of the [README](../README.md#example).
 
 | Function | Description |
 |---|---|
-| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
+| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::sdl::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `render` |
 | `processEvent(ui, e)` | Handles one SDL event.<br>Returns `true` if the UI wants the event: the mouse is over a window, a widget is being dragged, or a text field has focus.<br>The application can skip its own handling then |
 | `newFrame(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |
 | `render(ui)` | Calls `finishFrame`, then draws the UI on top of the renderer content.<br>Without an `SDL_Renderer`, it draws nothing |
@@ -400,7 +400,7 @@ The following lines draw with OpenGL.
 See [OpenGL backend](#opengl-backend) for the setup of `gl`.
 
 ```cpp
-cx::gui::sdl3::Backend backend(win);
+cx::gui::sdl::Backend backend(win);
 const cx::gui::DrawData& data = backend.finishFrame(ui);
 int w, h;
 backend.framebufferSize(w, h);

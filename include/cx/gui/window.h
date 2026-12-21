@@ -1,17 +1,17 @@
 #pragma once
-// An OS window. The implementation is in cx::gui_sdl3 (SDL3); this header does not include SDL.
+// An OS window (cx::gui::sdl::Window). The implementation is in cx::gui_sdl3 (SDL3); this header does not include SDL.
 //  - Creates the window and starts SDL's video subsystem; the destructor closes the window and stops it again.
-//  - Destroy anything made from the window (SDL_Renderer, sdl3::Backend) before the Window itself.
+//  - Destroy anything made from the window (SDL_Renderer, sdl::Backend) before the Window itself.
 #include <memory>
 #include <string>
 
-namespace cx::gui {
+namespace cx::gui::sdl {
 
 // On/off settings applied when the window is created. Write only the ones that differ from the default:
 //   Window window("tool", 1280, 720, {.borderless = true, .maximized = true});
 struct WindowOptions {
     bool resizable = true;
-    bool high_dpi = true;  // use the real pixel size on HiDPI screens (see sdl3::Backend::framebufferSize())
+    bool high_dpi = true;  // use the real pixel size on HiDPI screens (see sdl::Backend::framebufferSize())
     bool fullscreen = false;
     bool borderless = false;
     bool maximized = false;
@@ -28,7 +28,7 @@ public:
 
     bool ok() const;                  // false if SDL or the window could not be started; see error()
     const std::string& error() const;
-    // The SDL_Window*. Use sdl3::sdlWindow(window) from <cx/gui/backend/sdl3.h> to get the typed pointer.
+    // The SDL_Window*. Use sdl::sdlWindow(window) from <cx/gui/backend/sdl3.h> to get the typed pointer.
     void* handle() const;
 
     void setPosition(int x, int y);
@@ -39,4 +39,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace cx::gui
+}  // namespace cx::gui::sdl

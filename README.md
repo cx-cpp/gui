@@ -103,21 +103,23 @@ The following example opens a window with one button.
 #include <cx/gui/backend/sdl3.h>
 #include <cx/gui/gui.h>
 
+using namespace cx::gui;
+
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    cx::gui::Window window("hello", 480, 300);
+    sdl::Window window("hello", 480, 300);
     if (!window.ok()) return 1;
 
-    cx::gui::Context ui;
+    Context ui;
     if (!font || !ui.fonts.addFontFromFile(font)) {
         std::fprintf(stderr, "usage: hello_gui <font.ttf>   (or set CX_GUI_FONT)\n");
         return 1;
     }
-    ui.style.addCss(cx::gui::theme::dark());
+    ui.style.addCss(theme::dark());
 
-    SDL_Renderer* ren = SDL_CreateRenderer(cx::gui::sdl3::sdlWindow(window), nullptr);
+    SDL_Renderer* ren = SDL_CreateRenderer(sdl::sdlWindow(window), nullptr);
     {
-        cx::gui::sdl3::Backend backend(window, ren);
+        sdl::Backend backend(window, ren);
         int clicks = 0;
         for (bool running = true; running;) {
             for (SDL_Event e; SDL_PollEvent(&e);) {
@@ -141,10 +143,10 @@ int main(int argc, char** argv) {
 }
 ```
 
-- `cx::gui::Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
+- `sdl::Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
 - Destroy the `SDL_Renderer` after the `Backend`, as the example does with the inner block. The `Window` closes when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
-- `ui.style.addCss(cx::gui::theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
+- `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
 - `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
 - `backend.render(ui)` draws the UI with SDL_Renderer.
 
