@@ -4,7 +4,7 @@
 
 # Window
 
-Windows, child regions, list boxes and scrolling.
+Windows, the menu bar, popups, tooltips, child regions and scrolling.
 
 ## Contents
 
@@ -14,12 +14,15 @@ Windows, child regions, list boxes and scrolling.
 - [Resizing](#resizing)
 - [Window info](#window-info)
 - [Child regions](#child-regions)
-- [List boxes](#list-boxes)
 - [Scrolling](#scrolling)
+- [Menu bar](#menu-bar)
+- [Popups](#popups)
+- [Tooltips](#tooltips)
 
 ## Example
 
-The following program opens three windows with every widget of the library.
+The following program opens an editor window with a menu bar and a popup, a log window that can be closed, and a window without a title bar.
+The picture shows the File menu open.
 
 ![Window example](window_example.png)
 
@@ -37,12 +40,12 @@ using namespace cx::gui;
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    Window window("gui example", 760, 460);
+    Window window("window", 480, 540);
     if (!window.ok()) return 1;
 
     Context ui;
     if (!font || !ui.fonts.addFontFromFile(font)) {
-        std::fprintf(stderr, "usage: example <font.ttf>   (or set CX_GUI_FONT)\n");
+        std::fprintf(stderr, "usage: window <font.ttf>   (or set CX_GUI_FONT)\n");
         return 1;
     }
     ui.style.addCss(theme::dark());
@@ -50,77 +53,69 @@ int main(int argc, char** argv) {
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
 
-    bool enabled = true, more = true, show_lists = true;
-    float volume = 0.6f;
-    int clicks = 0, file = 1;
-    std::string name = "gui";
-    std::string notes = "Long lines wrap at word boundaries.";
-    const std::vector<std::string> files = {"main.cpp", "window.cpp", "style.css", "README.md"};
+    bool running = true, show_log = true, wrap = true, grid = false;
+    std::string text = "Hello from the editor window.";
     std::vector<std::string> log;
-    for (int i = 1; i <= 12; ++i) log.push_back("Log line " + std::to_string(i));
+    for (int i = 1; i <= 20; ++i) log.push_back("Log line " + std::to_string(i));
 
-    {
-        sdl::Backend backend(window, renderer);
-        while (!backend.pollEvents(ui).close()) {
-            backend.sync(ui);
-            ui.newFrame();
+    sdl::Backend backend(window, renderer);
+    while (running && !backend.pollEvents(ui).close()) {
+        backend.sync(ui);
+        ui.newFrame();
 
-            if (ui.begin("Widgets", {.pos = {20, 20}, .width = 390, .collapsible = true})) {
-                ui.label("Buttons", {.cls = "muted"});
-                if (ui.button("Default")) ++clicks;
-                ui.sameLine();
-                if (ui.button("Primary", {.cls = "primary"})) ++clicks;
-                ui.sameLine();
-                if (ui.button("Danger", {.cls = "danger"})) ++clicks;
-                ui.sameLine();
-                ui.button("Disabled", {.disabled = true});
-                ui.label("Clicked " + std::to_string(clicks) + " times");
-                ui.separator();
-                ui.checkbox("Enabled", enabled);
-                ui.checkbox("Show the lists window", show_lists);
-                ui.slider("Volume", volume, 0.f, 1.f, "%.2f");
-                ui.progress(volume);
-                ui.space(8);
-                if (ui.header("More", more)) ui.label("Shown while the header is open", {.cls = "muted"});
-                ui.end();
+        if (ui.begin("Editor", {.pos = {20, 20}, .width = 440, .collapsible = true})) {
+            ui.beginMenuBar();
+            if (ui.beginMenu("File")) {
+                ui.menuItem("New", "Ctrl+N");
+                ui.menuItem("Open", "Ctrl+O");
+                if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+                ui.endMenu();
             }
-
-            if (ui.begin("Text and lists", {.pos = {430, 20}, .width = 310, .open = &show_lists})) {
-                ui.inputText("Name", name);
-                ui.inputMultiline("##notes", notes, {.width = -1, .height = 64});
-                ui.listBox("files", file, files, {.height = 80});
-                if (ui.beginChild("log", {0, 70})) {
-                    for (const std::string& line : log) ui.selectable(line.c_str(), false);
-                    ui.endChild();
-                }
-                ui.end();
+            if (ui.beginMenu("View")) {
+                if (ui.menuItem("Show log")) show_log = true;
+                ui.endMenu();
             }
-
-            if (ui.begin("Status", {.pos = {20, 368}, .width = 390, .resizable = false, .title_bar = false})) {
-                ui.label(enabled ? "Ready" : "Disabled", {.cls = "muted"});
-                ui.end();
+            ui.endMenuBar();
+            ui.inputMultiline("##text", text, {.width = -1, .height = 80});
+            if (ui.button("Options")) ui.openPopup("options");
+            ui.tooltip("Opens a popup");
+            if (ui.beginPopup("options")) {
+                ui.checkbox("Word wrap", wrap);
+                ui.checkbox("Show grid", grid);
+                ui.endPopup();
             }
-
-            renderer.fill(11, 12, 15, 255);
-            backend.draw(ui);
-            renderer.show();
+            ui.end();
         }
+
+        if (ui.begin("Log", {.pos = {20, 250}, .width = 440, .max_height = 220, .open = &show_log})) {
+            if (ui.beginChild("lines", {0, 140})) {
+                for (const std::string& line : log) ui.selectable(line.c_str(), false);
+                ui.endChild();
+            }
+            ui.end();
+        }
+
+        if (ui.begin("Status", {.pos = {20, 480}, .width = 440, .resizable = false, .title_bar = false})) {
+            ui.label(wrap ? "Word wrap is on" : "Word wrap is off", {.cls = "muted"});
+            ui.end();
+        }
+
+        renderer.fill(11, 12, 15, 255);
+        backend.draw(ui);
+        renderer.show();
     }
 }
 ```
 
-- The widget values live in the variables of your program: `bool`, `float`, `int` and `std::string`.
 - `ui.begin(title, options)` and `ui.end()` open and close a window. Windows with different titles are different windows.
-- `sameLine()` puts the next widget on the same row.
-- `{.cls = "primary"}` and `{.cls = "danger"}` select style classes. `{.disabled = true}` disables a widget.
-- `slider(label, value, min, max, format)` edits `value` and shows it with `format`. `progress(fraction)` takes a value from 0 to 1.
-- `header(label, open)` toggles `open` when it is clicked and returns it.
 - `.collapsible = true` adds an arrow to the title bar. Collapsing the window hides its body, and `begin` returns `false`.
-- `.open = &show_lists` adds a close button. Clicking it sets `show_lists` to `false`, and the window stays hidden until the value is `true` again.
+- `.open = &show_log` adds a close button. Clicking it sets `show_log` to `false`, and the window stays hidden until the value is `true` again.
 - `.title_bar = false` removes the title bar. The Status window uses it.
-- The text after `##` in a label is part of the ID and is not displayed.
-- `{.width = -1}` fills the rest of the row.
-- `listBox` and `beginChild` scroll when they have more rows than fit. See [List boxes](#list-boxes) and [Child regions](#child-regions).
+- `.max_height = 220` limits the height of the Log window. Content beyond it scrolls.
+- `beginChild("lines", {0, 140})` is a scrollable region inside the Log window.
+- `beginMenuBar()`, `beginMenu("File")` and `menuItem(...)` build the menu bar. See [Menu bar](#menu-bar).
+- `openPopup("options")` and `beginPopup("options")` show a popup under the button. See [Popups](#popups).
+- `tooltip(text)` shows a hint when the mouse rests on the button. See [Tooltips](#tooltips).
 - Build it as in [Getting Started](../README.md#getting-started), with this code as `main.cpp`. Pass a font file as the first argument.
 
 ## Options
@@ -206,20 +201,6 @@ if (ui.beginChild("log", {0, 120})) {
 - A child region can contain any widget, including other child regions.
 - `selectable(label, selected)` is a row that returns `true` when it is clicked.
 
-## List boxes
-
-```cpp
-std::vector<std::string> names = {"a.txt", "b.txt", "c.txt"};
-int selected = -1;
-if (ui.listBox("files", selected, names, {.height = 126})) std::printf("%s\n", names[selected].c_str());
-```
-
-`listBox` returns `true` when the selection changes.
-
-- Click a list box to focus it. Then `Up`, `Down`, `Home` and `End` move the selection.
-- The selected item scrolls into view.
-- Without `height`, the list shows six rows.
-
 ## Scrolling
 
 Windows, child regions and multi-line inputs scroll when the content is larger than the view.
@@ -236,3 +217,73 @@ A horizontal scrollbar appears when the content is wider than the view.
 - The wheel scrolls the innermost region under the mouse that can still scroll in that direction. At the end of its range, the enclosing region scrolls.
 - Widgets outside the visible area are clipped and do not react to the mouse.
 - The look of the scrollbar and the resize grip is set with the `scrollbar` and `grip` rules. See [Styles](usage.md#properties).
+
+## Menu bar
+
+```cpp
+ui.beginMenuBar();
+if (ui.beginMenu("File")) {
+    if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+    ui.endMenu();
+}
+ui.endMenuBar();
+```
+
+| Function | Description |
+|---|---|
+| `beginMenuBar()` | Starts the menu bar, a row that spans the width of the window.<br>It is placed where you call it, usually at the top of the window |
+| `beginMenu(label)` | Shows a title in the bar. Returns `true` while its menu is open |
+| `menuItem(label, shortcut)` | A row in a menu. Returns `true` when it is clicked, and closes the menu |
+| `endMenu()` | Ends a menu. Call it only when `beginMenu` returned `true` |
+| `endMenuBar()` | Ends the menu bar |
+
+- Clicking a title opens its menu. While a menu is open, moving the mouse onto another title opens that menu.
+- `shortcut` is only drawn at the right edge of the row. It does not register a key.
+- `separator()` works inside a menu.
+- A menu has one level. It cannot contain another menu.
+- The menu bar scrolls with the content of the window.
+- The look is set by the `menubar`, `menu` and `item` rules. See [Styles](usage.md#styles).
+
+## Popups
+
+```cpp
+if (ui.button("Options")) ui.openPopup("options");
+if (ui.beginPopup("options")) {
+    ui.checkbox("Word wrap", wrap);
+    ui.endPopup();
+}
+```
+
+| Function | Description |
+|---|---|
+| `openPopup(id)` | Opens the popup below the last widget |
+| `openPopupAt(id, pos)` | Opens the popup at a position, for example `ui.io.mouse_pos` |
+| `closePopup()` | Closes the open popup |
+| `popupOpen(id)` | Returns `true` while the popup is open |
+| `beginPopup(id, options)` | Returns `true` while the popup is open. Call `endPopup()` only then |
+
+| Option | Default | Description |
+|---|---|---|
+| `width` | `0` | `0` makes the popup as wide as its content, but at least `min_width` |
+| `min_width` | `120` | Minimum width in pixels |
+| `max_height` | `300` | Maximum height in pixels. The content scrolls beyond it |
+| `cls` | `popup` | Style classes of the popup window |
+
+- Only one popup is open at a time. Opening another one closes the first.
+- A popup closes when the user clicks outside of it or presses `Escape`.
+- A click on the widget that opened the popup does not close it.
+- A popup is drawn above all windows.
+- The name of a popup does not depend on the window or on `pushId`. Use the same name to open and to begin it.
+
+## Tooltips
+
+```cpp
+ui.button("Save");
+ui.tooltip("Writes the file");
+```
+
+- Call `tooltip(text)` right after the widget it describes.
+- The tooltip appears after the mouse has rested on the widget for 0.5 seconds. It disappears when the mouse leaves or a button is pressed.
+- It is drawn above all windows next to the mouse and stays inside the screen.
+- `itemHovered()` returns `true` while the mouse is over the last widget. Use it to build your own hints.
+- The look is set by the `tooltip` rule. See [Styles](usage.md#styles).

@@ -11,7 +11,7 @@ The core produces draw data and does not depend on a window system or a graphics
 ## Features
 
 - Immediate-mode API. Widgets are declared every frame, and the library keeps their state.
-- Widgets: window, button, checkbox, slider, progress bar, header, list box, scrollable child region, and single-line and multi-line text input.
+- Widgets: window with menu bar, popup and tooltip, button, checkbox, radio button, slider, progress bar, header, list box, combo box, tabs, tree, columns and table, color picker, scrollable child region, and single-line and multi-line text input.
 - Styles written as CSS-like text or in C++: colors, gradients, shadows, rounded corners and state transitions. CSS files reload when saved.
 - Text input with selection, clipboard, undo and redo, word wrap and IME composition display.
 - The core outputs `DrawData`, a list of triangles that any renderer can draw.
@@ -190,6 +190,8 @@ Both backends can also draw with SDL_Renderer.
 
 ## Documentation
 
-- [Window](docs/window.md): windows, child regions, list boxes and scrolling.
+- [Window](docs/window.md): windows, menu bar, popups, tooltips, child regions and scrolling.
+- [Layout](docs/layout.md): same line, widths, columns and tables.
+- [Widgets](docs/widgets.md): every widget.
 - [Usage](docs/usage.md): text input, styles and backends.
 - [Limitations](docs/limitations.md): features that are not available.

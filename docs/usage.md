@@ -6,7 +6,7 @@
 
 How to build a UI with gui and how to connect gui to a window system or a renderer.
 
-Windows, child regions, list boxes and scrolling are in [Window](window.md).
+Windows are described in [Window](window.md), the placement of widgets in [Layout](layout.md) and the widgets in [Widgets](widgets.md).
 
 ## Contents
 
@@ -178,11 +178,11 @@ Rules that are added later override earlier ones.
 | `radius` | Corner radius |
 | `shadow` | `x y blur spread color` |
 | `color` | Text color |
-| `accent` | Fill color of sliders and the caret |
-| `mark` | Color of check marks, arrows and the dots of `grip` |
+| `accent` | Fill color of sliders and the caret, and the underline of the selected tab |
+| `mark` | Color of check marks, arrows, radio button dots and the dots of `grip` |
 | `selection` | Text selection color |
 | `padding` | `horizontal vertical` |
-| `font-size`, `height`, `size`, `spacing` | Font size, height, checkbox size and spacing |
+| `font-size`, `height`, `size`, `spacing` | Font size, height, size and spacing.<br>`size` is the box of a checkbox or radio button, the indent of a tree and the width of a color swatch |
 | `transition` | Duration of the state-change animation, for example `0.14` or `200ms` |
 
 The `scrollbar` rule uses `background` for the track, `accent` for the thumb and `size` for the width.
@@ -192,7 +192,8 @@ Its `size` is the size of the grab area.
 #### Colors and widgets
 
 - Colors: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r,g,b,a)`, `alpha(color, 0.5)`, `transparent` and `var(--name)`.
-- Widget names: `window`, `title`, `label`, `button`, `checkbox`, `slider`, `input`, `progress`, `separator`, `header`, `scrollbar`, `grip`, `child`, `list` and `item`.
+- Widget names: `window`, `title`, `label`, `button`, `checkbox`, `radio`, `slider`, `input`, `combo`, `progress`, `separator`, `header`, `tab`, `tree`, `colorbox`, `menubar`, `menu`, `tooltip`, `scrollbar`, `grip`, `child`, `list` and `item`.
+- Popups use the class `popup` of the `window` rule: `window.popup { ... }`. Menu rows and combo box rows use the `item` rule.
 
 ### 2. C++
 

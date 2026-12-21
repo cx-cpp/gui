@@ -9,7 +9,10 @@ For developers who decide whether gui fits a project.
 
 ## Widgets
 
-- Combo boxes, tabs, trees and tables are not available.
+- Images are not supported.
+- A menu has one level, and only one popup is open at a time.
+- Tables do not sort, resize their columns or keep the header in view while scrolling.
+- A tab bar does not scroll when the tabs do not fit.
 - Accessibility is not supported.
 
 ## Text

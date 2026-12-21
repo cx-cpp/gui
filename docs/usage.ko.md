@@ -6,7 +6,7 @@
 
 gui로 UI를 만드는 방법과 gui를 윈도우 시스템이나 렌더러에 연결하는 방법을 설명합니다.
 
-창, 하위 영역, 리스트 박스, 스크롤은 [창](window.ko.md)에서 설명합니다.
+창은 [창](window.ko.md), 위젯의 배치는 [배치](layout.ko.md), 위젯은 [위젯](widgets.ko.md)에서 설명합니다.
 
 ## 목차
 
@@ -178,11 +178,11 @@ ui.style.reloadIfChanged();
 | `radius` | 모서리 반지름 |
 | `shadow` | `x y blur spread color` |
 | `color` | 텍스트 색 |
-| `accent` | 슬라이더와 캐럿의 채움 색 |
-| `mark` | 체크 표시, 화살표, `grip` 점의 색 |
+| `accent` | 슬라이더와 캐럿의 채움 색, 선택한 탭의 밑줄 색 |
+| `mark` | 체크 표시, 화살표, 라디오 버튼 점, `grip` 점의 색 |
 | `selection` | 텍스트 선택 영역의 색 |
 | `padding` | `가로 세로` |
-| `font-size`, `height`, `size`, `spacing` | 폰트 크기, 높이, 체크박스 크기, 간격 |
+| `font-size`, `height`, `size`, `spacing` | 폰트 크기, 높이, 크기, 간격.<br>`size`는 체크박스와 라디오 버튼의 상자, 트리의 들여쓰기, 색 견본의 너비입니다 |
 | `transition` | 상태 변화 애니메이션 시간, 예: `0.14` 또는 `200ms` |
 
 `scrollbar` 규칙에서 `background`는 트랙, `accent`는 손잡이, `size`는 너비입니다.
@@ -192,7 +192,8 @@ ui.style.reloadIfChanged();
 #### 색과 위젯
 
 - 색: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r,g,b,a)`, `alpha(color, 0.5)`, `transparent`, `var(--name)`.
-- 위젯 이름: `window`, `title`, `label`, `button`, `checkbox`, `slider`, `input`, `progress`, `separator`, `header`, `scrollbar`, `grip`, `child`, `list`, `item`.
+- 위젯 이름: `window`, `title`, `label`, `button`, `checkbox`, `radio`, `slider`, `input`, `combo`, `progress`, `separator`, `header`, `tab`, `tree`, `colorbox`, `menubar`, `menu`, `tooltip`, `scrollbar`, `grip`, `child`, `list`, `item`.
+- 팝업은 `window` 규칙의 `popup` 클래스를 사용합니다: `window.popup { ... }`. 메뉴 행과 콤보박스 행은 `item` 규칙을 사용합니다.
 
 ### 2. C++
 

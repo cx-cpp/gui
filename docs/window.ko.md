@@ -4,7 +4,7 @@
 
 # 창
 
-창, 하위 영역, 리스트 박스, 스크롤을 설명합니다.
+창, 메뉴바, 팝업, 툴팁, 하위 영역, 스크롤을 설명합니다.
 
 ## 목차
 
@@ -14,12 +14,15 @@
 - [크기 조절](#크기-조절)
 - [창 정보](#창-정보)
 - [하위 영역](#하위-영역)
-- [리스트 박스](#리스트-박스)
 - [스크롤](#스크롤)
+- [메뉴바](#메뉴바)
+- [팝업](#팝업)
+- [툴팁](#툴팁)
 
 ## 예제
 
-다음 프로그램은 라이브러리의 모든 위젯을 세 개의 창에 보여 줍니다.
+다음 프로그램은 메뉴바와 팝업이 있는 편집기 창, 닫을 수 있는 로그 창, 제목줄이 없는 창을 띄웁니다.
+사진은 File 메뉴가 열린 모습입니다.
 
 ![창 예제](window_example.png)
 
@@ -37,12 +40,12 @@ using namespace cx::gui;
 
 int main(int argc, char** argv) {
     const char* font = argc > 1 ? argv[1] : std::getenv("CX_GUI_FONT");
-    Window window("gui example", 760, 460);
+    Window window("window", 480, 540);
     if (!window.ok()) return 1;
 
     Context ui;
     if (!font || !ui.fonts.addFontFromFile(font)) {
-        std::fprintf(stderr, "usage: example <font.ttf>   (or set CX_GUI_FONT)\n");
+        std::fprintf(stderr, "usage: window <font.ttf>   (or set CX_GUI_FONT)\n");
         return 1;
     }
     ui.style.addCss(theme::dark());
@@ -50,77 +53,69 @@ int main(int argc, char** argv) {
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
 
-    bool enabled = true, more = true, show_lists = true;
-    float volume = 0.6f;
-    int clicks = 0, file = 1;
-    std::string name = "gui";
-    std::string notes = "Long lines wrap at word boundaries.";
-    const std::vector<std::string> files = {"main.cpp", "window.cpp", "style.css", "README.md"};
+    bool running = true, show_log = true, wrap = true, grid = false;
+    std::string text = "Hello from the editor window.";
     std::vector<std::string> log;
-    for (int i = 1; i <= 12; ++i) log.push_back("Log line " + std::to_string(i));
+    for (int i = 1; i <= 20; ++i) log.push_back("Log line " + std::to_string(i));
 
-    {
-        sdl::Backend backend(window, renderer);
-        while (!backend.pollEvents(ui).close()) {
-            backend.sync(ui);
-            ui.newFrame();
+    sdl::Backend backend(window, renderer);
+    while (running && !backend.pollEvents(ui).close()) {
+        backend.sync(ui);
+        ui.newFrame();
 
-            if (ui.begin("Widgets", {.pos = {20, 20}, .width = 390, .collapsible = true})) {
-                ui.label("Buttons", {.cls = "muted"});
-                if (ui.button("Default")) ++clicks;
-                ui.sameLine();
-                if (ui.button("Primary", {.cls = "primary"})) ++clicks;
-                ui.sameLine();
-                if (ui.button("Danger", {.cls = "danger"})) ++clicks;
-                ui.sameLine();
-                ui.button("Disabled", {.disabled = true});
-                ui.label("Clicked " + std::to_string(clicks) + " times");
-                ui.separator();
-                ui.checkbox("Enabled", enabled);
-                ui.checkbox("Show the lists window", show_lists);
-                ui.slider("Volume", volume, 0.f, 1.f, "%.2f");
-                ui.progress(volume);
-                ui.space(8);
-                if (ui.header("More", more)) ui.label("Shown while the header is open", {.cls = "muted"});
-                ui.end();
+        if (ui.begin("Editor", {.pos = {20, 20}, .width = 440, .collapsible = true})) {
+            ui.beginMenuBar();
+            if (ui.beginMenu("File")) {
+                ui.menuItem("New", "Ctrl+N");
+                ui.menuItem("Open", "Ctrl+O");
+                if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+                ui.endMenu();
             }
-
-            if (ui.begin("Text and lists", {.pos = {430, 20}, .width = 310, .open = &show_lists})) {
-                ui.inputText("Name", name);
-                ui.inputMultiline("##notes", notes, {.width = -1, .height = 64});
-                ui.listBox("files", file, files, {.height = 80});
-                if (ui.beginChild("log", {0, 70})) {
-                    for (const std::string& line : log) ui.selectable(line.c_str(), false);
-                    ui.endChild();
-                }
-                ui.end();
+            if (ui.beginMenu("View")) {
+                if (ui.menuItem("Show log")) show_log = true;
+                ui.endMenu();
             }
-
-            if (ui.begin("Status", {.pos = {20, 368}, .width = 390, .resizable = false, .title_bar = false})) {
-                ui.label(enabled ? "Ready" : "Disabled", {.cls = "muted"});
-                ui.end();
+            ui.endMenuBar();
+            ui.inputMultiline("##text", text, {.width = -1, .height = 80});
+            if (ui.button("Options")) ui.openPopup("options");
+            ui.tooltip("Opens a popup");
+            if (ui.beginPopup("options")) {
+                ui.checkbox("Word wrap", wrap);
+                ui.checkbox("Show grid", grid);
+                ui.endPopup();
             }
-
-            renderer.fill(11, 12, 15, 255);
-            backend.draw(ui);
-            renderer.show();
+            ui.end();
         }
+
+        if (ui.begin("Log", {.pos = {20, 250}, .width = 440, .max_height = 220, .open = &show_log})) {
+            if (ui.beginChild("lines", {0, 140})) {
+                for (const std::string& line : log) ui.selectable(line.c_str(), false);
+                ui.endChild();
+            }
+            ui.end();
+        }
+
+        if (ui.begin("Status", {.pos = {20, 480}, .width = 440, .resizable = false, .title_bar = false})) {
+            ui.label(wrap ? "Word wrap is on" : "Word wrap is off", {.cls = "muted"});
+            ui.end();
+        }
+
+        renderer.fill(11, 12, 15, 255);
+        backend.draw(ui);
+        renderer.show();
     }
 }
 ```
 
-- 위젯의 값은 프로그램의 변수에 있습니다. `bool`, `float`, `int`, `std::string`을 사용합니다.
 - `ui.begin(title, options)`와 `ui.end()`는 창을 열고 닫습니다. 제목이 다르면 다른 창입니다.
-- `sameLine()`은 다음 위젯을 같은 줄에 놓습니다.
-- `{.cls = "primary"}`와 `{.cls = "danger"}`는 스타일 클래스를 고릅니다. `{.disabled = true}`는 위젯을 비활성화합니다.
-- `slider(label, value, min, max, format)`는 `value`를 편집하고 `format`으로 표시합니다. `progress(fraction)`은 0에서 1 사이의 값을 받습니다.
-- `header(label, open)`은 클릭하면 `open`을 바꾸고 그 값을 반환합니다.
 - `.collapsible = true`는 제목줄에 화살표를 추가합니다. 창을 접으면 본문이 숨겨지고 `begin`은 `false`를 반환합니다.
-- `.open = &show_lists`는 닫기 버튼을 추가합니다. 누르면 `show_lists`가 `false`가 되고, 값이 다시 `true`가 될 때까지 창은 숨겨집니다.
+- `.open = &show_log`는 닫기 버튼을 추가합니다. 누르면 `show_log`가 `false`가 되고, 값이 다시 `true`가 될 때까지 창은 숨겨집니다.
 - `.title_bar = false`는 제목줄을 없앱니다. Status 창이 사용합니다.
-- 레이블에서 `##` 뒤의 글자는 ID에만 쓰이고 화면에는 표시되지 않습니다.
-- `{.width = -1}`은 줄의 남은 너비를 채웁니다.
-- `listBox`와 `beginChild`는 행이 영역보다 많으면 스크롤됩니다. [리스트 박스](#리스트-박스)와 [하위 영역](#하위-영역)을 참고하세요.
+- `.max_height = 220`은 Log 창의 높이를 제한합니다. 넘치는 내용은 스크롤됩니다.
+- `beginChild("lines", {0, 140})`는 Log 창 안의 스크롤되는 영역입니다.
+- `beginMenuBar()`, `beginMenu("File")`, `menuItem(...)`은 메뉴바를 만듭니다. [메뉴바](#메뉴바)를 참고하세요.
+- `openPopup("options")`와 `beginPopup("options")`는 버튼 아래에 팝업을 보여 줍니다. [팝업](#팝업)을 참고하세요.
+- `tooltip(text)`는 마우스가 버튼 위에 머물면 설명을 보여 줍니다. [툴팁](#툴팁)을 참고하세요.
 - [시작하기](../README.ko.md#시작하기)와 같은 방법으로 빌드하고, 이 코드를 `main.cpp`로 사용합니다. 폰트 파일은 첫 번째 인자로 넘깁니다.
 
 ## 옵션
@@ -206,20 +201,6 @@ if (ui.beginChild("log", {0, 120})) {
 - 하위 영역에는 다른 하위 영역을 포함해 모든 위젯을 넣을 수 있습니다.
 - `selectable(label, selected)`는 클릭되면 `true`를 반환하는 행입니다.
 
-## 리스트 박스
-
-```cpp
-std::vector<std::string> names = {"a.txt", "b.txt", "c.txt"};
-int selected = -1;
-if (ui.listBox("files", selected, names, {.height = 126})) std::printf("%s\n", names[selected].c_str());
-```
-
-`listBox`는 선택이 바뀌면 `true`를 반환합니다.
-
-- 리스트 박스를 클릭하면 포커스를 받습니다. 이후 `Up`, `Down`, `Home`, `End`로 선택을 옮깁니다.
-- 선택한 항목은 화면 안으로 스크롤됩니다.
-- `height`를 지정하지 않으면 여섯 행이 보입니다.
-
 ## 스크롤
 
 창, 하위 영역, 여러 줄 입력은 내용이 보이는 영역보다 크면 스크롤됩니다.
@@ -236,3 +217,73 @@ if (ui.listBox("files", selected, names, {.height = 126})) std::printf("%s\n", n
 - 휠은 마우스 아래에서 해당 방향으로 더 스크롤할 수 있는 가장 안쪽 영역이 받습니다. 그 영역이 끝에 닿으면 바깥 영역이 스크롤됩니다.
 - 보이는 영역 밖의 위젯은 잘려서 보이지 않으며 마우스에 반응하지 않습니다.
 - 스크롤바와 크기 조절 손잡이의 모양은 `scrollbar` 규칙과 `grip` 규칙으로 정합니다. [스타일](usage.ko.md#속성)을 참고하세요.
+
+## 메뉴바
+
+```cpp
+ui.beginMenuBar();
+if (ui.beginMenu("File")) {
+    if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+    ui.endMenu();
+}
+ui.endMenuBar();
+```
+
+| 함수 | 설명 |
+|---|---|
+| `beginMenuBar()` | 창 너비만큼의 줄인 메뉴바를 시작합니다.<br>호출한 위치에 놓이며, 보통 창의 맨 위에서 호출합니다 |
+| `beginMenu(label)` | 바에 제목을 보여 줍니다. 메뉴가 열려 있는 동안 `true`를 반환합니다 |
+| `menuItem(label, shortcut)` | 메뉴의 한 행입니다. 클릭되면 `true`를 반환하고 메뉴를 닫습니다 |
+| `endMenu()` | 메뉴를 끝냅니다. `beginMenu`가 `true`를 반환했을 때만 호출합니다 |
+| `endMenuBar()` | 메뉴바를 끝냅니다 |
+
+- 제목을 클릭하면 그 메뉴가 열립니다. 메뉴가 열려 있는 동안 마우스를 다른 제목 위로 옮기면 그 메뉴가 열립니다.
+- `shortcut`은 행의 오른쪽 끝에 표시만 합니다. 키를 등록하지는 않습니다.
+- 메뉴 안에서 `separator()`를 쓸 수 있습니다.
+- 메뉴는 한 단계입니다. 메뉴 안에 다른 메뉴를 넣을 수 없습니다.
+- 메뉴바는 창의 내용과 함께 스크롤됩니다.
+- 모양은 `menubar`, `menu`, `item` 규칙으로 정합니다. [스타일](usage.ko.md#스타일)을 참고하세요.
+
+## 팝업
+
+```cpp
+if (ui.button("Options")) ui.openPopup("options");
+if (ui.beginPopup("options")) {
+    ui.checkbox("Word wrap", wrap);
+    ui.endPopup();
+}
+```
+
+| 함수 | 설명 |
+|---|---|
+| `openPopup(id)` | 마지막 위젯 아래에 팝업을 엽니다 |
+| `openPopupAt(id, pos)` | 지정한 위치에 팝업을 엽니다. 예: `ui.io.mouse_pos` |
+| `closePopup()` | 열려 있는 팝업을 닫습니다 |
+| `popupOpen(id)` | 팝업이 열려 있는 동안 `true`를 반환합니다 |
+| `beginPopup(id, options)` | 팝업이 열려 있는 동안 `true`를 반환합니다. 그때만 `endPopup()`을 호출합니다 |
+
+| 옵션 | 기본값 | 설명 |
+|---|---|---|
+| `width` | `0` | `0`이면 내용의 너비를 따르며, `min_width`보다 작아지지 않습니다 |
+| `min_width` | `120` | 최소 너비(픽셀) |
+| `max_height` | `300` | 최대 높이(픽셀). 넘치는 내용은 스크롤됩니다 |
+| `cls` | `popup` | 팝업 창의 스타일 클래스 |
+
+- 팝업은 한 번에 하나만 열립니다. 다른 팝업을 열면 먼저 열린 팝업이 닫힙니다.
+- 팝업 밖을 클릭하거나 `Escape`를 누르면 팝업이 닫힙니다.
+- 팝업을 연 위젯을 클릭해도 팝업이 닫히지는 않습니다.
+- 팝업은 모든 창 위에 그려집니다.
+- 팝업 이름은 창이나 `pushId`에 영향을 받지 않습니다. 열 때와 시작할 때 같은 이름을 씁니다.
+
+## 툴팁
+
+```cpp
+ui.button("Save");
+ui.tooltip("Writes the file");
+```
+
+- `tooltip(text)`는 설명할 위젯 바로 다음에 호출합니다.
+- 마우스가 위젯 위에 0.5초 동안 머물면 툴팁이 나타납니다. 마우스가 벗어나거나 버튼을 누르면 사라집니다.
+- 모든 창 위의 마우스 옆에 그려지며 화면 밖으로 나가지 않습니다.
+- `itemHovered()`는 마우스가 마지막 위젯 위에 있는 동안 `true`를 반환합니다. 직접 만드는 힌트에 사용합니다.
+- 모양은 `tooltip` 규칙으로 정합니다. [스타일](usage.ko.md#스타일)을 참고하세요.
