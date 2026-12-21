@@ -33,6 +33,7 @@ class Backend {
 public:
     Backend(SDL_Window* window, SDL_Renderer* renderer = nullptr);
     Backend(const Window& window, SDL_Renderer* renderer = nullptr) : Backend(sdlWindow(window), renderer) {}
+    Backend(const Window& window, const Renderer& renderer) : Backend(sdlWindow(window), sdlRenderer(renderer)) {}
     ~Backend();
     Backend(const Backend&) = delete;
     Backend& operator=(const Backend&) = delete;

@@ -119,9 +119,8 @@ int main(int argc, char** argv) {
 
     sdl::Renderer renderer(window);
     if (!renderer.ok()) return 1;
-    SDL_Renderer* ren = sdl::sdlRenderer(renderer);
     {
-        sdl::Backend backend(window, ren);
+        sdl::Backend backend(window, renderer);
         int clicks = 0;
         while (!backend.pollEvents(ui).close()) {
             backend.sync(ui);
@@ -140,7 +139,7 @@ int main(int argc, char** argv) {
 ```
 
 - `Window window(title, width, height)` creates the window. It starts SDL's video subsystem, and the destructor closes the window.
-- `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::sdlRenderer(renderer)` returns its `SDL_Renderer*`. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
+- `sdl::Renderer renderer(window)` creates the renderer for the window, and `sdl::Backend` takes it directly. Destroy the `Backend` before the renderer, as the inner block does. The renderer and the `Window` close when `main` ends.
 - The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
 - `ui.style.addCss(theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
 - `backend.pollEvents(ui)` takes the pending input events and feeds them to the UI. `.close()` is `true` once the user asks to close the window.

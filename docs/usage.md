@@ -389,7 +389,7 @@ Without a name, SDL chooses the driver.
 | `fill(r, g, b, a)` | Fills the whole frame with a colour. Each value is 0 to 255, and `a` = 255 is opaque |
 | `show()` | Shows the finished frame in the window |
 
-- `sdl::sdlRenderer(renderer)` returns the `SDL_Renderer*` for SDL calls and for `sdl::Backend`.
+- `sdl::sdlRenderer(renderer)` returns the `SDL_Renderer*` for SDL calls. `sdl::Backend` accepts a `Renderer` directly.
 - The destructor destroys the renderer. Destroy the `Backend` before the renderer, and the renderer before the `Window`.
 
 ### Frame order
@@ -412,7 +412,7 @@ The complete loop is in the example of the [README](../README.md#example).
 
 | Function | Description |
 |---|---|
-| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>Pass a renderer to draw with `draw` |
+| `Backend(window, renderer = nullptr)` | Creates the backend. `window` is a `cx::gui::Window` or an `SDL_Window*`.<br>`renderer` is a `cx::gui::sdl::Renderer` or an `SDL_Renderer*`. Pass one to draw with `draw` |
 | `pollEvents(ui)` | Takes every pending SDL event and handles it like `processEvent`.<br>Returns an `Events` object. `close()` is `true` once the user asks to close the window |
 | `processEvent(ui, e)` | Handles one SDL event.<br>Returns `true` if the UI wants the event: the mouse is over a window, a widget is being dragged, or a text field has focus.<br>The application can skip its own handling then |
 | `sync(ui)` | Sets the display size and the frame time. Sets the Shift and Ctrl state and connects the clipboard.<br>Call it right before `ui.newFrame()` |

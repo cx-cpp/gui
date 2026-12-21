@@ -96,7 +96,7 @@ int main() {
         CHECK(SDL_GetRenderWindow(ren) == cx::gui::sdl::sdlWindow(window));
         {
             cx::gui::Context ui;
-            cx::gui::sdl::Backend backend(window, ren);
+            cx::gui::sdl::Backend backend(window, renderer);  // takes the Renderer directly
             backend.sync(ui);
             ui.newFrame();
             if (ui.begin("t")) { ui.label("x"); ui.end(); }
