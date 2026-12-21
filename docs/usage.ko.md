@@ -26,6 +26,7 @@ gui로 UI를 만드는 방법과 gui를 윈도우 시스템이나 렌더러에 �
   - [2. C++](#2-c)
 - [SDL 백엔드](#sdl-백엔드)
   - [운영체제 창](#운영체제-창)
+  - [렌더러](#렌더러)
   - [프레임 순서](#프레임-순서)
   - [함수](#함수)
   - [다른 렌더러로 그리기](#다른-렌더러로-그리기)
@@ -315,13 +316,13 @@ ui.style.setVariable("--radius", "12");
 
 SDL3 또는 SDL2를 통한 창, 입력, IME, 클립보드, 커서를 설명합니다.
 
-`cx::gui::sdl3::Backend`와 `cx::gui::sdl2::Backend`는 함수가 같습니다.
+`cx::gui::sdl::Backend`와 `cx::gui::sdl2::Backend`는 함수가 같습니다.
 SDL3와 SDL2 사이를 바꿀 때는 include와 네임스페이스만 바꿉니다.
 
 | | SDL3 | SDL2 |
 |---|---|---|
 | 헤더 | `<cx/gui/backend/sdl3.h>` | `<cx/gui/backend/sdl2.h>` |
-| 네임스페이스 | `cx::gui::sdl3` | `cx::gui::sdl2` |
+| 네임스페이스 | `cx::gui::sdl` | `cx::gui::sdl2` |
 | CMake 타깃 | `cx::gui_sdl3` | `cx::gui_sdl2` |
 
 백엔드는 다음을 처리합니다.
@@ -364,9 +365,30 @@ if (!window.ok()) return 1;
 | `handle()` | `SDL_Window*`를 `void*`로 반환합니다 |
 
 - 생성자는 SDL의 비디오 서브시스템을 시작하고, 소멸자는 창을 닫고 서브시스템을 멈춥니다.
-- `SDL_CreateRenderer` 같은 SDL 호출에는 `sdl3::sdlWindow(window)`가 반환하는 `SDL_Window*`를 사용합니다.
-- `sdl3::Backend`는 `Window`를 바로 받습니다.
+- `SDL_CreateRenderer` 같은 SDL 호출에는 `sdl::sdlWindow(window)`가 반환하는 `SDL_Window*`를 사용합니다.
+- `sdl::Backend`는 `Window`를 바로 받습니다.
 - `SDL_Renderer`와 `Backend`는 `Window`보다 먼저 해제합니다.
+
+### 렌더러
+
+```cpp
+cx::gui::sdl::Renderer renderer(window);
+if (!renderer.ok()) return 1;
+```
+
+`cx::gui::sdl::Renderer`(`<cx/gui/renderer.h>`)는 `sdl::Backend`가 그릴 때 쓰는 렌더러를 만듭니다.
+`Window`에 속하며 `cx::gui_sdl3`에 포함되어 있습니다.
+생성자는 창을 받고, 두 번째 인자로 `"software"` 같은 SDL 렌더 드라이버 이름을 선택적으로 받습니다.
+이름을 주지 않으면 SDL이 드라이버를 고릅니다.
+
+| 함수 | 설명 |
+|---|---|
+| `ok()` | 창이 유효하지 않거나 렌더러를 만들지 못하면 `false`입니다 |
+| `error()` | 실패했을 때의 메시지 |
+| `handle()` | `SDL_Renderer*`를 `void*`로 반환합니다 |
+
+- `sdl::sdlRenderer(renderer)`는 SDL 호출과 `sdl::Backend`에 쓸 `SDL_Renderer*`를 반환합니다.
+- 소멸자가 렌더러를 해제합니다. `Backend`는 렌더러보다 먼저, 렌더러는 `Window`보다 먼저 해제합니다.
 
 ### 프레임 순서
 
@@ -400,7 +422,7 @@ if (!window.ok()) return 1;
 `gl`의 준비 방법은 [OpenGL 백엔드](#opengl-백엔드)를 참고하세요.
 
 ```cpp
-cx::gui::sdl3::Backend backend(win);
+cx::gui::sdl::Backend backend(win);
 const cx::gui::DrawData& data = backend.finishFrame(ui);
 int w, h;
 backend.framebufferSize(w, h);

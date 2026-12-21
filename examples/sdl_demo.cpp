@@ -16,7 +16,7 @@
 #if CX_GUI_DEMO_SDL3
 #include "cx/gui/backend/sdl3.h"
 #include <SDL3/SDL_main.h>  // SDL3's replacement for linking SDL2main; must be included in the file with main()
-namespace sdlb = cx::gui::sdl3;
+namespace sdlb = cx::gui::sdl;
 #else
 #include "cx/gui/backend/sdl2.h"
 namespace sdlb = cx::gui::sdl2;
