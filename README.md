@@ -1,10 +1,25 @@
-English | [한국어](README.ko.md)
+[English](README.md) | [한국어](README.ko.md)
 
 # gui
 
-A C++20 GUI library with no runtime dependencies.
+Create and customize UI components using C++ or CSS-like rules.
 
-The design of every widget can be changed with CSS-like rules or from C++.
+gui is an immediate-mode GUI library for C++20.
+
+The core produces draw data and does not depend on a window system or a graphics API. SDL and OpenGL backends are included.
+
+## Features
+
+- Immediate-mode API. Widgets are declared every frame, and the library keeps their state.
+- Widgets: window, button, checkbox, slider, progress bar, header, list box, scrollable child region, and single-line and multi-line text input.
+- Styles written as CSS-like text or in C++: colors, gradients, shadows, rounded corners and state transitions. CSS files reload when saved.
+- Text input with selection, clipboard, undo and redo, word wrap and IME composition display.
+- The core outputs `DrawData`, a list of triangles that any renderer can draw.
+- Backends: SDL3 and SDL2 for windows and input, OpenGL 3.3 core / ES 3.0 and a software renderer for drawing.
+
+## Usage example
+
+The following example creates a window with a few widgets.
 
 ```cpp
 ui.newFrame();
@@ -17,38 +32,61 @@ ui.end();
 const cx::gui::DrawData& d = ui.render();
 ```
 
-`ui.render()` returns `DrawData`, a list of triangles that any renderer can draw.
-
 | Dark | Light |
 |---|---|
 | ![dark](docs/01_dark.png) | ![light](docs/04_light.png) |
 | Text selection, list box, multi-line input | Word wrap and undo |
 | ![editor](docs/09_editor_select_all.png) | ![wrap](docs/12_notes_wrap_undo.png) |
 
-## Quick start
+## Installation
 
-A new project needs three things:
+Requirements:
 
-| Path | Description |
-|---|---|
-| `CMakeLists.txt` | Build script |
-| `main.cpp` | Your program |
-| `external/gui/` | This library (clone and submodule only) |
+- A C++20 compiler and CMake 3.21 or later.
+- SDL3 or SDL2, only for the SDL backends.
+- The library is tested with GCC 13 and 14 and Clang 18 and 19 on Linux.
 
-### Get the library
+### Git clone
 
-| Method | Command | Description |
-|---|---|---|
-| Clone | `git clone https://github.com/cx-cpp/gui external/gui` | Copies the library into your project folder |
-| Submodule | `git submodule add https://github.com/cx-cpp/gui external/gui` | Records the library version in your repository |
-| FetchContent | none | CMake downloads the library while configuring.<br>No `external/` folder is needed |
+```
+git clone https://github.com/cx-cpp/gui external/gui
+```
 
-- With a submodule, a fresh clone of your own project needs `git clone --recurse-submodules <url>` or `git submodule update --init`.
-- With FetchContent, skip this step and use the second `CMakeLists.txt` below.
+### Git submodule
 
-### CMakeLists.txt
+```
+git submodule add https://github.com/cx-cpp/gui external/gui
+```
 
-Clone or submodule:
+After cloning a project that uses the submodule, run `git submodule update --init`.
+
+### CMake FetchContent
+
+```cmake
+include(FetchContent)
+FetchContent_Declare(gui
+  GIT_REPOSITORY https://github.com/cx-cpp/gui.git
+  GIT_TAG main
+  GIT_SHALLOW ON)
+FetchContent_MakeAvailable(gui)
+```
+
+Replace `main` with a commit hash to pin the version.
+
+## Getting Started
+
+### Project structure
+
+```
+hello_gui/
+  CMakeLists.txt
+  main.cpp
+  external/gui/
+```
+
+`external/gui/` is created by Git clone or Git submodule. FetchContent does not need it.
+
+### CMake configuration
 
 ```cmake
 cmake_minimum_required(VERSION 3.21)
@@ -63,38 +101,13 @@ add_executable(hello_gui main.cpp)
 target_link_libraries(hello_gui PRIVATE cx::gui cx::gui_sdl3)
 ```
 
-FetchContent, replace the `add_subdirectory(external/gui)` line with:
+- `CMAKE_CXX_STANDARD 20` is required because the library headers use C++20.
+- `add_subdirectory(external/gui)` defines the `cx::gui` targets. With FetchContent, use the FetchContent lines from the Installation section instead.
+- Link `cx::gui_sdl2` instead of `cx::gui_sdl3` to use SDL2.
 
-```cmake
-include(FetchContent)
-FetchContent_Declare(gui
-  GIT_REPOSITORY https://github.com/cx-cpp/gui.git
-  GIT_TAG main
-  GIT_SHALLOW ON)
-FetchContent_MakeAvailable(gui)
-```
+### Minimal example
 
-| Line | Description |
-|---|---|
-| `set(CMAKE_CXX_STANDARD 20)` | Your code needs C++20 too, because the library headers use it |
-| `add_subdirectory(external/gui)` | Defines `cx::gui`, `cx::gui_sdl3` and the other targets |
-| `GIT_TAG main` | Follows the latest version.<br>Use a commit hash for reproducible builds |
-
-CMake targets:
-
-| Target | Description | Header |
-|---|---|---|
-| `cx::gui` | Core: widgets, styling, layout, text.<br>Always needed.<br>No platform or GPU dependencies | `<cx/gui/gui.h>` |
-| `cx::gui_sdl3` | SDL3 window, input, IME, clipboard.<br>Built only if SDL3 is found | `<cx/gui/backend/sdl3.h>` |
-| `cx::gui_sdl2` | The same for SDL2.<br>Built only if SDL2 is found | `<cx/gui/backend/sdl2.h>` |
-| `cx::gui_gl` | OpenGL 3.3 core / ES 3.0 renderer | `<cx/gui/backend/opengl.h>` |
-| `cx::gui_software` | CPU rasteriser for tests and screenshots | `<cx/gui/backend/software.h>` |
-
-To produce `DrawData` for your own engine, link `cx::gui` alone.
-
-### main.cpp
-
-A window with one button, drawn through SDL_Renderer:
+The following example opens a window with one button.
 
 ```cpp
 #include <SDL3/SDL_main.h>
@@ -143,13 +156,10 @@ int main(int argc, char** argv) {
 }
 ```
 
-| Code | Description |
-|---|---|
-| `argv[1]`, `CX_GUI_FONT` | Path to a `.ttf` or `.otf` file.<br>The library bundles no font |
-| `ui.style.addCss(cx::gui::theme::dark())` | Applies the built-in dark theme.<br>Without a theme, widgets have no backgrounds or borders |
-| `backend.processEvent(ui, e)` | Forwards an SDL event to the UI |
-| `backend.newFrame(ui)` | Fills in the display size, Shift/Ctrl state, clipboard and frame time.<br>Call it before `ui.newFrame()` |
-| `backend.render(ui)` | Draws the UI through SDL_Renderer |
+- The font path comes from the first argument or from `CX_GUI_FONT`. The library does not include a font.
+- `ui.style.addCss(cx::gui::theme::dark())` applies the built-in dark theme. Without a theme, widgets have no background or border.
+- `backend.newFrame(ui)` sets the display size, the Shift and Ctrl state, the clipboard and the frame time. Call it before `ui.newFrame()`.
+- `backend.render(ui)` draws the UI with SDL_Renderer.
 
 ### Build and run
 
@@ -163,19 +173,37 @@ cmake --build build
 |---|---|
 | `cmake -S . -B build -G Ninja` | Configures the project.<br>Add `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` if SDL3 is not installed system-wide |
 | `cmake --build build` | Builds the program |
-| `./build/hello_gui <font>` | Runs it.<br>Any `.ttf` or `.otf` file works |
+| `./build/hello_gui <font>` | Runs the program with a `.ttf` or `.otf` font file |
 
-### If it does not work
+## Library Components
 
-| Message | Cause and fix |
+### Core library
+
+`cx::gui` (`<cx/gui/gui.h>`) contains the widgets, styles, layout, text input and font handling.
+
+It outputs `DrawData` and has no external dependencies. The bundled stb headers are in `third_party/`.
+
+### Platform backends
+
+- `cx::gui_sdl3` (`<cx/gui/backend/sdl3.h>`): window, input, IME, clipboard and cursor through SDL3. It is built only if SDL3 is found.
+- `cx::gui_sdl2` (`<cx/gui/backend/sdl2.h>`): the same for SDL2. It is built only if SDL2 is found.
+
+Both backends can also draw with SDL_Renderer.
+
+### Rendering backends
+
+- `cx::gui_gl` (`<cx/gui/backend/opengl.h>`): OpenGL 3.3 core and OpenGL ES 3.0. It does not link against OpenGL; you pass a function loader.
+- `cx::gui_software` (`<cx/gui/backend/software.h>`): software renderer on the CPU, used for tests and screenshots.
+
+## Troubleshooting
+
+| Message | Fix |
 |---|---|
-| `Target "hello_gui" links to: cx::gui_sdl3 ... but the target was not found` | SDL3 was not found, so the SDL3 backend was skipped.<br>Look for `SDL3 not found: skipping cx_gui_sdl3` in the CMake output, then pass `-DCMAKE_PREFIX_PATH=<SDL3 install folder>` or `-DSDL3_DIR=<folder with SDL3Config.cmake>`.<br>To use SDL2, link `cx::gui_sdl2` and include `<cx/gui/backend/sdl2.h>` |
-| `usage: hello_gui <font.ttf>` | No font was given.<br>Pass a font file as the first argument or set `CX_GUI_FONT`.<br>For Korean text use a font that has Hangul |
-| `defaulted 'operator==' ... only available with '-std=c++20'` | Your project is compiled below C++20.<br>Set `CMAKE_CXX_STANDARD` to 20 or higher |
+| `Target "hello_gui" links to: cx::gui_sdl3 ... but the target was not found` | SDL3 was not found, so `cx_gui_sdl3` was skipped.<br>Look for `SDL3 not found: skipping cx_gui_sdl3` in the CMake output.<br>Set `-DCMAKE_PREFIX_PATH=<SDL3 install folder>`.<br>To use SDL2, link `cx::gui_sdl2` instead |
+| `usage: hello_gui <font.ttf>` | No font was given.<br>Pass a `.ttf` or `.otf` file as the first argument, or set `CX_GUI_FONT` |
+| `defaulted 'operator==' ... only available with '-std=c++20'` | The project is compiled below C++20.<br>Set `CMAKE_CXX_STANDARD` to 20 or higher |
 
 ## Documentation
 
-| Document | Contents |
-|---|---|
-| [Usage](docs/usage.md) | Fonts, windows, child regions, text input, styling (CSS and C++), OpenGL backend |
-| [Development](docs/development.md) | Building and testing this repository, CMake options, source layout |
+- [Usage](docs/usage.md): fonts, windows, child regions, text input, styles and the OpenGL backend.
+- [Development](docs/development.md): building and testing this repository, CMake options and source layout.

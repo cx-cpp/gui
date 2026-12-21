@@ -1,27 +1,16 @@
-English | [한국어](usage.ko.md)
+[English](usage.md) | [한국어](usage.ko.md)
 
-[← README](../README.md)
+[README](../README.md)
 
 # Usage
 
-| Section | Contents |
-|---|---|
-| [Fonts](#fonts) | Loading a font |
-| [Window](#window) | Scrolling and resizing |
-| [Child regions and list boxes](#child-regions-and-list-boxes) | Nested scroll areas, horizontal scrolling |
-| [Text input](#text-input) | Single-line and multi-line input, selection, undo, IME |
-| [Styling](#styling) | 1.<br>CSS, 2.<br>C++ |
-| [OpenGL backend](#opengl-backend) | Drawing with OpenGL |
-| [Limitations](#limitations) | What is not supported yet |
-
 ## Fonts
 
-No font is bundled with the library.
-
-Load one with `ui.fonts.addFontFromFile(path)`.
-
-To display Korean, add a font that has Hangul.
-The demo looks for a system font in `examples/font_search.h`, and `CX_GUI_FONT=/path/font.ttf` selects one explicitly.
+- The library does not include a font.
+- Load a font with `ui.fonts.addFontFromFile(path)`.
+- For Korean text, use a font that has Hangul glyphs.
+- The demo and the screenshot tool search for system fonts.
+- Set `CX_GUI_FONT=/path/to/font.ttf` to choose a font.
 
 ## Window
 
@@ -30,20 +19,16 @@ ui.begin("Log", {.width = 320, .max_height = 200});
 ui.begin("Panel", {.resizable = false});
 ```
 
-| Code | Description |
-|---|---|
-| `{.width = 320, .max_height = 200}` | The window is 320 px wide.<br>Its height follows the content up to 200 px; beyond that the content scrolls |
-| `{.resizable = false}` | Disables resizing |
-
-- A window can be resized by dragging the **bottom-right corner** (both directions), the **right edge** (width) or the **bottom edge** (height).
-  - A direction resized by the user stays fixed; the other direction remains automatic.
-  - The minimum size is 160 px wide (`min_width`) and title bar + 40 px tall.
-- Scrolling works with the mouse wheel (smooth), by dragging the scrollbar, or by clicking the scrollbar track (jumps to that position).
-  - Widgets scrolled out of view are neither drawn nor clickable.
-- `ui.cursor()` returns the cursor shape (`Arrow, IBeam, ResizeEW, ResizeNS, ResizeNWSE`).
-  - The SDL backends apply it automatically.
-- `ui.windowInfo("Title", info)` returns a window's position, size and scroll offsets, for saving and restoring layouts.
-- Styles: `scrollbar` (`background` = track, `accent` = thumb, `size` = width, `padding` = margin), `grip` (`mark` = dot colour, `size` = grab area).
+- `max_height`: the window grows with its content up to this height and scrolls beyond it. Without it, the height follows the content.
+- `resizable = false`: disables resizing.
+- Drag the bottom-right corner, the right edge or the bottom edge to resize a window.
+- A direction the user has resized keeps its size. The other direction stays automatic.
+- The minimum width is `min_width` (160 px by default). The minimum height is the title bar plus 40 px.
+- Scroll with the mouse wheel, by dragging the scrollbar, or by clicking the scrollbar track.
+- Widgets outside the visible area are not drawn and cannot be clicked.
+- `ui.cursor()` returns the cursor for the current frame: `Arrow`, `IBeam`, `ResizeEW`, `ResizeNS` or `ResizeNWSE`. The SDL backends apply it.
+- `ui.windowInfo(title, info)` fills a `WindowInfo` with the position, size and scroll offsets of a window. Use it to save and restore the layout.
+- Style rules: `scrollbar` (`background` is the track, `accent` is the thumb, `size` is the width, `padding` is the margin) and `grip` (`mark` is the dot color, `size` is the grab area).
 
 ## Child regions and list boxes
 
@@ -56,20 +41,15 @@ int sel = -1;
 if (ui.listBox("files", sel, names, {.height = 126})) open(names[sel]);
 ```
 
-| Code | Description |
-|---|---|
-| `ui.beginChild("log", {0, 120})` | A scroll area inside a window.<br>Width 0 is the full row; height is 120.<br>A scrollbar appears when the content overflows.<br>Any widget can go inside and regions can be nested |
-| `ui.selectable(text, selected)` | One selectable row |
-| `ui.listBox("files", sel, names, {.height = 126})` | A list box.<br>Returns true when the selection changes |
-
-- **Horizontal scrolling** appears automatically in windows, child regions and multi-line inputs when the content is wider than the view.
-  - One wheel notch scrolls 48 px.
-  - Use `Shift+wheel` or a horizontal wheel (`io.mouse_wheel_x`) to scroll sideways; in a region that cannot scroll vertically, the plain wheel scrolls sideways too.
-- Wheel input goes to the **innermost region under the mouse that can still move** in that direction.
-  - At its end, the input passes to the enclosing region.
-- A list box takes focus when clicked.
-  - After that `Up`, `Down`, `Home` and `End` move the selection, and the selected item is scrolled into view.
-- Styles: `child`, `list`, `item` (`item:checked` is the selected row), `scrollbar`.
+- `beginChild(id, size)` creates a scrollable region inside a window. If `size.x` is 0 or less, the region fills the row.
+- Any widget can go inside a child region, and regions can be nested.
+- Scrollbars appear when the content is larger than the region. This applies to windows, child regions and multi-line inputs.
+- One wheel step scrolls 48 px. Use `Shift` and the wheel, or a horizontal wheel (`io.mouse_wheel_x`), to scroll sideways.
+- In a region that cannot scroll vertically, the plain wheel scrolls sideways.
+- Wheel input goes to the innermost region under the mouse that can still scroll in that direction. At the end of its range, the input passes to the enclosing region.
+- `listBox` returns `true` when the selection changes. A clicked list box takes focus, and `Up`, `Down`, `Home` and `End` move the selection.
+- The selected item is scrolled into view.
+- Style rules: `child`, `list`, `item` and `scrollbar`. The selected row is `item:checked`.
 
 ## Text input
 
@@ -79,45 +59,39 @@ ui.inputMultiline("##notes", text, {.width = -1, .height = 80});
 ui.inputMultiline("##code", text, {.width = -1, .height = 150, .wrap = false});
 ```
 
-| Code | Description |
-|---|---|
-| `ui.inputText("Name", name)` | Single-line input |
-| `ui.inputMultiline("##notes", text, {...})` | Multi-line input.<br>Long lines wrap at word boundaries |
-| `{.wrap = false}` | No wrapping; the input scrolls sideways.<br>For code |
+- `inputText` is a single-line input.
+- `inputMultiline` is a multi-line input. Long lines wrap at word boundaries.
+- `.wrap = false` turns wrapping off, and the input scrolls sideways. Use it for code.
 
-| Feature | Behaviour |
-|---|---|
-| Selection | Mouse drag; double-click selects a word; triple-click selects a paragraph (everything in a single-line input); `Shift+click`; `Shift+arrows` |
-| Copy / paste | `Ctrl+A / C / X / V`.<br>Pasting into a single-line input turns newlines and tabs into spaces |
-| Undo / redo | `Ctrl+Z` to undo; `Ctrl+Shift+Z` or `Ctrl+Y` to redo.<br>A run of typing, or a run of Backspace/Delete, forms one step (a pause longer than 1.5 s or a caret move ends the run), and undoing restores the selection.<br>History is limited to 200 steps and is discarded if the application changes `value` itself |
-| Word wrap | Lines break at word boundaries; a word wider than the field breaks between characters.<br>`End` on a wrapped line stays at the end of that line, and copying never adds newline characters |
-| Word-wise editing | `Ctrl+Left/Right`, `Ctrl+Backspace/Delete` |
-| Multi-line | `Up`/`Down` remember the horizontal position (in pixels).<br>`Home`/`End` act on the visual line, `Ctrl+Home`/`Ctrl+End` on the whole document |
-| Hangul composition | The text being composed (preedit) is drawn underlined at the caret.<br>While composing, editing keys are left to the IME |
-| Style | The `selection` colour of `input` |
+Editing:
 
-The SDL3 and SDL2 backends already do all of the following.
+- Selection: drag with the mouse, double-click for a word, triple-click for a paragraph (all text in a single-line input), `Shift`+click, `Shift`+arrow keys.
+- Clipboard: `Ctrl+A`, `Ctrl+C`, `Ctrl+X`, `Ctrl+V`. Pasting into a single-line input replaces newlines and tabs with spaces.
+- Undo and redo: `Ctrl+Z` to undo, `Ctrl+Shift+Z` or `Ctrl+Y` to redo.
+- Consecutive typing, or consecutive Backspace and Delete, is one undo step. A pause longer than 1.5 s or a caret move starts a new step.
+- Undo restores the selection. The history keeps 200 steps and is discarded when the application changes the text itself.
+- Word wrap: lines break at word boundaries. A word wider than the field breaks between characters.
+- `End` on a wrapped line moves to the end of that line. Copied text contains no newline characters added by wrapping.
+- Word movement: `Ctrl+Left` and `Ctrl+Right`. Word deletion: `Ctrl+Backspace` and `Ctrl+Delete`.
+- Multi-line: `Up` and `Down` keep the horizontal position. `Home` and `End` act on the displayed line, `Ctrl+Home` and `Ctrl+End` on the whole text.
+- IME: the text being composed is drawn underlined at the caret. While composing, editing keys are left to the IME.
+- The `selection` property of the `input` rule sets the selection color.
 
-A custom backend has to:
+A custom platform backend must do the following. The SDL3 and SDL2 backends already do it.
 
 - Fill `io.shift` and `io.ctrl` (Cmd on macOS), and forward `Ctrl+A/C/V/X/Z/Y` and the arrow keys with `io.addKey`.
-  - The Shift/Ctrl state at the time of a key event must still be visible in the frame that handles it, otherwise a quickly pressed and released `Ctrl+Z` is lost.
-- Forward the text being composed with `io.setComposition(text, cursor)` and committed text with `io.addUtf8`, and clear the composition when the text is committed.
-- Start the platform's text input (IME) only while `ui.wantTextInput()` is true, and place the candidate window at `ui.imeRect()`.
-- Connect the clipboard to `io.clipboard_get` / `io.clipboard_set`.
-  - Without it, copy and paste works only inside the library.
+- Keep the Shift and Ctrl state of a key event until the frame that handles it. Otherwise a quick `Ctrl+Z` is lost.
+- Forward the composing text with `io.setComposition(text, cursor)` and the committed text with `io.addUtf8`. Clear the composition when the text is committed.
+- Start the platform text input (IME) only while `ui.wantTextInput()` is `true`. Place the candidate window at `ui.imeRect()`.
+- Connect the clipboard to `io.clipboard_get` and `io.clipboard_set`. Without them, copy and paste works only inside the library.
 
-## Styling
+## Styles
 
-Every widget gets its look from one rule system.
+Style rules define how widgets look. A rule can be written as CSS-like text or set from C++. Both change the same rules.
 
-There are two ways to write the rules, and both change the same rules: 1.
-
-CSS, 2.
-
-C++.
-The built-in `theme::dark()` and `theme::light()` are written in CSS, so you do not have to write any CSS yourself: add a built-in theme and change what you want from C++.
-Without any theme, widgets have no backgrounds or borders, and only the text and marks are drawn.
+- `theme::dark()` and `theme::light()` are built-in themes written in CSS.
+- Without a theme, widgets have no background or border.
+- You can use a built-in theme and change only what you need from C++.
 
 ### 1. CSS
 
@@ -128,13 +102,11 @@ button.neon { background: #1d1136 #140b26; border: 1 #b46bff; shadow: 0 0 14 0 a
 button.neon:hover { border-color: #e0b3ff; }
 ```
 
-| Rule | Description |
-|---|---|
-| `:root { --accent: ... }` | A variable.<br>Changing one variable recolours everything that uses it |
-| `button { radius: 12; padding: 18 8; }` | Rounds every button and sets its padding |
-| `background: #1d1136 #140b26` | Two colours make a top-to-bottom gradient |
-| `button.neon` | Applies to buttons that have the class `neon` |
-| `button.neon:hover` | A state.<br>The states are `hover`, `active`, `focus`, `disabled` and `checked` |
+- `:root { --accent: ... }` defines a variable. Changing it recolors everything that uses it.
+- `button { radius: 12; padding: 18 8; }` rounds every button and sets its padding.
+- A `background` with two colors is a top-to-bottom gradient.
+- `button.neon` applies to buttons with the class `neon`.
+- `button.neon:hover` applies in the `hover` state. The states are `hover`, `active`, `focus`, `disabled` and `checked`.
 
 Load CSS from C++:
 
@@ -144,25 +116,29 @@ ui.style.addFile("my_theme.css");
 ui.style.reloadIfChanged();
 ```
 
-| Code | Description |
-|---|---|
-| `ui.style.addCss(text)` | Adds rules from a string, for example a built-in theme.<br>Rules added later override earlier ones |
-| `ui.style.addFile(path)` | Adds rules from a file |
-| `ui.style.reloadIfChanged()` | Call it every frame to apply saved changes to the file without restarting |
+- `addCss(text)` adds the rules in a string. Rules added later override earlier ones.
+- `addFile(path)` adds the rules in a file.
+- `reloadIfChanged()` reloads the files that changed. Call it every frame to see saved changes without restarting.
+
+Properties:
 
 | Property | Meaning |
 |---|---|
-| `background` | One colour (solid) or two colours (top-to-bottom gradient) |
-| `border` | `width colour` (for example `1 #444`); `border-width` and `border-color` also work |
+| `background` | One color, or two colors for a top-to-bottom gradient |
+| `border` | `width color`, for example `1 #444`. `border-width` and `border-color` also work |
 | `radius` | Corner radius |
-| `shadow` | `x y blur spread colour` (blur 0 with a spread can be used as a focus ring) |
-| `color` / `accent` / `mark` / `selection` | Text colour / fill colour (slider, caret) / check mark and arrow colour / text selection colour |
+| `shadow` | `x y blur spread color`. A blur of 0 with a spread works as a focus ring |
+| `color` | Text color |
+| `accent` | Fill color of sliders and the caret |
+| `mark` | Color of check marks and arrows |
+| `selection` | Text selection color |
 | `padding` | `horizontal vertical` |
 | `font-size`, `height`, `size`, `spacing` | Font size, height, checkbox size, spacing |
-| `transition` | Duration of the state-change animation (`0.14`, `200ms`) |
+| `transition` | Duration of the state-change animation, for example `0.14` or `200ms` |
 
-- Colours: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r,g,b,a)`, `alpha(colour, 0.5)`, `transparent`, `var(--name)`.
-- Widget names: `window title label button checkbox slider input progress separator header scrollbar grip child list item`.
+- Colors: `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgba(r,g,b,a)`, `alpha(color, 0.5)`, `transparent` and `var(--name)`.
+- Widgets: `window`, `title`, `label`, `button`, `checkbox`, `slider`, `input`, `progress`, `separator`, `header`, `scrollbar`, `grip`, `child`, `list` and `item`.
+- `ui.style.errors()` lists the errors found while parsing.
 
 ### 2. C++
 
@@ -174,21 +150,16 @@ ui.style.setVariable("--radius", "12");
 ui.button("Delete", {.cls = "danger"});
 ```
 
-| Code | Description |
-|---|---|
-| `ui.style.rule("button:hover").background = ...` | Sets one property of a rule.<br>The selector is the same as in CSS |
-| `ui.style.rule("slider").setGradient(top, bottom)` | Sets a top-to-bottom gradient |
-| `ui.style.setAccent(colour)` | Sets the accent colour of the theme |
-| `ui.style.setVariable("--radius", "12")` | Sets a CSS variable |
-| `ui.button("Delete", {.cls = "danger"})` | Gives one widget a class.<br>In CSS it is `button.danger` |
-
-The properties, colours and widget names are the same as in CSS.
+- `rule("button:hover").background = ...` sets one property of a rule. The selector is the same as in CSS.
+- `setGradient(top, bottom)` sets a top-to-bottom gradient.
+- `setAccent(color)` sets the accent color of the theme.
+- `setVariable("--radius", "12")` sets a CSS variable.
+- `{.cls = "danger"}` gives one widget a class. In CSS, this is `button.danger`.
+- The properties, colors and widgets are the same as in CSS.
 
 ## OpenGL backend
 
-`cx::gui::gl::Renderer` draws with OpenGL 3.3 core or OpenGL ES 3.0.
-
-It needs neither GL headers nor a GL library at link time; you only pass a function loader.
+`cx::gui::gl::Renderer` draws with OpenGL 3.3 core or OpenGL ES 3.0. It does not link against OpenGL. You pass a function loader to `init`.
 
 ```cpp
 cx::gui::gl::Renderer gl;
@@ -196,21 +167,25 @@ gl.init([](const char* n) { return (void*)SDL_GL_GetProcAddress(n); });
 gl.render(ui.render(), ui.fonts, framebuffer_width, framebuffer_height);
 ```
 
-| Code | Description |
-|---|---|
-| `gl.init(loader)` | Call once while a GL context is current.<br>For ES, pass `{.glsl_version = "#version 300 es"}` as the second argument |
-| `gl.render(draw_data, fonts, width, height)` | Draws into the bound framebuffer.<br>Pass the size in pixels for HiDPI.<br>The GL state it changes is saved and restored, so it is safe to call inside an engine frame |
-| `sdl3::Backend backend(win)` | For an SDL window, create the backend without a renderer and pass `backend.finishFrame(ui)` to `gl.render()`.<br>See `examples/sdl_demo.cpp` |
+- `init(loader)`: call it once while a GL context is current. For ES, pass `{.glsl_version = "#version 300 es"}` as the second argument.
+- `render(draw_data, fonts, width, height)`: draws into the bound framebuffer. Pass the framebuffer size in pixels. The GL state that the renderer changes is restored, so you can call it inside an engine frame.
+- For an SDL window, create the backend without a renderer: `sdl3::Backend backend(win)`. Pass the result of `backend.finishFrame(ui)` to `gl.render()`. See `examples/sdl_demo.cpp`.
+
+## Using the core without a backend
+
+- The output of the core is `DrawData`, a list of triangles, and the font atlas in `ui.fonts`.
+- To embed gui in a game engine, draw them with the engine's renderer and fill in `ui.io` every frame.
+- `ui.wantCaptureMouse()` reports whether the UI is using the mouse.
 
 ## Limitations
 
-- Drawing the IME candidate window in the UI (the OS window is used for now)
-- Caching the word-wrap computation for very long texts (it is recomputed every frame)
-- Bidirectional (RTL) text
-- Combo boxes, tabs, trees, tables
-- Accessibility
-- HiDPI font scaling (text is scaled up and looks soft)
-- Vulkan, D3D and Metal backends (only OpenGL is supported)
-- Growing the font atlas (fixed at 1024²)
-- A built-in default font
-- A C ABI
+- The IME candidate window is not drawn by the UI. The OS window is used.
+- Word wrap is recalculated every frame. Very long text can be slow.
+- Right-to-left text is not supported.
+- Combo boxes, tabs, trees and tables are not available.
+- Accessibility is not supported.
+- Text is not scaled for HiDPI displays, so it looks soft.
+- Only OpenGL is available as a GPU renderer. Vulkan, Direct3D and Metal are not supported.
+- The font atlas has a fixed size of 1024 x 1024.
+- There is no built-in default font.
+- There is no C API.
