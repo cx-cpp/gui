@@ -116,7 +116,9 @@ bool Context::tabBar(const char* id, int& current, const std::vector<std::string
 
 // ---------------------------------------------------------------- tree
 
-bool Context::treeNode(const char* label, bool& open, const Opts& o) {
+Scope Context::treeNode(const char* label, bool& open, const Opts& o) { return scoped(treeRow(label, open, o), &Context::treePop); }
+
+bool Context::treeRow(const char* label, bool& open, const Opts& o) {
     Window& w = win();
     ID id = makeId(label);
     std::string_view vis = visibleLabel(label);
@@ -221,6 +223,8 @@ bool Context::beginPopupId(ID pid, const PopupOpts& o) {
 }
 
 bool Context::beginPopup(const char* id, const PopupOpts& o) { return beginPopupId(hashStr(id, 0), o); }
+
+Scope Context::popup(const char* id, const PopupOpts& o) { return scoped(beginPopup(id, o), &Context::endPopup); }
 
 void Context::endPopup() { end(); }
 
@@ -371,6 +375,10 @@ bool Context::colorEdit(const char* label, Color& c, const Opts& o) {
 
 // ---------------------------------------------------------------- menus
 
+Scope Context::menuBar() { return scoped(beginMenuBar(), &Context::endMenuBar); }
+
+Scope Context::menu(const char* label) { return scoped(beginMenu(label), &Context::endMenu); }
+
 bool Context::beginMenuBar() {
     Window& w = win();
     Layout& L = w.lay;
@@ -449,6 +457,16 @@ bool Context::menuItem(const char* label, const char* shortcut, const Opts& o) {
 }
 
 // ---------------------------------------------------------------- columns and tables
+
+Scope Context::columns(int count, const std::vector<float>& ratios) {
+    beginColumns(count, ratios);
+    return scoped(true, &Context::endColumns);
+}
+
+Scope Context::table(const std::vector<std::string>& headers, const std::vector<float>& ratios) {
+    beginTable(headers, ratios);
+    return scoped(true, &Context::endTable);
+}
 
 void Context::beginColumns(int count, const std::vector<float>& ratios) {
     Layout& L = win().lay;

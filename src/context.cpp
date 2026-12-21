@@ -290,6 +290,12 @@ bool Context::begin(const char* title, const WindowOpts& o) {
     return true;
 }
 
+Scope Context::window(const char* title, const WindowOpts& o) { return scoped(begin(title, o), &Context::end); }
+
+Scope::~Scope() {
+    if (ctx_) (ctx_->*end_)();
+}
+
 void Context::end() {
     if (window_stack_.empty()) return;
     Window& w = *window_stack_.back();

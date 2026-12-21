@@ -69,8 +69,8 @@ struct WindowOpts {
     bool resizable = true;     // grab the bottom-right corner or the right/bottom edge
     float max_height = 0;      // 0 = grow with the content; otherwise scroll beyond this height
     float min_width = 160;
-    bool* open = nullptr;      // non-null: a close button; clicking it sets *open = false. While *open is false the window is hidden and begin() returns false
-    bool collapsible = false;  // an arrow in the title bar hides the body; begin() returns false while collapsed
+    bool* open = nullptr;      // non-null: a close button; clicking it sets *open = false. While *open is false the window is hidden and window() is false
+    bool collapsible = false;  // an arrow in the title bar hides the body; window() is false while collapsed
     bool title_bar = true;     // false: no title bar (and so no close button, arrow or dragging)
 };
 
@@ -90,6 +90,28 @@ struct WindowInfo {
     float max_scroll = 0;    // 0 = everything fits
     float scroll_x = 0;      // horizontal
     float max_scroll_x = 0;
+};
+
+class Context;
+
+// Returned by window(), child(), menuBar(), menu(), popup(), treeNode(), columns() and table().
+// It is true while the thing is shown (a closed window or menu is false). It ends the thing when it
+// goes out of scope, so there is no end call to forget: `if (auto _ = ui.window("Title")) { ... }`.
+class Scope {
+public:
+    Scope(Scope&& o) noexcept : ctx_(o.ctx_), end_(o.end_) { o.ctx_ = nullptr; }
+    Scope(const Scope&) = delete;
+    Scope& operator=(const Scope&) = delete;
+    Scope& operator=(Scope&&) = delete;
+    ~Scope();
+    explicit operator bool() const { return ctx_ != nullptr; }
+
+private:
+    friend class Context;
+    using EndFn = void (Context::*)();
+    Scope(Context* ctx, EndFn end) : ctx_(ctx), end_(end) {}
+    Context* ctx_;  // null when nothing is shown, so there is nothing to end
+    EndFn end_;
 };
 
 class Context {
@@ -116,14 +138,13 @@ public:
     // Geometry/scroll of a window submitted last frame (e.g. to save and restore layouts).
     bool windowInfo(const char* title, WindowInfo& out) const;
 
-    // Windows
-    bool begin(const char* title, const WindowOpts& o = {});
-    void end();
+    // Windows. Use `if (auto _ = ui.window("Title", {...})) { ...widgets... }`.
+    // Windows with different titles are different windows; the title is the window's identity.
+    Scope window(const char* title, const WindowOpts& o = {});
 
     // Scrollable sub-regions inside a window (or inside another child). size.x <= 0 fills the row.
     // Content wider/taller than the region scrolls (wheel, shift+wheel, scrollbars).
-    bool beginChild(const char* id, Vec2 size, const Opts& o = {});
-    void endChild();
+    Scope child(const char* id, Vec2 size, const Opts& o = {});
 
     // Widgets. The text after "##" in a label is part of the ID but is not displayed.
     void label(std::string_view text, const Opts& o = {});
@@ -169,9 +190,8 @@ public:
     // A row of tabs. `current` is the index of the selected tab. Returns true when it changed.
     // Show the content of the tab with an `if` on `current`.
     bool tabBar(const char* id, int& current, const std::vector<std::string>& labels, const Opts& o = {});
-    // A node that opens and closes. Returns `open`. Call treePop() after the children when it returns true.
-    bool treeNode(const char* label, bool& open, const Opts& o = {});
-    void treePop();
+    // A node that opens and closes. True while it is open; the children go inside the `if`.
+    Scope treeNode(const char* label, bool& open, const Opts& o = {});
     // A colour swatch that opens a colour picker. Returns true when the colour changed.
     bool colorEdit(const char* label, Color& color, const Opts& o = {});
     // A small box with text next to the mouse. Call it right after the widget it describes.
@@ -182,27 +202,41 @@ public:
     void openPopupAt(const char* id, Vec2 pos);    // at a position, for example the mouse position
     void closePopup();
     bool popupOpen(const char* id) const;
-    bool beginPopup(const char* id, const PopupOpts& o = {});  // true while the popup is open
-    void endPopup();
+    Scope popup(const char* id, const PopupOpts& o = {});  // true while the popup is open
 
     // Menus. The menu bar is a row at the top of a window.
-    bool beginMenuBar();
-    void endMenuBar();
-    bool beginMenu(const char* label);  // true while the menu is open
-    void endMenu();
+    Scope menuBar();
+    Scope menu(const char* label);  // true while the menu is open
     // A row in a menu. `shortcut` is shown at the right edge. Returns true when clicked.
     bool menuItem(const char* label, const char* shortcut = nullptr, const Opts& o = {});
 
     // Columns: the next widgets go into the next column. Call nextColumn() after every cell,
     // including the last one of a row. `ratios` are relative widths (empty = equal).
-    void beginColumns(int count, const std::vector<float>& ratios = {});
+    Scope columns(int count, const std::vector<float>& ratios = {});
     void nextColumn();
-    void endColumns();
     // Columns with a header row.
-    void beginTable(const std::vector<std::string>& headers, const std::vector<float>& ratios = {});
-    void endTable();
+    Scope table(const std::vector<std::string>& headers, const std::vector<float>& ratios = {});
 
 private:
+    friend class Scope;
+    Scope scoped(bool active, Scope::EndFn end) { return Scope(active ? this : nullptr, end); }
+    bool begin(const char* title, const WindowOpts& o);
+    void end();
+    bool beginChild(const char* id, Vec2 size, const Opts& o);
+    void endChild();
+    bool treeRow(const char* label, bool& open, const Opts& o);
+    void treePop();
+    bool beginPopup(const char* id, const PopupOpts& o);
+    void endPopup();
+    bool beginMenuBar();
+    void endMenuBar();
+    bool beginMenu(const char* label);
+    void endMenu();
+    void beginColumns(int count, const std::vector<float>& ratios);
+    void endColumns();
+    void beginTable(const std::vector<std::string>& headers, const std::vector<float>& ratios);
+    void endTable();
+
     struct Window;
     struct WidgetState;
     struct ChildState;

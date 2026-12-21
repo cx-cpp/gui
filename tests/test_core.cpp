@@ -2,6 +2,7 @@
 #include <functional>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "font_search.h"
@@ -176,22 +177,22 @@ struct Harness {
     void frame(int n = 1) {
         for (int i = 0; i < n; ++i) {
             ui.newFrame();
-            ui.begin("A", {.pos = {20, 20}, .width = 300});
-            clicks_a += ui.button("Go##a");
-            rb = ui.lastItemRect();
-            clicks_dis += ui.button("Off", {.disabled = true});
-            ui.checkbox("Check", checked);
-            rc = ui.lastItemRect();
-            ui.slider("Level", slider, 0.f, 10.f, "%.1f");
-            rs = ui.lastItemRect();
-            text_changed |= ui.inputText("Name", text);
-            ri = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("A", {.pos = {20, 20}, .width = 300})) {
+                clicks_a += ui.button("Go##a");
+                rb = ui.lastItemRect();
+                clicks_dis += ui.button("Off", {.disabled = true});
+                ui.checkbox("Check", checked);
+                rc = ui.lastItemRect();
+                ui.slider("Level", slider, 0.f, 10.f, "%.1f");
+                rs = ui.lastItemRect();
+                text_changed |= ui.inputText("Name", text);
+                ri = ui.lastItemRect();
+            }
             // Same position, created later => on top of A. Its button covers A's.
-            ui.begin("B", {.pos = {20, 20}, .width = 300});
-            clicks_b += ui.button("Go##b");
-            rb2 = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("B", {.pos = {20, 20}, .width = 300})) {
+                clicks_b += ui.button("Go##b");
+                rb2 = ui.lastItemRect();
+            }
             ui.render();
         }
     }
@@ -249,18 +250,18 @@ static void testWidgets() {
     auto frame = [&](int n = 1) {
         for (int i = 0; i < n; ++i) {
             ui.newFrame();
-            ui.begin("A", {.pos = {20, 20}, .width = 300});
-            clicks += ui.button("Go");
-            rb = ui.lastItemRect();
-            dis += ui.button("Off", {.disabled = true});
-            rd = ui.lastItemRect();
-            ui.checkbox("Check", checked);
-            rc = ui.lastItemRect();
-            ui.slider("Level", slider, 0.f, 10.f, "%.1f");
-            rs = ui.lastItemRect();
-            changed |= ui.inputText("Name", text);
-            ri = ui.lastItemRect();
-            ui.end();
+            if (auto _ = ui.window("A", {.pos = {20, 20}, .width = 300})) {
+                clicks += ui.button("Go");
+                rb = ui.lastItemRect();
+                dis += ui.button("Off", {.disabled = true});
+                rd = ui.lastItemRect();
+                ui.checkbox("Check", checked);
+                rc = ui.lastItemRect();
+                ui.slider("Level", slider, 0.f, 10.f, "%.1f");
+                rs = ui.lastItemRect();
+                changed |= ui.inputText("Name", text);
+                ri = ui.lastItemRect();
+            }
             ui.render();
         }
     };
@@ -383,14 +384,14 @@ struct SW {
     void frame(int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            ui.begin("S", wo);
-            for (int i = 0; i < n; ++i) {
-                char b[16];
-                std::snprintf(b, sizeof b, "Btn %d", i);
-                if (ui.button(b, {.width = -1})) { ++clicks; last = i; }
-                items[i] = ui.lastItemRect();
+            if (auto _ = ui.window("S", wo)) {
+                for (int i = 0; i < n; ++i) {
+                    char b[16];
+                    std::snprintf(b, sizeof b, "Btn %d", i);
+                    if (ui.button(b, {.width = -1})) { ++clicks; last = i; }
+                    items[i] = ui.lastItemRect();
+                }
             }
-            ui.end();
             ui.render();
         }
     }
@@ -566,9 +567,9 @@ struct Scene {
     void frame(int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            ui.begin("W", wo);
-            body();
-            ui.end();
+            if (auto _ = ui.window("W", wo)) {
+                body();
+            }
             ui.render();
             ui.io.mouse_wheel = ui.io.mouse_wheel_x = 0;  // wheel is a per-frame event
         }
@@ -658,15 +659,15 @@ static void testChild() {
     Rect childRect;
     s.body = [&] {
         s.ui.label("top");
-        s.ui.beginChild("c", {0, 120});
-        childRect = s.ui.lastItemRect();
-        for (int i = 0; i < 30; ++i) {
-            char b[16];
-            std::snprintf(b, sizeof b, "Row %d", i);
-            if (s.ui.selectable(b, false)) clicked = i;
-            rows[i] = s.ui.lastItemRect();
+        if (auto _ = s.ui.child("c", {0, 120})) {
+            childRect = s.ui.lastItemRect();
+            for (int i = 0; i < 30; ++i) {
+                char b[16];
+                std::snprintf(b, sizeof b, "Row %d", i);
+                if (s.ui.selectable(b, false)) clicked = i;
+                rows[i] = s.ui.lastItemRect();
+            }
         }
-        s.ui.endChild();
         childRect = s.ui.lastItemRect();
         s.ui.label("bottom");
     };
@@ -706,9 +707,9 @@ static void testChild() {
     Rect cr;
     t.body = [&] {
         for (int i = 0; i < 6; ++i) t.ui.label("filler");
-        t.ui.beginChild("c", {0, 100});
-        for (int i = 0; i < 8; ++i) t.ui.selectable("row", false, {});
-        t.ui.endChild();
+        if (auto _ = t.ui.child("c", {0, 100})) {
+            for (int i = 0; i < 8; ++i) t.ui.selectable("row", false, {});
+        }
         cr = t.ui.lastItemRect();
         for (int i = 0; i < 6; ++i) t.ui.label("tail");
     };
@@ -1204,10 +1205,10 @@ static void testTitleBar() {
     auto frame = [&](int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            shown = ui.begin("T", wo);
-            if (shown) {
-                ui.label("hello");
-                ui.end();
+            {
+                auto w = ui.window("T", wo);
+                shown = static_cast<bool>(w);
+                if (shown) ui.label("hello");
             }
             ui.render();
         }
@@ -1264,10 +1265,10 @@ static void testTitleBar() {
     auto pframe = [&](int k = 1) {
         for (int f = 0; f < k; ++f) {
             ui.newFrame();
-            pshown = ui.begin("P", plain);
-            if (pshown) {
-                ui.label("hello");
-                ui.end();
+            {
+                auto w = ui.window("P", plain);
+                pshown = static_cast<bool>(w);
+                if (pshown) ui.label("hello");
             }
             ui.render();
         }
@@ -1312,12 +1313,13 @@ static void testRadioTabsTree() {
         r1 = s.ui.lastItemRect();
         s.ui.tabBar("tabs", tab, {"One", "Two", "Three"});
         bar = s.ui.lastItemRect();
-        const bool is_open = s.ui.treeNode("Node", open);
-        node = s.ui.lastItemRect();
-        if (is_open) {
-            s.ui.label("child");
-            child = s.ui.lastItemRect();
-            s.ui.treePop();
+        {
+            auto tree = s.ui.treeNode("Node", open);
+            node = s.ui.lastItemRect();
+            if (tree) {
+                s.ui.label("child");
+                child = s.ui.lastItemRect();
+            }
         }
         s.ui.label("after");
         after = s.ui.lastItemRect();
@@ -1391,10 +1393,9 @@ static void testComboAndPopup() {
     p.body = [&] {
         if (p.ui.button("Open")) p.ui.openPopup("p");
         b = p.ui.lastItemRect();
-        if (p.ui.beginPopup("p")) {
+        if (auto _ = p.ui.popup("p")) {
             ++inside;
             p.ui.label("inside");
-            p.ui.endPopup();
         }
     };
     p.frame(4);
@@ -1435,18 +1436,16 @@ static void testMenuBar() {
     int opened = 0, copied = 0;
     Rect bar;
     s.body = [&] {
-        s.ui.beginMenuBar();
-        bar = s.ui.lastItemRect();
-        if (s.ui.beginMenu("File")) {
-            if (s.ui.menuItem("Open", "Ctrl+O")) ++opened;
-            s.ui.menuItem("Save");
-            s.ui.endMenu();
+        if (auto _ = s.ui.menuBar()) {
+            bar = s.ui.lastItemRect();
+            if (auto _ = s.ui.menu("File")) {
+                if (s.ui.menuItem("Open", "Ctrl+O")) ++opened;
+                s.ui.menuItem("Save");
+            }
+            if (auto _ = s.ui.menu("Edit")) {
+                if (s.ui.menuItem("Copy")) ++copied;
+            }
         }
-        if (s.ui.beginMenu("Edit")) {
-            if (s.ui.menuItem("Copy")) ++copied;
-            s.ui.endMenu();
-        }
-        s.ui.endMenuBar();
         s.ui.label("body");
     };
     s.frame(4);
@@ -1471,23 +1470,23 @@ static void testColumns() {
     Scene s;
     Rect cell[2][3], after, wide[2];
     s.body = [&] {
-        s.ui.beginColumns(3);
-        for (int r = 0; r < 2; ++r)
-            for (int c = 0; c < 3; ++c) {
-                s.ui.label("cell");
-                cell[r][c] = s.ui.lastItemRect();
-                s.ui.nextColumn();
-            }
-        s.ui.endColumns();
+        if (auto _ = s.ui.columns(3)) {
+            for (int r = 0; r < 2; ++r)
+                for (int c = 0; c < 3; ++c) {
+                    s.ui.label("cell");
+                    cell[r][c] = s.ui.lastItemRect();
+                    s.ui.nextColumn();
+                }
+        }
         s.ui.label("after");
         after = s.ui.lastItemRect();
-        s.ui.beginColumns(2, {1.f, 3.f});
-        s.ui.button("narrow", {.width = -1});
-        wide[0] = s.ui.lastItemRect();
-        s.ui.nextColumn();
-        s.ui.button("wide", {.width = -1});
-        wide[1] = s.ui.lastItemRect();
-        s.ui.endColumns();
+        if (auto _ = s.ui.columns(2, {1.f, 3.f})) {
+            s.ui.button("narrow", {.width = -1});
+            wide[0] = s.ui.lastItemRect();
+            s.ui.nextColumn();
+            s.ui.button("wide", {.width = -1});
+            wide[1] = s.ui.lastItemRect();
+        }
     };
     s.frame(4);
     NEAR(cell[0][0].min.y, cell[0][2].min.y, 0.5);
@@ -1501,21 +1500,21 @@ static void testColumns() {
     CHECK(wide[1].min.x > wide[0].max.x);
 
     Scene t;
-    Rect name1, size1, row2, head2;
+    Rect name1, size1, row2;
     t.body = [&] {
-        t.ui.beginTable({"Name", "Size"});
-        t.ui.label("a.txt");
-        name1 = t.ui.lastItemRect();
-        t.ui.nextColumn();
-        t.ui.label("12 KB");
-        size1 = t.ui.lastItemRect();
-        t.ui.nextColumn();
-        t.ui.label("b.txt");
-        row2 = t.ui.lastItemRect();
-        t.ui.nextColumn();
-        t.ui.label("3 KB");
-        t.ui.nextColumn();
-        t.ui.endTable();
+        if (auto _ = t.ui.table({"Name", "Size"})) {
+            t.ui.label("a.txt");
+            name1 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("12 KB");
+            size1 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("b.txt");
+            row2 = t.ui.lastItemRect();
+            t.ui.nextColumn();
+            t.ui.label("3 KB");
+            t.ui.nextColumn();
+        }
     };
     t.frame(4);
     NEAR(name1.min.y, size1.min.y, 0.5);
@@ -1554,6 +1553,56 @@ static void testColorEdit() {
     NEAR(col.a, 1.0, 1e-6);
 }
 
+static void testWindowScope() {
+    static_assert(!std::is_copy_constructible_v<Scope>);
+    static_assert(!std::is_copy_assignable_v<Scope>);
+    Context ui;
+    loadExampleFonts(ui.fonts);
+    ui.style.addCss(theme::dark());
+    ui.io.display_size = {800, 600};
+    bool open = true;
+    bool a_shown = false, b_shown = false, c_shown = false, moved_ok = false, empty_after_move = false;
+    auto frame = [&] {
+        ui.newFrame();
+        {
+            auto a = ui.window("A", {.pos = {20, 20}, .width = 200});
+            a_shown = static_cast<bool>(a);
+            ui.label("in A");
+        }
+        if (auto b = ui.window("B", {.pos = {300, 20}, .width = 200})) {
+            b_shown = true;
+            ui.label("in B");
+        }
+        {
+            auto c = ui.window("C", {.pos = {20, 300}, .width = 200, .open = &open});
+            c_shown = static_cast<bool>(c);
+        }
+        {
+            Scope first = ui.window("M", {.pos = {300, 300}, .width = 200});
+            Scope second = std::move(first);
+            empty_after_move = !first;
+            moved_ok = static_cast<bool>(second);
+            ui.label("in M");
+        }
+        ui.render();
+    };
+    frame();
+    frame();
+    CHECK(a_shown && b_shown && c_shown);
+    CHECK(moved_ok && empty_after_move);
+    WindowInfo ia, ib, im;
+    CHECK(ui.windowInfo("A", ia) && ui.windowInfo("B", ib) && ui.windowInfo("M", im));
+    CHECK(ia.pos.x == 20.f && ib.pos.x == 300.f && im.pos.y == 300.f);
+    CHECK(ia.size.x == 200.f && ib.size.x == 200.f);
+    open = false;
+    frame();
+    CHECK(!c_shown);
+    CHECK(a_shown && b_shown);
+    open = true;
+    frame();
+    CHECK(c_shown);
+}
+
 int main() {
     testScroll();
     testResize();
@@ -1579,6 +1628,7 @@ int main() {
     testMenuBar();
     testColumns();
     testColorEdit();
+    testWindowScope();
     std::printf("%d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

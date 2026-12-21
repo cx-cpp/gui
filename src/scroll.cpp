@@ -122,6 +122,8 @@ void Context::registerWheelRegion(ID id, const Rect& visible, const ScrollState&
 
 bool Context::beginChild(const char* id, Vec2 size, const Opts& o) { return beginChildEx(id, size, "child", o, false); }
 
+Scope Context::child(const char* id, Vec2 size, const Opts& o) { return scoped(beginChild(id, size, o), &Context::endChild); }
+
 bool Context::beginChildEx(const char* label, Vec2 size, const char* widget, const Opts& o, bool focusable) {
     Window& w = win();
     ID id = makeId(label);
