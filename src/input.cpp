@@ -82,12 +82,21 @@ public:
         refresh();
         style_ = style;
         rect.width = hasFont(style) ? kInputWidth : kWidgetWidth;
-        rect.height = hasFont(style) ? textHeight(style) + 2 * kTextPadY : kWidgetHeight;
-        float inner = rect.width - 2 * kInputPadX;
+        rect.height = hasFont(style) ? textHeight(style) + padding().top + padding().bottom : kWidgetHeight;
+    }
+
+    const char* type() const override { return "input"; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kInputPadX, kTextPadY, kInputPadX}; }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        float inner = innerWidth();
         float caret = caretOffset();
         if (caret < scroll_) scroll_ = caret;
         if (caret + kCaretWidth > scroll_ + inner) scroll_ = caret + kCaretWidth - inner;
-        scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, textWidth(style, display()) + kCaretWidth - inner));
+        scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, textWidth(style_, display()) + kCaretWidth - inner));
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
@@ -96,11 +105,11 @@ public:
         if (!hasFont(style)) return;
 
         std::string text = display();
-        float left = rect.x + kInputPadX;
+        float left = rect.x + padding().left;
         float x = left - scroll_;
-        float y = rect.y + kTextPadY;
+        float y = textY();
         float height = textHeight(style);
-        list.pushClip(left, rect.y + 1, rect.width - 2 * kInputPadX, rect.height - 2);
+        list.pushClip(left, rect.y + 1, innerWidth(), rect.height - 2);
         if (focused && low() != high()) {
             float from = textWidth(style, value_.substr(0, low()));
             float to = textWidth(style, value_.substr(0, high()));
@@ -133,7 +142,7 @@ public:
     }
 
     Rect caret() const override {
-        return Rect{rect.x + kInputPadX - scroll_ + caretOffset(), rect.y + kTextPadY - 1, kCaretWidth, textHeight(style_) + 2};
+        return Rect{rect.x + padding().left - scroll_ + caretOffset(), textY() - 1, kCaretWidth, textHeight(style_) + 2};
     }
 
     void press(float x, float, int clicks, bool shift) override {
@@ -234,6 +243,13 @@ private:
     };
 
     static constexpr float kCaretWidth = 1;
+
+    float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
+
+    float textY() const {
+        Edges pad = padding();
+        return rect.y + pad.top + (rect.height - pad.top - pad.bottom - textHeight(style_)) / 2;
+    }
 
     bool command(const Event& e, Window& window) {
         switch (e.key) {
@@ -356,7 +372,7 @@ private:
 
     float caretOffset() const { return textWidth(style_, value_.substr(0, view_.cursor) + view_.compose); }
 
-    float xOf(std::size_t pos) const { return rect.x + kInputPadX - scroll_ + textWidth(style_, value_.substr(0, pos)); }
+    float xOf(std::size_t pos) const { return rect.x + padding().left - scroll_ + textWidth(style_, value_.substr(0, pos)); }
 
     std::size_t indexAt(float x) const {
         if (!hasFont(style_)) return value_.size();

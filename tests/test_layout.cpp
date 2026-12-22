@@ -95,7 +95,7 @@ static void testFont() {
     float w1 = font.measure("Hi", 16) + 24;
     float w2 = font.measure("Open", 16) + 24;
     CHECK(is(*root->children[0], 8, 8, w1, 28));
-    CHECK(is(*root->children[1], 8 + w1 + 8, 8, w2, 28));
+    CHECK(is(*root->children[1], std::round(8 + w1 + 8), 8, w2, 28));
     CHECK(is(*root, 8, 8, w1 + 8 + w2, 28));
 
     lay(*root);

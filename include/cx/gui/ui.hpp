@@ -10,6 +10,7 @@
 #include "cx/gui/draw.hpp"
 #include "cx/gui/event.hpp"
 #include "cx/gui/font.hpp"
+#include "cx/gui/layout.hpp"
 #include "cx/gui/renderer.hpp"
 #include "cx/gui/window.hpp"
 
@@ -45,6 +46,20 @@ public:
     const bool* enabled_flag = nullptr;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
+    std::vector<std::string> names;
+    Layout layout;
+    float natural_width = 0;
+    float natural_height = 0;
+    float font_size = 16;
+
+    virtual const char* type() const;
+    virtual bool checked() const;
+    virtual bool stretches() const;
+    virtual bool shrinks(bool vertical) const;
+    virtual Edges defaultPadding() const;
+    virtual float heightFor(float width);
+    Edges padding() const;
+    float resolve(const Length& length, float parent, float fallback) const;
 
     virtual void measure(const TextStyle& style);
     virtual void place(float x, float y);
@@ -83,6 +98,8 @@ public:
     virtual bool hasOpenPopup() const;
     virtual void closePopups();
 };
+
+class StyleSheet;
 
 NodePtr makeColumn();
 NodePtr makeRow();
@@ -141,6 +158,7 @@ NodePtr check(std::string label, bool& value);
 NodePtr check(std::string label, std::string shortcut, bool& value);
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
 NodePtr enabled(bool& flag, NodePtr widget);
+NodePtr style(const std::string& names, NodePtr widget);
 
 template <class... Children>
 NodePtr column(Children... children) {
@@ -177,12 +195,16 @@ NodePtr menu(std::string title, Entries... entries) {
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
+    ~Ui();
     Ui(const Ui&) = delete;
     Ui& operator=(const Ui&) = delete;
 
     void setFont(const Font& font, int size = 16);
     void add(NodePtr node);
     void setMenuBar(NodePtr bar);
+    bool setStyle(const std::string& css);
+    bool loadStyle(const std::string& path);
+    const std::string& styleError() const;
     void run();
 
     void handle(const Event& e);
@@ -221,6 +243,8 @@ private:
     float mouse_x_ = 0;
     float mouse_y_ = 0;
     bool aiming_ = false;
+    std::unique_ptr<StyleSheet> sheet_;
+    std::string style_error_;
     bool dirty_ = true;
     bool closed_ = false;
 };

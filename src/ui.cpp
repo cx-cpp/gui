@@ -2,7 +2,12 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <fstream>
+#include <iterator>
 
+#include "box.hpp"
+#include "css.hpp"
 #include "style.hpp"
 
 namespace cx::gui {
@@ -72,7 +77,7 @@ bool owns(const Node& node, const Node* target) {
 }
 
 bool reachable(const Node& node, const Node* target) {
-    if (!node.isEnabled()) return false;
+    if (!node.isEnabled() || node.layout.hidden) return false;
     if (&node == target) return true;
     for (const NodePtr& child : node.children)
         if (reachable(*child, target)) return true;
@@ -80,60 +85,15 @@ bool reachable(const Node& node, const Node* target) {
 }
 
 void collectFocusable(Node& node, std::vector<Node*>& out) {
-    if (!node.isEnabled()) return;
+    if (!node.isEnabled() || node.layout.hidden) return;
     if (node.focusable()) out.push_back(&node);
     for (const NodePtr& child : node.children) collectFocusable(*child, out);
 }
 
-class Column : public Node {
-public:
-    void measure(const TextStyle& style) override {
-        Node::measure(style);
-        float width = 0;
-        float height = 0;
-        for (const NodePtr& child : children) {
-            width = std::max(width, child->rect.width);
-            height += child->rect.height;
-        }
-        if (!children.empty()) height += kGap * static_cast<float>(children.size() - 1);
-        rect.width = width;
-        rect.height = height;
-    }
-
-    void place(float x, float y) override {
-        rect.x = x;
-        rect.y = y;
-        for (const NodePtr& child : children) {
-            child->place(x, y);
-            y += child->rect.height + kGap;
-        }
-    }
-};
-
-class Row : public Node {
-public:
-    void measure(const TextStyle& style) override {
-        Node::measure(style);
-        float width = 0;
-        float height = 0;
-        for (const NodePtr& child : children) {
-            width += child->rect.width;
-            height = std::max(height, child->rect.height);
-        }
-        if (!children.empty()) width += kGap * static_cast<float>(children.size() - 1);
-        rect.width = width;
-        rect.height = height;
-    }
-
-    void place(float x, float y) override {
-        rect.x = x;
-        rect.y = y;
-        for (const NodePtr& child : children) {
-            child->place(x, y);
-            x += child->rect.width + kGap;
-        }
-    }
-};
+float textTop(const Node& node, const TextStyle& style) {
+    Edges pad = node.padding();
+    return node.rect.y + pad.top + (node.rect.height - pad.top - pad.bottom - textHeight(style)) / 2;
+}
 
 class Button : public Node {
 public:
@@ -143,19 +103,25 @@ public:
 
     void measure(const TextStyle& style) override {
         if (hasFont(style)) {
-            rect.width = textWidth(style, label_) + 2 * kTextPadX;
-            rect.height = textHeight(style) + 2 * kTextPadY;
+            Edges pad = padding();
+            rect.width = textWidth(style, label_) + pad.left + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
         }
     }
 
+    const char* type() const override { return "button"; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
+
     void paint(DrawList& list, const TextStyle& style) const override {
         list.rect(rect.x, rect.y, rect.width, rect.height, disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle);
         if (hasFont(style) && !label_.empty()) {
+            Edges pad = padding();
             float tw = textWidth(style, label_);
-            list.text(*style.font, rect.x + (rect.width - tw) / 2, rect.y + kTextPadY, label_, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) / 2, textTop(*this, style), label_, style.size, disabled ? kDisabled : kText);
         }
     }
 
@@ -174,10 +140,15 @@ class Label : public Node {
 public:
     explicit Label(std::vector<LabelPart> parts) : parts_(std::move(parts)), shown_(text()) {}
 
+    const char* type() const override { return "label"; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, 0, kTextPadY, 0}; }
+
     void measure(const TextStyle& style) override {
         if (hasFont(style)) {
-            rect.width = textWidth(style, text());
-            rect.height = textHeight(style) + 2 * kTextPadY;
+            Edges pad = padding();
+            rect.width = textWidth(style, text()) + pad.left + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -186,7 +157,7 @@ public:
 
     void paint(DrawList& list, const TextStyle& style) const override {
         std::string line = text();
-        if (hasFont(style) && !line.empty()) list.text(*style.font, rect.x, rect.y + kTextPadY, line, style.size, disabled ? kDisabled : kText);
+        if (hasFont(style) && !line.empty()) list.text(*style.font, rect.x + padding().left, textTop(*this, style), line, style.size, disabled ? kDisabled : kText);
     }
 
     bool changed() const override { return text() != shown_; }
@@ -208,12 +179,19 @@ class Checkbox : public Node {
 public:
     Checkbox(std::string label, bool& value) : label_(std::move(label)), value_(value), shown_(value) {}
 
+    const char* type() const override { return "checkbox"; }
+
+    bool checked() const override { return value_; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kBoxMargin, kTextPadY, kBoxMargin}; }
+
     const std::string& label() const { return label_; }
 
     void measure(const TextStyle& style) override {
         if (hasFont(style)) {
-            rect.width = kBoxMargin + kBoxSize + kBoxGap + textWidth(style, label_) + kBoxMargin;
-            rect.height = textHeight(style) + 2 * kTextPadY;
+            Edges pad = padding();
+            rect.width = pad.left + kBoxSize + kBoxGap + textWidth(style, label_) + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -221,12 +199,12 @@ public:
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
-        float bx = rect.x + kBoxMargin;
+        float bx = rect.x + padding().left;
         float by = rect.y + (rect.height - kBoxSize) / 2;
         list.rect(bx, by, kBoxSize, kBoxSize, disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle);
         if (value_) list.rect(bx + 4, by + 4, kMarkSize, kMarkSize, disabled ? kDisabled : kAccent);
         if (hasFont(style) && !label_.empty())
-            list.text(*style.font, bx + kBoxSize + kBoxGap, rect.y + kTextPadY, label_, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, bx + kBoxSize + kBoxGap, textTop(*this, style), label_, style.size, disabled ? kDisabled : kText);
     }
 
     bool clickable() const override { return true; }
@@ -247,23 +225,35 @@ class Scroll : public Node {
 public:
     Scroll(float height, NodePtr content) : view_(std::max(0.f, height)) { addChild(*this, std::move(content)); }
 
+    const char* type() const override { return "scroll"; }
+
+    bool shrinks(bool vertical) const override { return vertical; }
+
     void measure(const TextStyle& style) override {
         Node::measure(style);
-        content_ = 0;
-        rect.width = 0;
-        for (const NodePtr& child : children) {
-            content_ = std::max(content_, child->rect.height);
-            rect.width = std::max(rect.width, child->rect.width);
-        }
+        Node* child = content();
+        float width = child ? child->resolve(child->layout.width, -1, child->natural_width) : 0;
+        content_ = child ? child->heightFor(width) : 0;
         rect.height = std::min(view_, content_);
-        if (overflows()) rect.width += kGap + kScrollBar;
-        clampOffset();
+        rect.width = width + (content_ > view_ ? kGap + kScrollBar : 0);
+    }
+
+    float heightFor(float width) override {
+        Node* child = content();
+        if (!child || width == natural_width) return natural_height;
+        return std::min(view_, contentHeight(*child, width, view_));
     }
 
     void place(float x, float y) override {
         rect.x = x;
         rect.y = y;
-        for (const NodePtr& child : children) child->place(x, y - offset_);
+        Node* child = content();
+        content_ = child ? contentHeight(*child, rect.width, rect.height) : 0;
+        clampOffset();
+        if (!child) return;
+        child->rect.width = childWidth(*child, rect.width - (overflows() ? kGap + kScrollBar : 0));
+        child->rect.height = content_;
+        child->place(x, std::round(y - offset_));
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
@@ -280,7 +270,7 @@ public:
     }
 
     Node* hit(float x, float y) override {
-        if (!isEnabled()) return nullptr;
+        if (!isEnabled() || layout.hidden) return nullptr;
         if (overflows()) {
             if (!rect.contains(x, y)) return nullptr;
             if (x >= rect.x + rect.width - kScrollBar) return this;
@@ -326,9 +316,21 @@ public:
     }
 
 protected:
-    bool overflows() const { return content_ > view_; }
+    Node* content() const { return children.empty() || children.front()->layout.hidden ? nullptr : children.front().get(); }
 
-    float maxOffset() const { return std::max(0.f, content_ - view_); }
+    static float childWidth(const Node& child, float room) {
+        room = std::max(0.f, room);
+        return child.resolve(child.layout.width, room, child.stretches() ? room : child.natural_width);
+    }
+
+    static float contentHeight(Node& child, float width, float limit) {
+        float height = child.heightFor(childWidth(child, width));
+        return height > limit ? child.heightFor(childWidth(child, width - kGap - kScrollBar)) : height;
+    }
+
+    bool overflows() const { return content_ > rect.height + 0.01f; }
+
+    float maxOffset() const { return overflows() ? content_ - rect.height : 0; }
 
     void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
 
@@ -346,7 +348,7 @@ private:
     }
 
     Rect thumb() const {
-        float height = std::min(rect.height, std::max(kScrollThumb, rect.height * view_ / content_));
+        float height = std::min(rect.height, std::max(kScrollThumb, rect.height * rect.height / content_));
         float room = rect.height - height;
         float at = maxOffset() > 0 ? offset_ / maxOffset() : 0;
         return Rect{rect.x + rect.width - kScrollBar, rect.y + room * at, kScrollBar, height};
@@ -354,6 +356,13 @@ private:
 
     float shown_offset_ = 0;
     float grab_ = 0;
+};
+
+class Root : public Box {
+public:
+    Root() : Box("window", false) {}
+
+    Edges defaultPadding() const override { return Edges{kPadding, kPadding, kPadding, kPadding}; }
 };
 
 class Page : public Scroll {
@@ -365,19 +374,19 @@ public:
         height_ = height;
     }
 
-    void measure(const TextStyle& style) override {
-        Node::measure(style);
-        content_ = children.front()->rect.height + 2 * kPadding;
-        view_ = height_ > 0 ? height_ : content_;
-        rect.width = width_;
-        rect.height = view_;
-        clampOffset();
-    }
+    void measure(const TextStyle& style) override { Node::measure(style); }
 
     void place(float x, float y) override {
-        rect.x = x;
-        rect.y = y;
-        children.front()->place(x + kPadding, y + kPadding - offset_);
+        rect = Rect{x, y, width_, height_};
+        Node& child = *children.front();
+        float width = width_;
+        content_ = child.heightFor(width);
+        if (height_ <= 0) rect.height = content_;
+        if (overflows()) content_ = child.heightFor(width -= kScrollBar);
+        clampOffset();
+        child.rect.width = std::max(0.f, width);
+        child.rect.height = std::max(content_, rect.height);
+        child.place(x, std::round(y - offset_));
     }
 
 private:
@@ -709,6 +718,33 @@ void Node::updateEnabled(bool parent_enabled) {
 
 bool Node::needsPaint() const { return shown_enabled != isEnabled() || changed(); }
 
+const char* Node::type() const { return ""; }
+
+bool Node::checked() const { return false; }
+
+bool Node::stretches() const { return false; }
+
+bool Node::shrinks(bool) const { return false; }
+
+Edges Node::defaultPadding() const { return Edges{}; }
+
+float Node::heightFor(float) { return natural_height; }
+
+float Node::resolve(const Length& length, float parent, float fallback) const {
+    switch (length.unit) {
+        case Length::Unit::Px: return length.value;
+        case Length::Unit::Em: return length.value * font_size;
+        case Length::Unit::Percent: return parent >= 0 ? parent * length.value / 100 : fallback;
+        default: return fallback;
+    }
+}
+
+Edges Node::padding() const {
+    Edges d = defaultPadding();
+    return Edges{resolve(layout.padding[0], -1, d.top), resolve(layout.padding[1], -1, d.right), resolve(layout.padding[2], -1, d.bottom),
+                 resolve(layout.padding[3], -1, d.left)};
+}
+
 bool Node::focusable() const { return false; }
 
 Rect Node::caret() const { return Rect{}; }
@@ -719,7 +755,7 @@ void Node::drag(float, float) {}
 
 bool Node::wheel(float x, float y, float amount) {
     for (const NodePtr& child : children)
-        if (child->wheel(x, y, amount)) return true;
+        if (!child->layout.hidden && child->wheel(x, y, amount)) return true;
     return false;
 }
 
@@ -793,7 +829,13 @@ void Node::closePopups() {
 }
 
 void Node::measure(const TextStyle& style) {
-    for (const NodePtr& child : children) child->measure(style);
+    font_size = static_cast<float>(style.size);
+    for (const NodePtr& child : children) {
+        child->font_size = font_size;
+        child->measure(style);
+        child->natural_width = child->rect.width;
+        child->natural_height = child->rect.height;
+    }
 }
 
 void Node::place(float x, float y) {
@@ -812,7 +854,7 @@ void Node::click() {}
 
 bool Node::changed() const {
     for (const NodePtr& child : children)
-        if (child->needsPaint()) return true;
+        if (child->layout.hidden ? child->shown_enabled != child->isEnabled() : child->needsPaint()) return true;
     return false;
 }
 
@@ -821,15 +863,15 @@ void Node::synced() {
 }
 
 Node* Node::hit(float x, float y) {
-    if (!isEnabled()) return nullptr;
+    if (!isEnabled() || layout.hidden) return nullptr;
     for (auto it = children.rbegin(); it != children.rend(); ++it)
         if (Node* found = (*it)->hit(x, y)) return found;
     return clickable() && rect.contains(x, y) ? this : nullptr;
 }
 
-NodePtr makeColumn() { return std::make_unique<Column>(); }
+NodePtr makeColumn() { return std::make_unique<Box>("column", false); }
 
-NodePtr makeRow() { return std::make_unique<Row>(); }
+NodePtr makeRow() { return std::make_unique<Box>("row", true); }
 
 void addChild(Node& parent, NodePtr child) {
     if (child) parent.children.push_back(std::move(child));
@@ -879,7 +921,25 @@ NodePtr enabled(bool& flag, NodePtr widget) {
     return widget;
 }
 
-Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(makeColumn())) { window_.stopTextInput(); }
+NodePtr style(const std::string& names, NodePtr widget) {
+    if (!widget) return widget;
+    std::string name;
+    for (char c : names + " ") {
+        if (c != ' ') {
+            name += c;
+        } else if (!name.empty()) {
+            widget->names.push_back(name[0] == '.' ? name.substr(1) : name);
+            name.clear();
+        }
+    }
+    return widget;
+}
+
+Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), sheet_(std::make_unique<StyleSheet>()) {
+    window_.stopTextInput();
+}
+
+Ui::~Ui() = default;
 
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
@@ -903,6 +963,25 @@ void Ui::setMenuBar(NodePtr bar) {
     dirty_ = true;
 }
 
+bool Ui::setStyle(const std::string& css) {
+    sheet_->parse(css);
+    style_error_ = sheet_->errors();
+    layout();
+    dirty_ = true;
+    return style_error_.empty();
+}
+
+bool Ui::loadStyle(const std::string& path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) {
+        style_error_ = "cannot open the style file: " + path;
+        return false;
+    }
+    return setStyle(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+}
+
+const std::string& Ui::styleError() const { return style_error_; }
+
 void Ui::layout() {
     float top = 0;
     Size view = window_.size();
@@ -916,6 +995,7 @@ void Ui::layout() {
     }
     root_->updateEnabled(true);
     auto& page = static_cast<Page&>(*root_);
+    sheet_->apply(*root_->children.front());
     page.setView(static_cast<float>(view.width), static_cast<float>(view.height) - top);
     page.measure(style_);
     page.place(0, top);
