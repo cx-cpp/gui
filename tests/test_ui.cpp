@@ -152,11 +152,65 @@ static void testPixels() {
     CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
     f.ui.handle(mouse(EventType::MouseUp, 20, 20));
     f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
+    Event leave;
+    leave.type = EventType::MouseLeave;
+    f.ui.handle(leave);
+    f.ui.paint();
     CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
 
     click(f.ui, 20, 50);
     f.ui.paint();
     CHECK(colorIs(f.renderer.pixel(22, 58), 91, 140, 255));
+}
+
+static void testHover() {
+    Fixture f;
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 250, 150));
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 20));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 60, 25));
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 50));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 75, 80, 90));
+
+    f.ui.handle(mouse(EventType::MouseMove, 172, 20));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 20));
+    f.ui.paint();
+    Event leave;
+    leave.type = EventType::MouseLeave;
+    f.ui.handle(leave);
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    f.ui.handle(leave);
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20));
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
+    f.ui.handle(mouse(EventType::MouseMove, 250, 150));
+    f.ui.handle(mouse(EventType::MouseUp, 250, 150));
+    f.ui.paint();
+    CHECK(f.clicks == 0);
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
 }
 
 static void testClose() {
@@ -217,6 +271,7 @@ int main() {
     testRedrawOnlyWhenNeeded();
     testClickChangesOwnVariable();
     testPixels();
+    testHover();
     testClose();
     testRun();
     testBadWindow();

@@ -37,6 +37,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME layout COMMAND cx_gui_test_layout)
   set_tests_properties(layout PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
+  add_executable(cx_gui_test_menu tests/test_menu.cpp)
+  target_link_libraries(cx_gui_test_menu PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME menu COMMAND cx_gui_test_menu)
+  set_tests_properties(menu PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
   add_executable(cx_gui_test_text tests/test_text.cpp)
   target_link_libraries(cx_gui_test_text PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME text COMMAND cx_gui_test_text)

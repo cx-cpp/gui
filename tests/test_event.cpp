@@ -199,6 +199,13 @@ static void testWindowEvents() {
     push(expose);
     CHECK(window.pollEvent(e));
     CHECK(e.type == EventType::Expose);
+
+    SDL_Event leave{};
+    leave.type = SDL_EVENT_WINDOW_MOUSE_LEAVE;
+    push(leave);
+    CHECK(window.pollEvent(e));
+    CHECK(e.type == EventType::MouseLeave);
+    CHECK(!window.pollEvent(e));
 }
 
 static void testOrder() {

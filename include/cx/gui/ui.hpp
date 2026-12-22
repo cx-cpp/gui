@@ -37,6 +37,8 @@ public:
 
     Rect rect;
     bool pressed = false;
+    bool hovered = false;
+    bool open = false;
     std::vector<NodePtr> children;
 
     virtual void measure(const TextStyle& style);
@@ -46,7 +48,15 @@ public:
     virtual void click();
     virtual bool changed() const;
     virtual void synced();
-    Node* hit(float x, float y);
+    virtual Node* hit(float x, float y);
+
+    virtual bool opensPopup() const;
+    virtual void layoutOverlay(const TextStyle& style, const Size& viewport);
+    virtual void paintOverlay(DrawList& list, const TextStyle& style) const;
+    virtual Node* hitOverlay(float x, float y);
+    virtual bool overlayContains(float x, float y) const;
+    virtual bool hasOpenPopup() const;
+    virtual void closePopups();
 };
 
 NodePtr makeColumn();
@@ -54,6 +64,12 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
+
+NodePtr makeMenuBar();
+NodePtr makeMenu(std::string title);
+NodePtr separator();
+NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click);
+NodePtr item(std::string label, std::function<void()> on_click);
 
 template <class... Children>
 NodePtr column(Children... children) {
@@ -71,6 +87,22 @@ NodePtr row(Children... children) {
     return node;
 }
 
+template <class... Menus>
+NodePtr menuBar(Menus... menus) {
+    static_assert((std::is_same_v<Menus, NodePtr> && ...), "menuBar() takes menus");
+    NodePtr node = makeMenuBar();
+    (addChild(*node, std::move(menus)), ...);
+    return node;
+}
+
+template <class... Entries>
+NodePtr menu(std::string title, Entries... entries) {
+    static_assert((std::is_same_v<Entries, NodePtr> && ...), "menu() takes items");
+    NodePtr node = makeMenu(std::move(title));
+    (addChild(*node, std::move(entries)), ...);
+    return node;
+}
+
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
@@ -79,6 +111,7 @@ public:
 
     void setFont(const Font& font, int size = 16);
     void add(NodePtr node);
+    void setMenuBar(NodePtr bar);
     void run();
 
     void handle(const Event& e);
@@ -89,13 +122,18 @@ public:
 
 private:
     void layout();
+    void setHover(Node* node);
+    Node* pick(float x, float y);
+    void activate(Node* node, bool from_overlay);
 
     Window& window_;
     Renderer& renderer_;
     NodePtr root_;
+    NodePtr bar_;
     DrawList list_;
     TextStyle style_;
     Node* pressed_ = nullptr;
+    Node* hovered_ = nullptr;
     bool dirty_ = true;
     bool closed_ = false;
 };
