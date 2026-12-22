@@ -61,8 +61,10 @@ public:
 
     virtual bool focusable() const;
     virtual Rect caret() const;
-    virtual void press(float x, int clicks, bool shift);
-    virtual void drag(float x);
+    virtual void press(float x, float y, int clicks, bool shift);
+    virtual void drag(float x, float y);
+    virtual bool wheel(float x, float y, float amount);
+    virtual bool reveal(const Node* target);
     virtual void selectAll();
     virtual void insertText(const std::string& text);
     virtual void compose(const std::string& text);
@@ -88,6 +90,7 @@ void addChild(Node& parent, NodePtr child);
 NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value);
+NodePtr scroll(float height, NodePtr content);
 
 using LabelPart = std::function<std::string()>;
 
@@ -197,6 +200,7 @@ private:
     void setFocus(Node* node);
     void dropLostFocus();
     bool focusNext(bool backwards);
+    void revealFocus();
     bool popupOpen() const;
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);

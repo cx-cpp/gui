@@ -243,6 +243,148 @@ private:
     bool shown_;
 };
 
+class Scroll : public Node {
+public:
+    Scroll(float height, NodePtr content) : view_(std::max(0.f, height)) { addChild(*this, std::move(content)); }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        content_ = 0;
+        rect.width = 0;
+        for (const NodePtr& child : children) {
+            content_ = std::max(content_, child->rect.height);
+            rect.width = std::max(rect.width, child->rect.width);
+        }
+        rect.height = std::min(view_, content_);
+        if (overflows()) rect.width += kGap + kScrollBar;
+        clampOffset();
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        for (const NodePtr& child : children) child->place(x, y - offset_);
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (!overflows()) {
+            Node::paint(list, style);
+            return;
+        }
+        list.pushClip(rect.x, rect.y, rect.width, rect.height);
+        Node::paint(list, style);
+        Rect t = thumb();
+        list.rect(t.x, rect.y, t.width, rect.height, kBar);
+        list.rect(t.x, t.y, t.width, t.height, disabled ? kIdle : pressed ? kAccent : hovered ? kHover : kIdle);
+        list.popClip();
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled()) return nullptr;
+        if (overflows()) {
+            if (!rect.contains(x, y)) return nullptr;
+            if (x >= rect.x + rect.width - kScrollBar) return this;
+        }
+        return Node::hit(x, y);
+    }
+
+    bool changed() const override { return offset_ != shown_offset_ || Node::changed(); }
+
+    void synced() override {
+        shown_offset_ = offset_;
+        Node::synced();
+    }
+
+    void press(float, float y, int, bool) override {
+        Rect t = thumb();
+        grab_ = y >= t.y && y < t.y + t.height ? y - t.y : t.height / 2;
+        drag(0, y);
+    }
+
+    void drag(float, float y) override {
+        float room = rect.height - thumb().height;
+        if (room <= 0) return;
+        offset_ = (y - grab_ - rect.y) / room * maxOffset();
+        clampOffset();
+    }
+
+    bool wheel(float x, float y, float amount) override {
+        if (overflows() && !rect.contains(x, y)) return false;
+        if (Node::wheel(x, y, amount)) return true;
+        return moveTo(offset_ + amount);
+    }
+
+    bool reveal(const Node* target) override {
+        if (Node::reveal(target)) return true;
+        bool inside = false;
+        for (const NodePtr& child : children) inside = inside || owns(*child, target);
+        if (!inside) return false;
+        const Rect& r = target->rect;
+        if (r.y < rect.y + margin_ || r.height + 2 * margin_ > rect.height) return moveTo(offset_ + r.y - rect.y - margin_);
+        if (r.y + r.height > rect.y + rect.height - margin_) return moveTo(offset_ + r.y + r.height - rect.y - rect.height + margin_);
+        return false;
+    }
+
+protected:
+    bool overflows() const { return content_ > view_; }
+
+    float maxOffset() const { return std::max(0.f, content_ - view_); }
+
+    void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
+
+    float view_ = 0;
+    float content_ = 0;
+    float offset_ = 0;
+    float margin_ = 0;
+
+private:
+    bool moveTo(float offset) {
+        float before = offset_;
+        offset_ = offset;
+        clampOffset();
+        return offset_ != before;
+    }
+
+    Rect thumb() const {
+        float height = std::min(rect.height, std::max(kScrollThumb, rect.height * view_ / content_));
+        float room = rect.height - height;
+        float at = maxOffset() > 0 ? offset_ / maxOffset() : 0;
+        return Rect{rect.x + rect.width - kScrollBar, rect.y + room * at, kScrollBar, height};
+    }
+
+    float shown_offset_ = 0;
+    float grab_ = 0;
+};
+
+class Page : public Scroll {
+public:
+    explicit Page(NodePtr content) : Scroll(0, std::move(content)) { margin_ = kPadding; }
+
+    void setView(float width, float height) {
+        width_ = width;
+        height_ = height;
+    }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        content_ = children.front()->rect.height + 2 * kPadding;
+        view_ = height_ > 0 ? height_ : content_;
+        rect.width = width_;
+        rect.height = view_;
+        clampOffset();
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        children.front()->place(x + kPadding, y + kPadding - offset_);
+    }
+
+private:
+    float width_ = 0;
+    float height_ = 0;
+};
+
 class Entry : public Node {
 public:
     float indent = 0;
@@ -571,9 +713,21 @@ bool Node::focusable() const { return false; }
 
 Rect Node::caret() const { return Rect{}; }
 
-void Node::press(float, int, bool) {}
+void Node::press(float, float, int, bool) {}
 
-void Node::drag(float) {}
+void Node::drag(float, float) {}
+
+bool Node::wheel(float x, float y, float amount) {
+    for (const NodePtr& child : children)
+        if (child->wheel(x, y, amount)) return true;
+    return false;
+}
+
+bool Node::reveal(const Node* target) {
+    for (const NodePtr& child : children)
+        if (child->reveal(target)) return true;
+    return false;
+}
 
 void Node::selectAll() {}
 
@@ -677,7 +831,9 @@ NodePtr makeColumn() { return std::make_unique<Column>(); }
 
 NodePtr makeRow() { return std::make_unique<Row>(); }
 
-void addChild(Node& parent, NodePtr child) { parent.children.push_back(std::move(child)); }
+void addChild(Node& parent, NodePtr child) {
+    if (child) parent.children.push_back(std::move(child));
+}
 
 NodePtr button(std::string label, std::function<void()> on_click) { return std::make_unique<Button>(std::move(label), std::move(on_click)); }
 
@@ -706,6 +862,8 @@ std::string formatNumber(double value) {
     return text == "-0" ? "0" : text;
 }
 
+NodePtr scroll(float height, NodePtr content) { return std::make_unique<Scroll>(height, std::move(content)); }
+
 NodePtr check(std::string label, bool& value) { return std::make_unique<CheckItem>(std::move(label), std::string(), value); }
 
 NodePtr check(std::string label, std::string shortcut, bool& value) {
@@ -721,7 +879,7 @@ NodePtr enabled(bool& flag, NodePtr widget) {
     return widget;
 }
 
-Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(makeColumn()) { window_.stopTextInput(); }
+Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(makeColumn())) { window_.stopTextInput(); }
 
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
@@ -731,7 +889,7 @@ void Ui::setFont(const Font& font, int size) {
 }
 
 void Ui::add(NodePtr node) {
-    addChild(*root_, std::move(node));
+    addChild(*root_->children.front(), std::move(node));
     layout();
     dirty_ = true;
 }
@@ -747,8 +905,8 @@ void Ui::setMenuBar(NodePtr bar) {
 
 void Ui::layout() {
     float top = 0;
+    Size view = window_.size();
     if (bar_) {
-        Size view = window_.size();
         bar_->updateEnabled(true);
         bar_->measure(style_);
         bar_->place(0, 0);
@@ -757,8 +915,10 @@ void Ui::layout() {
         bar_->layoutOverlay(style_, view);
     }
     root_->updateEnabled(true);
-    root_->measure(style_);
-    root_->place(kPadding, top + kPadding);
+    auto& page = static_cast<Page&>(*root_);
+    page.setView(static_cast<float>(view.width), static_cast<float>(view.height) - top);
+    page.measure(style_);
+    page.place(0, top);
 }
 
 Node* Ui::pick(float x, float y) {
@@ -833,7 +993,14 @@ bool Ui::focusNext(bool backwards) {
         next = backwards ? (at + count - 1) % count : (at + 1) % count;
     setFocus(nodes[next]);
     nodes[next]->selectAll();
+    revealFocus();
     return true;
+}
+
+void Ui::revealFocus() {
+    if (!focused_) return;
+    layout();
+    for (int i = 0; i < 16 && root_->reveal(focused_); ++i) layout();
 }
 
 bool Ui::popupOpen() const { return bar_ && bar_->hasOpenPopup(); }
@@ -884,7 +1051,7 @@ void Ui::stopAiming() {
 void Ui::handle(const Event& e) {
     dropLostFocus();
     if (e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp) hover(e.x, e.y, e.type == EventType::MouseMove);
-    if (e.type == EventType::MouseMove && pressed_) pressed_->drag(e.x);
+    if (e.type == EventType::MouseMove && pressed_) pressed_->drag(e.x, e.y);
     switch (e.type) {
         case EventType::Close:
             closed_ = true;
@@ -902,8 +1069,8 @@ void Ui::handle(const Event& e) {
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
                     if (owns(*root_, node)) {
-                        setFocus(node->focusable() ? node : nullptr);
-                        node->press(e.x, e.clicks, e.shift);
+                        if (!dynamic_cast<Scroll*>(node)) setFocus(node->focusable() ? node : nullptr);
+                        node->press(e.x, e.y, e.clicks, e.shift);
                     }
                     node->pressed = true;
                     pressed_ = node;
@@ -922,7 +1089,7 @@ void Ui::handle(const Event& e) {
                 aiming_ = false;
                 dirty_ = true;
             } else if (!popupOpen() && focused_ && focused_->key(e, window_)) {
-                break;
+                revealFocus();
             } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {
                 break;
             } else if (Node* node = bar_ && !e.repeat ? bar_->findShortcut(e) : nullptr) {
@@ -940,8 +1107,17 @@ void Ui::handle(const Event& e) {
                 dirty_ = true;
             }
             break;
+        case EventType::MouseWheel:
+            if (!popupOpen() && root_->wheel(e.x, e.y, -e.dy * kScrollStep)) {
+                layout();
+                if (!pressed_) hover(e.x, e.y, false);
+            }
+            break;
         case EventType::Text:
-            if (focused_ && !popupOpen()) focused_->insertText(e.text);
+            if (focused_ && !popupOpen()) {
+                focused_->insertText(e.text);
+                revealFocus();
+            }
             break;
         case EventType::Compose:
             if (focused_ && !popupOpen()) focused_->compose(e.text);

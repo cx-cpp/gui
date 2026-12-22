@@ -136,7 +136,7 @@ public:
         return Rect{rect.x + kInputPadX - scroll_ + caretOffset(), rect.y + kTextPadY - 1, kCaretWidth, textHeight(style_) + 2};
     }
 
-    void press(float x, int clicks, bool shift) override {
+    void press(float x, float, int clicks, bool shift) override {
         refresh();
         std::size_t pos = indexAt(x);
         last_edit_ = Edit::None;
@@ -159,7 +159,7 @@ public:
         }
     }
 
-    void drag(float x) override {
+    void drag(float x, float) override {
         refresh();
         std::size_t pos = indexAt(x);
         if (by_word_ && pos > drag_to_) pos = wordEnd(prevPos(value_, pos));

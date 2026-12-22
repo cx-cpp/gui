@@ -52,6 +52,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME input COMMAND cx_gui_test_input)
   set_tests_properties(input PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
+  add_executable(cx_gui_test_scroll tests/test_scroll.cpp)
+  target_link_libraries(cx_gui_test_scroll PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME scroll COMMAND cx_gui_test_scroll)
+  set_tests_properties(scroll PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
   add_executable(cx_gui_test_draw tests/test_draw.cpp)
   target_link_libraries(cx_gui_test_draw PRIVATE cx::gui)
   add_test(NAME draw COMMAND cx_gui_test_draw)
