@@ -292,6 +292,29 @@ static void testUi(const std::string& latin) {
     CHECK(near(bad_ui.drawList().rects()[0].width, 160));
 }
 
+static void testLabelText() {
+    Window window("label", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    Font font;
+    CHECK(font.load(kLatin));
+    ui.setFont(font, 16);
+    int clicks = 9;
+    int hits = 0;
+    double ratio = 0.5;
+    ui.add(row(label("Clicked ", clicks, " times, ", ratio), button("Go", [&] { ++hits; })));
+    ui.paint();
+    const auto& t = ui.drawList().texts();
+    CHECK(t.size() == 2);
+    CHECK(t[0].text == "Clicked 9 times, 0.5");
+    CHECK(t[0].x == 8 && t[0].y == t[1].y);
+    float before = ui.drawList().rects()[0].x;
+    clicks = 1000;
+    ui.paint();
+    CHECK(ui.drawList().texts()[0].text == "Clicked 1000 times, 0.5");
+    CHECK(ui.drawList().rects()[0].x > before);
+}
+
 int main() {
     std::string latin = pick("CX_GUI_TEST_FONT", {kLatin});
     if (latin.empty()) {
@@ -305,6 +328,7 @@ int main() {
     testRenderer(latin, bold);
     testKorean(korean);
     testUi(latin);
+    testLabelText();
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
     return failed != 0;
 }

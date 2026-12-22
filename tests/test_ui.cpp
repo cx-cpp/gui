@@ -263,6 +263,54 @@ static void testBadWindow() {
     SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
 }
 
+static void testToText() {
+    CHECK(toText(42) == "42" && toText(-7L) == "-7");
+    CHECK(toText(true) == "true" && toText(false) == "false");
+    CHECK(toText(0.1f) == "0.1" && toText(2.0) == "2" && toText(1234567.5) == "1234567.5");
+    CHECK(toText(100.0) == "100" && toText(-0.0) == "0" && toText(-1.25) == "-1.25");
+    CHECK(toText('x') == "x");
+}
+
+static void testLabelRedraw() {
+    Window window("test", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    int clicks = 0;
+    std::string status = "Ready";
+    const char* fixed = "fixed";
+    ui.add(column(button("A", [&] { ++clicks; }), label("Clicked ", clicks, " times"), label(status), label(fixed, std::string("temp"), 3)));
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    clicks = 5;
+    CHECK(ui.needsRedraw());
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    status = "Done";
+    CHECK(ui.needsRedraw());
+    ui.paint();
+    status = "Done";
+    CHECK(!ui.needsRedraw());
+}
+
+static void testCloseCall() {
+    Window window("test", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    int after = 0;
+    ui.setMenuBar(menuBar(menu("File", item("Quit", "Ctrl+Q", [&] { ui.close(); }), item("New", "Ctrl+N", [&] { ++after; }))));
+    for (SDL_Keycode code : {SDLK_Q, SDLK_N}) {
+        SDL_Event s{};
+        s.type = SDL_EVENT_KEY_DOWN;
+        s.key.key = code;
+        s.key.mod = SDL_KMOD_LCTRL;
+        CHECK(SDL_PushEvent(&s));
+    }
+    ui.run();
+    CHECK(ui.closed());
+    CHECK(after == 0);
+    SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST);
+}
+
 int main() {
     testLayout();
     testAddMultiple();
@@ -274,6 +322,9 @@ int main() {
     testHover();
     testClose();
     testRun();
+    testToText();
+    testLabelRedraw();
+    testCloseCall();
     testBadWindow();
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
     return failed != 0;

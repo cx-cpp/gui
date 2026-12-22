@@ -48,7 +48,8 @@ MouseButton toButton(Uint8 b) {
 
 bool convert(const SDL_Event& s, Event& e) {
     e = Event{};
-    SDL_Keymod mod = SDL_GetModState();
+    bool is_key = s.type == SDL_EVENT_KEY_DOWN || s.type == SDL_EVENT_KEY_UP;
+    SDL_Keymod mod = is_key ? s.key.mod : SDL_GetModState();
     e.shift = (mod & SDL_KMOD_SHIFT) != 0;
     e.ctrl = (mod & SDL_KMOD_CTRL) != 0;
     e.alt = (mod & SDL_KMOD_ALT) != 0;

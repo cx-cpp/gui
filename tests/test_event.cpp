@@ -114,23 +114,31 @@ static void testKeys() {
     SDL_Event s{};
     s.type = SDL_EVENT_KEY_DOWN;
     s.key.key = SDLK_A;
-    SDL_SetModState(SDL_KMOD_LSHIFT);
+    s.key.mod = SDL_KMOD_LSHIFT;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.type == EventType::KeyDown);
     CHECK(e.key == Key::A);
     CHECK(e.shift && !e.ctrl && !e.alt);
 
-    SDL_SetModState(SDL_KMOD_LCTRL | SDL_KMOD_LALT);
+    s.key.mod = SDL_KMOD_LCTRL | SDL_KMOD_LALT;
     s.key.key = SDLK_V;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.key == Key::V);
     CHECK(!e.shift && e.ctrl && e.alt);
+
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    SDL_SetModState(SDL_KMOD_LSHIFT);
+    push(move);
+    CHECK(window.pollEvent(e));
+    CHECK(e.type == EventType::MouseMove && e.shift);
     SDL_SetModState(SDL_KMOD_NONE);
 
     s.type = SDL_EVENT_KEY_UP;
     s.key.key = SDLK_ESCAPE;
+    s.key.mod = SDL_KMOD_NONE;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.type == EventType::KeyUp);

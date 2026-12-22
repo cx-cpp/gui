@@ -190,6 +190,40 @@ private:
     std::function<void()> on_click_;
 };
 
+class Label : public Node {
+public:
+    explicit Label(std::vector<LabelPart> parts) : parts_(std::move(parts)), shown_(text()) {}
+
+    void measure(const TextStyle& style) override {
+        if (hasFont(style)) {
+            rect.width = textWidth(style, text());
+            rect.height = textHeight(style) + 2 * kTextPadY;
+        } else {
+            rect.width = kWidgetWidth;
+            rect.height = kWidgetHeight;
+        }
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        std::string line = text();
+        if (hasFont(style) && !line.empty()) list.text(*style.font, rect.x, rect.y + kTextPadY, line, style.size, disabled ? kDisabled : kText);
+    }
+
+    bool changed() const override { return text() != shown_; }
+
+    void synced() override { shown_ = text(); }
+
+private:
+    std::string text() const {
+        std::string line;
+        for (const LabelPart& part : parts_) line += part();
+        return line;
+    }
+
+    std::vector<LabelPart> parts_;
+    std::string shown_;
+};
+
 class Checkbox : public Node {
 public:
     Checkbox(std::string label, bool& value) : label_(std::move(label)), value_(value), shown_(value) {}
@@ -663,6 +697,17 @@ NodePtr item(std::string label, std::string shortcut, std::function<void()> on_c
 
 NodePtr item(std::string label, std::function<void()> on_click) { return std::make_unique<Item>(std::move(label), std::string(), std::move(on_click)); }
 
+NodePtr makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
+
+std::string formatNumber(double value) {
+    std::string text = std::to_string(value);
+    std::size_t point = text.find_first_of(".,");
+    if (point == std::string::npos) return text;
+    std::size_t last = text.find_last_not_of('0');
+    text.erase(last == point ? point : last + 1);
+    return text == "-0" ? "0" : text;
+}
+
 NodePtr check(std::string label, bool& value) { return std::make_unique<CheckItem>(std::move(label), std::string(), value); }
 
 NodePtr check(std::string label, std::string shortcut, bool& value) {
@@ -875,6 +920,8 @@ void Ui::paint() {
 }
 
 bool Ui::closed() const { return closed_; }
+
+void Ui::close() { closed_ = true; }
 
 const DrawList& Ui::drawList() const { return list_; }
 
