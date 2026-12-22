@@ -14,7 +14,7 @@ target_include_directories(cx_gui SYSTEM PRIVATE third_party)
 target_link_libraries(cx_gui PRIVATE SDL3::SDL3)
 target_compile_options(cx_gui PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
 
-option(CX_GUI_BUILD_TESTS "Build the tests" ON)
+option(CX_GUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 if(CX_GUI_BUILD_TESTS)
   enable_testing()
   add_executable(cx_gui_test_window tests/test_window.cpp)
