@@ -41,6 +41,7 @@ public:
     bool hovered = false;
     bool open = false;
     bool disabled = false;
+    bool focused = false;
     const bool* enabled_flag = nullptr;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
@@ -57,6 +58,16 @@ public:
     bool isEnabled() const { return !enabled_flag || *enabled_flag; }
     void updateEnabled(bool parent_enabled);
     bool needsPaint() const;
+
+    virtual bool focusable() const;
+    virtual Rect caret() const;
+    virtual void press(float x, int clicks, bool shift);
+    virtual void drag(float x);
+    virtual void selectAll();
+    virtual void insertText(const std::string& text);
+    virtual void compose(const std::string& text);
+    virtual bool commit();
+    virtual bool key(const Event& e, Window& window);
 
     virtual bool opensPopup() const;
     virtual void openPopup();
@@ -76,6 +87,7 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
+NodePtr input(std::string hint, std::string& value);
 
 using LabelPart = std::function<std::string()>;
 
@@ -182,6 +194,10 @@ public:
 private:
     void layout();
     void setHover(Node* node);
+    void setFocus(Node* node);
+    void dropLostFocus();
+    bool focusNext(bool backwards);
+    bool popupOpen() const;
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);
     Node* pick(float x, float y);
@@ -196,6 +212,8 @@ private:
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
+    Node* focused_ = nullptr;
+    Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;
     bool aiming_ = false;

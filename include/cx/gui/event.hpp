@@ -15,6 +15,7 @@ enum class EventType {
     KeyDown,
     KeyUp,
     Text,
+    Compose,
 };
 
 enum class MouseButton { None, Left, Middle, Right };
@@ -58,6 +59,7 @@ struct Event {
     int width = 0;
     int height = 0;
     MouseButton button = MouseButton::None;
+    int clicks = 1;
     Key key = Key::None;
     std::string text;
     bool shift = false;
