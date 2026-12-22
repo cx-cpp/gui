@@ -23,6 +23,10 @@ inline constexpr float kTitleWidth = 80;
 inline constexpr float kCheckIndent = 20;
 inline constexpr int kAimDelayMs = 300;
 
+inline constexpr float kScrollBar = 10;
+inline constexpr float kScrollThumb = 20;
+inline constexpr float kScrollStep = 48;
+
 inline constexpr Color kBackground{11, 12, 15, 255};
 inline constexpr Color kIdle{60, 64, 72, 255};
 inline constexpr Color kHover{75, 80, 90, 255};

@@ -1,0 +1,502 @@
+#include "css.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <iterator>
+
+#include "cx/gui/ui.hpp"
+#include "style.hpp"
+
+namespace cx::gui {
+
+namespace {
+
+using Unit = Length::Unit;
+
+bool isSpace(char c) { return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f'; }
+
+bool isName(char c) {
+    unsigned char u = static_cast<unsigned char>(c);
+    return u >= 0x80 || std::isalnum(u) || c == '-' || c == '_';
+}
+
+std::string trim(const std::string& s) {
+    std::size_t a = 0;
+    std::size_t b = s.size();
+    while (a < b && isSpace(s[a])) ++a;
+    while (b > a && isSpace(s[b - 1])) --b;
+    return s.substr(a, b - a);
+}
+
+std::string lower(std::string s) {
+    for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    return s;
+}
+
+std::vector<std::string> split(const std::string& s, char separator) {
+    std::vector<std::string> out(1);
+    for (char c : s) {
+        if (c == separator)
+            out.emplace_back();
+        else
+            out.back() += c;
+    }
+    return out;
+}
+
+std::vector<std::string> words(const std::string& s) {
+    std::vector<std::string> out;
+    std::string word;
+    for (char c : s + " ") {
+        if (!isSpace(c)) {
+            word += c;
+        } else if (!word.empty()) {
+            out.push_back(word);
+            word.clear();
+        }
+    }
+    return out;
+}
+
+bool parseNumber(const std::string& s, float& value, std::string& rest) {
+    std::size_t i = 0;
+    bool negative = false;
+    if (i < s.size() && (s[i] == '-' || s[i] == '+')) negative = s[i++] == '-';
+    double number = 0;
+    double place = 1;
+    bool digits = false;
+    bool fraction = false;
+    for (; i < s.size(); ++i) {
+        if (s[i] >= '0' && s[i] <= '9') {
+            digits = true;
+            if (fraction)
+                number += (s[i] - '0') * (place /= 10);
+            else
+                number = number * 10 + (s[i] - '0');
+        } else if (s[i] == '.' && !fraction) {
+            fraction = true;
+        } else {
+            break;
+        }
+    }
+    if (!digits || number > 1e6) return false;
+    value = static_cast<float>(negative ? -number : number);
+    rest = s.substr(i);
+    return true;
+}
+
+bool parsePlain(const std::string& s, float& value) {
+    std::string rest;
+    return parseNumber(s, value, rest) && rest.empty();
+}
+
+enum Allow { kAuto = 1, kPercent = 2, kNegative = 4 };
+
+bool parseLength(const std::string& s, Length& out, int allow) {
+    if (s == "auto") {
+        out = Length{};
+        return (allow & kAuto) != 0;
+    }
+    std::string unit;
+    float value = 0;
+    if (!parseNumber(s, value, unit)) return false;
+    if (value < 0 && !(allow & kNegative)) return false;
+    if (unit == "px" || (unit.empty() && value == 0))
+        out = Length{value, Unit::Px};
+    else if (unit == "em")
+        out = Length{value, Unit::Em};
+    else if (unit == "%" && (allow & kPercent))
+        out = Length{value, Unit::Percent};
+    else
+        return false;
+    return true;
+}
+
+template <class T>
+bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>> names, T& out) {
+    for (const auto& [name, value] : names)
+        if (s == name) {
+            out = value;
+            return true;
+        }
+    return false;
+}
+
+const std::initializer_list<std::pair<const char*, Align>> kItems = {
+    {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
+
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child"};
+const char* const kSides[] = {"top", "right", "bottom", "left"};
+
+template <std::size_t N>
+bool oneOf(const std::string& s, const char* const (&list)[N]) {
+    return std::any_of(std::begin(list), std::end(list), [&](const char* item) { return s == item; });
+}
+
+std::function<void(Layout&)> parseProperty(const std::string& name, const std::string& value, bool& known) {
+    known = true;
+    const struct {
+        const char* name;
+        Length Layout::*field;
+        int allow;
+    } lengths[] = {
+        {"width", &Layout::width, kAuto | kPercent},         {"height", &Layout::height, kAuto | kPercent},
+        {"min-width", &Layout::min_width, kAuto | kPercent}, {"min-height", &Layout::min_height, kAuto | kPercent},
+        {"max-width", &Layout::max_width, kPercent},         {"max-height", &Layout::max_height, kPercent},
+        {"row-gap", &Layout::row_gap, 0},                    {"column-gap", &Layout::column_gap, 0},
+        {"flex-basis", &Layout::basis, kAuto | kPercent},
+    };
+    for (const auto& l : lengths) {
+        if (name != l.name) continue;
+        Length parsed;
+        if (std::string(l.name).compare(0, 4, "max-") == 0 && value == "none") return [field = l.field](Layout& s) { s.*field = Length{}; };
+        if (!parseLength(value, parsed, l.allow)) return nullptr;
+        return [field = l.field, parsed](Layout& s) { s.*field = parsed; };
+    }
+
+    for (int i = 0; i < 4; ++i) {
+        std::string side = kSides[i];
+        Length parsed;
+        if (name == side) {
+            if (!parseLength(value, parsed, kAuto | kPercent | kNegative)) return nullptr;
+            return [i, parsed](Layout& s) { s.inset[i] = parsed; };
+        }
+        if (name == "margin-" + side) {
+            if (!parseLength(value, parsed, kAuto | kNegative)) return nullptr;
+            return [i, parsed](Layout& s) { s.margin[i] = parsed; };
+        }
+        if (name == "padding-" + side) {
+            if (!parseLength(value, parsed, 0)) return nullptr;
+            return [i, parsed](Layout& s) { s.padding[i] = parsed; };
+        }
+    }
+
+    std::vector<std::string> parts = words(value);
+    if (name == "margin" || name == "padding" || name == "inset") {
+        int allow = name == "margin" ? kAuto | kNegative : name == "inset" ? kAuto | kPercent | kNegative : 0;
+        std::vector<Length> v(parts.size());
+        if (parts.empty() || parts.size() > 4) return nullptr;
+        for (std::size_t i = 0; i < parts.size(); ++i)
+            if (!parseLength(parts[i], v[i], allow)) return nullptr;
+        if (v.size() == 1) v.push_back(v[0]);
+        if (v.size() == 2) v.push_back(v[0]);
+        if (v.size() == 3) v.push_back(v[1]);
+        return [name, v](Layout& s) {
+            Length* target = name == "margin" ? s.margin : name == "inset" ? s.inset : s.padding;
+            for (std::size_t i = 0; i < 4; ++i) target[i] = v[i];
+        };
+    }
+    if (name == "gap") {
+        Length row;
+        if (parts.empty() || parts.size() > 2 || !parseLength(parts[0], row, 0)) return nullptr;
+        Length column = row;
+        if (parts.size() == 2 && !parseLength(parts[1], column, 0)) return nullptr;
+        return [row, column](Layout& s) {
+            s.row_gap = row;
+            s.column_gap = column;
+        };
+    }
+    if (name == "flex-grow" || name == "flex-shrink") {
+        float v = 0;
+        if (!parsePlain(value, v) || v < 0) return nullptr;
+        if (name == "flex-grow") return [v](Layout& s) { s.grow = v; };
+        return [v](Layout& s) { s.shrink = v; };
+    }
+    if (name == "flex") {
+        float grow = 1;
+        float shrink = 1;
+        Length basis{0, Unit::Percent};
+        if (value == "none") {
+            grow = shrink = 0;
+            basis = Length{};
+        } else if (value == "auto") {
+            basis = Length{};
+        } else {
+            if (parts.empty() || parts.size() > 3 || !parsePlain(parts[0], grow) || grow < 0) return nullptr;
+            bool has_shrink = parts.size() > 1 && parsePlain(parts[1], shrink);
+            if (has_shrink && shrink < 0) return nullptr;
+            if (!has_shrink) shrink = 1;
+            std::size_t next = has_shrink ? 2 : 1;
+            if (next < parts.size() && !parseLength(parts[next++], basis, kAuto | kPercent)) return nullptr;
+            if (next < parts.size()) return nullptr;
+        }
+        return [grow, shrink, basis](Layout& s) {
+            s.grow = grow;
+            s.shrink = shrink;
+            s.basis = basis;
+        };
+    }
+    if (name == "align-items" || name == "align-self") {
+        Align align = Align::Auto;
+        if (!(name == "align-self" && value == "auto") && !pick(value, kItems, align)) return nullptr;
+        if (name == "align-items") return [align](Layout& s) { s.align_items = align; };
+        return [align](Layout& s) { s.align_self = align; };
+    }
+    if (name == "justify-content") {
+        Justify v{};
+        if (!pick<Justify>(value,
+                           {{"start", Justify::Start}, {"flex-start", Justify::Start}, {"center", Justify::Center}, {"end", Justify::End}, {"flex-end", Justify::End},
+                            {"space-between", Justify::Between}, {"space-around", Justify::Around}, {"space-evenly", Justify::Evenly}},
+                           v))
+            return nullptr;
+        return [v](Layout& s) { s.justify = v; };
+    }
+    if (name == "flex-direction") {
+        Flow v{};
+        if (!pick<Flow>(value, {{"row", Flow::Row}, {"column", Flow::Column}, {"row-reverse", Flow::RowReverse}, {"column-reverse", Flow::ColumnReverse}}, v)) return nullptr;
+        return [v](Layout& s) { s.flow = v; };
+    }
+    if (name == "flex-wrap") {
+        bool v = false;
+        if (!pick<bool>(value, {{"nowrap", false}, {"wrap", true}}, v)) return nullptr;
+        return [v](Layout& s) { s.wrap = v; };
+    }
+    if (name == "position") {
+        bool v = false;
+        if (!pick<bool>(value, {{"static", false}, {"absolute", true}}, v)) return nullptr;
+        return [v](Layout& s) { s.absolute = v; };
+    }
+    if (name == "display") {
+        bool v = false;
+        if (!pick<bool>(value, {{"flex", false}, {"none", true}}, v)) return nullptr;
+        return [v](Layout& s) { s.hidden = v; };
+    }
+    known = false;
+    return nullptr;
+}
+
+}  // namespace
+
+void StyleSheet::error(int line, const std::string& message) {
+    if (!errors_.empty()) errors_ += '\n';
+    errors_ += "line " + std::to_string(line) + ": " + message;
+}
+
+void StyleSheet::parse(const std::string& css) {
+    rules_.clear();
+    errors_.clear();
+
+    std::string text = css.compare(0, 3, "\xEF\xBB\xBF") == 0 ? css.substr(3) : css;
+    int line = 1;
+    for (std::size_t i = 0; i < text.size();) {
+        if (text.compare(i, 2, "/*") != 0) {
+            if (text[i] == '\n') ++line;
+            ++i;
+            continue;
+        }
+        std::size_t end = text.find("*/", i + 2);
+        if (end == std::string::npos) error(line, "comment is not closed");
+        std::size_t stop = end == std::string::npos ? text.size() : end + 2;
+        for (; i < stop; ++i) {
+            if (text[i] == '\n')
+                ++line;
+            else
+                text[i] = ' ';
+        }
+    }
+
+    line = 1;
+    std::size_t i = 0;
+    while (true) {
+        while (i < text.size() && isSpace(text[i])) line += text[i++] == '\n';
+        if (i >= text.size()) break;
+        int start_line = line;
+        std::size_t open = text.find_first_of("{}", i);
+        if (open == std::string::npos) {
+            error(start_line, "expected '{' after '" + trim(text.substr(i)) + "'");
+            break;
+        }
+        if (text[open] == '}') {
+            error(start_line, "unexpected '}'");
+            line += static_cast<int>(std::count(text.begin() + static_cast<std::ptrdiff_t>(i), text.begin() + static_cast<std::ptrdiff_t>(open), '\n'));
+            i = open + 1;
+            continue;
+        }
+        std::string selectors = text.substr(i, open - i);
+        int body_line = line + static_cast<int>(std::count(selectors.begin(), selectors.end(), '\n'));
+        std::size_t close = open + 1;
+        int depth = 1;
+        for (; close < text.size(); ++close) {
+            if (text[close] == '{') ++depth;
+            if (text[close] == '}' && --depth == 0) break;
+        }
+        std::string body = text.substr(open + 1, close - open - 1);
+        if (close >= text.size()) error(body_line, "missing '}'");
+        if (trim(selectors).compare(0, 1, "@") == 0)
+            error(start_line, trim(selectors) + " is not supported");
+        else if (body.find('{') != std::string::npos)
+            error(start_line, "missing '}' or nested rule");
+        else
+            parseRule(selectors, body, start_line, body_line);
+        line = body_line + static_cast<int>(std::count(body.begin(), body.end(), '\n'));
+        i = close + 1;
+    }
+}
+
+void StyleSheet::parseRule(const std::string& selectors, const std::string& body, int selector_line, int body_line) {
+    std::vector<Declaration> declarations;
+    int line = body_line;
+    for (const std::string& part : split(body, ';')) {
+        std::size_t lead = 0;
+        while (lead < part.size() && isSpace(part[lead])) ++lead;
+        int at = line + static_cast<int>(std::count(part.begin(), part.begin() + static_cast<std::ptrdiff_t>(lead), '\n'));
+        if (lead < part.size()) parseDeclaration(trim(part), at, declarations);
+        line += static_cast<int>(std::count(part.begin(), part.end(), '\n'));
+    }
+    std::vector<Rule> parsed;
+    for (const std::string& part : split(selectors, ',')) {
+        Rule rule;
+        std::string why;
+        if (!parseSelector(part, rule, why)) {
+            error(selector_line, why);
+            return;
+        }
+        rule.declarations = declarations;
+        parsed.push_back(std::move(rule));
+    }
+    rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
+}
+
+bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string& why) const {
+    std::string s = trim(text);
+    why = "bad selector '" + s + "'";
+    if (s.empty()) return false;
+    std::size_t i = 0;
+    char combinator = 0;
+    auto name = [&] {
+        std::size_t start = i;
+        while (i < s.size() && isName(s[i])) ++i;
+        return s.substr(start, i - start);
+    };
+    while (i < s.size()) {
+        Compound c;
+        c.combinator = combinator;
+        std::size_t start = i;
+        if (s[i] == '*') {
+            ++i;
+        } else if (isName(s[i])) {
+            c.type = lower(name());
+            if (!oneOf(c.type, kTypes)) {
+                why = "unknown widget '" + c.type + "'";
+                return false;
+            }
+            rule.weight += 1;
+        }
+        while (i < s.size() && (s[i] == '.' || s[i] == '#' || s[i] == ':')) {
+            char kind = s[i++];
+            std::string n = name();
+            if (n.empty()) return false;
+            if (kind == ':') {
+                n = lower(n);
+                if (!oneOf(n, kStates)) {
+                    why = "unknown state ':" + n + "'";
+                    return false;
+                }
+                c.states.push_back(n);
+            } else {
+                c.names.push_back(kind == '#' ? "#" + n : n);
+            }
+            rule.weight += kind == '#' ? 10000 : 100;
+        }
+        if (i == start) return false;
+        rule.selector.push_back(std::move(c));
+        bool space = false;
+        while (i < s.size() && isSpace(s[i])) {
+            space = true;
+            ++i;
+        }
+        if (i >= s.size()) break;
+        combinator = ' ';
+        if (s[i] == '>') {
+            combinator = '>';
+            ++i;
+            while (i < s.size() && isSpace(s[i])) ++i;
+            if (i >= s.size()) return false;
+        } else if (!space) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector<Declaration>& out) {
+    std::size_t colon = text.find(':');
+    if (colon == std::string::npos) {
+        error(line, "expected ':' in '" + text + "'");
+        return;
+    }
+    std::string name = lower(trim(text.substr(0, colon)));
+    std::string value = lower(trim(text.substr(colon + 1)));
+    Declaration d;
+    std::size_t bang = value.rfind('!');
+    if (bang != std::string::npos && trim(value.substr(bang + 1)) == "important") {
+        d.important = true;
+        value = trim(value.substr(0, bang));
+    }
+    bool known = false;
+    d.set = parseProperty(name, value, known);
+    if (d.set)
+        out.push_back(std::move(d));
+    else if (known)
+        error(line, "bad value '" + value + "' for " + name);
+    else
+        error(line, "unknown property '" + name + "'");
+}
+
+bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at) {
+    const Node& node = *path[at];
+    if (!c.type.empty() && c.type != node.type()) return false;
+    for (const std::string& name : c.names)
+        if (std::find(node.names.begin(), node.names.end(), name) == node.names.end()) return false;
+    for (const std::string& state : c.states) {
+        bool on = false;
+        if (state == "hover") on = node.hovered && !node.disabled;
+        if (state == "active") on = node.pressed && !node.disabled;
+        if (state == "focus") on = node.focused;
+        if (state == "disabled") on = node.disabled;
+        if (state == "checked") on = node.checked();
+        if (at > 0 && state == "first-child") on = path[at - 1]->children.front().get() == &node;
+        if (at > 0 && state == "last-child") on = path[at - 1]->children.back().get() == &node;
+        if (!on) return false;
+    }
+    return true;
+}
+
+bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path) {
+    std::function<bool(std::size_t, std::size_t)> from = [&](std::size_t part, std::size_t at) {
+        if (!matches(rule.selector[part], path, at)) return false;
+        if (part == 0) return true;
+        if (rule.selector[part].combinator == '>') return at > 0 && from(part - 1, at - 1);
+        for (std::size_t up = at; up-- > 0;)
+            if (from(part - 1, up)) return true;
+        return false;
+    };
+    return from(rule.selector.size() - 1, path.size() - 1);
+}
+
+void StyleSheet::apply(Node& root) const {
+    std::vector<const Node*> path;
+    applyTo(root, path);
+}
+
+void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path) const {
+    path.push_back(&node);
+    std::vector<const Rule*> found;
+    for (const Rule& rule : rules_)
+        if (matches(rule, path)) found.push_back(&rule);
+    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->weight < b->weight; });
+
+    node.layout = Layout{};
+    for (bool important : {false, true})
+        for (const Rule* rule : found)
+            for (const Declaration& d : rule->declarations)
+                if (d.important == important) d.set(node.layout);
+
+    for (const NodePtr& child : node.children) applyTo(*child, path);
+    path.pop_back();
+}
+
+}  // namespace cx::gui

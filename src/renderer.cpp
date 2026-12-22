@@ -140,6 +140,12 @@ void Renderer::draw(const DrawList& list) {
                 SDL_SetRenderClipRect(impl_->renderer, &area);
             }
         }
+        if (clip >= 0) {
+            const ClipRect& c = list.clips()[static_cast<std::size_t>(clip)];
+            float y = item.is_text ? list.texts()[item.index].y : list.rects()[item.index].y;
+            float height = item.is_text ? 2 * static_cast<float>(list.texts()[item.index].size) : list.rects()[item.index].height;
+            if (y >= c.y + c.height + 1 || y + height < c.y - 1) continue;
+        }
         if (item.is_text) {
             impl_->drawText(list.texts()[item.index]);
         } else {
