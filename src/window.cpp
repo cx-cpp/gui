@@ -83,6 +83,7 @@ bool convert(const SDL_Event& s, Event& e) {
         case SDL_EVENT_MOUSE_BUTTON_UP:
             e.type = s.type == SDL_EVENT_MOUSE_BUTTON_DOWN ? EventType::MouseDown : EventType::MouseUp;
             e.button = toButton(s.button.button);
+            e.clicks = s.button.clicks;
             e.x = s.button.x;
             e.y = s.button.y;
             return true;
@@ -104,6 +105,10 @@ bool convert(const SDL_Event& s, Event& e) {
             e.type = EventType::Text;
             e.text = s.text.text ? s.text.text : "";
             return true;
+        case SDL_EVENT_TEXT_EDITING:
+            e.type = EventType::Compose;
+            e.text = s.edit.text ? s.edit.text : "";
+            return true;
         default:
             return false;
     }
@@ -118,6 +123,7 @@ struct Window::Impl {
 };
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         impl_->error = SDL_GetError();
         return;
@@ -187,6 +193,36 @@ bool Window::pollEvent(Event& e) {
     for (SDL_Event s; SDL_PeepEvents(&s, 1, SDL_GETEVENT, SDL_EVENT_FIRST, SDL_EVENT_LAST) == 1;)
         if (convert(s, e)) return true;
     return false;
+}
+
+std::string Window::clipboard() const {
+    if (!impl_->window) return {};
+    char* text = SDL_GetClipboardText();
+    std::string out = text ? text : "";
+    SDL_free(text);
+    return out;
+}
+
+void Window::setClipboard(const std::string& text) {
+    if (impl_->window) SDL_SetClipboardText(text.c_str());
+}
+
+void Window::startTextInput() {
+    if (impl_->window) SDL_StartTextInput(impl_->window);
+}
+
+void Window::stopTextInput() {
+    if (impl_->window) SDL_StopTextInput(impl_->window);
+}
+
+void Window::clearComposition() {
+    if (impl_->window) SDL_ClearComposition(impl_->window);
+}
+
+void Window::setTextArea(float x, float y, float width, float height) {
+    if (!impl_->window) return;
+    SDL_Rect area{static_cast<int>(x), static_cast<int>(y), static_cast<int>(width), static_cast<int>(height)};
+    SDL_SetTextInputArea(impl_->window, &area, 0);
 }
 
 }  // namespace cx::gui

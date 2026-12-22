@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(SDL3 CONFIG REQUIRED)
 
-add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp)
+add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp)
 add_library(cx::gui ALIAS cx_gui)
 target_include_directories(cx_gui PUBLIC include)
 target_include_directories(cx_gui SYSTEM PRIVATE third_party)
@@ -46,6 +46,11 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_text PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME text COMMAND cx_gui_test_text)
   set_tests_properties(text PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
+  add_executable(cx_gui_test_input tests/test_input.cpp)
+  target_link_libraries(cx_gui_test_input PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME input COMMAND cx_gui_test_input)
+  set_tests_properties(input PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
   add_executable(cx_gui_test_draw tests/test_draw.cpp)
   target_link_libraries(cx_gui_test_draw PRIVATE cx::gui)

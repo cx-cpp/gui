@@ -126,7 +126,20 @@ void Renderer::fill(int r, int g, int b, int a) {
 void Renderer::draw(const DrawList& list) {
     if (!impl_->renderer) return;
     SDL_SetRenderDrawBlendMode(impl_->renderer, SDL_BLENDMODE_BLEND);
+    int clip = -1;
     for (const DrawItem& item : list.items()) {
+        if (item.clip != clip) {
+            clip = item.clip;
+            if (clip < 0) {
+                SDL_SetRenderClipRect(impl_->renderer, nullptr);
+            } else {
+                const ClipRect& c = list.clips()[static_cast<std::size_t>(clip)];
+                int x = static_cast<int>(std::floor(c.x));
+                int y = static_cast<int>(std::floor(c.y));
+                SDL_Rect area{x, y, static_cast<int>(std::ceil(c.x + c.width)) - x, static_cast<int>(std::ceil(c.y + c.height)) - y};
+                SDL_SetRenderClipRect(impl_->renderer, &area);
+            }
+        }
         if (item.is_text) {
             impl_->drawText(list.texts()[item.index]);
         } else {
@@ -136,6 +149,7 @@ void Renderer::draw(const DrawList& list) {
             SDL_RenderFillRect(impl_->renderer, &rect);
         }
     }
+    if (clip >= 0) SDL_SetRenderClipRect(impl_->renderer, nullptr);
 }
 
 Color Renderer::pixel(int x, int y) const {

@@ -36,6 +36,13 @@ public:
     bool waitEvent(Event& e, int timeout_ms);
     bool pollEvent(Event& e);
 
+    std::string clipboard() const;
+    void setClipboard(const std::string& text);
+    void startTextInput();
+    void stopTextInput();
+    void clearComposition();
+    void setTextArea(float x, float y, float width, float height);
+
 private:
     friend class Renderer;
     void* nativeHandle() const;

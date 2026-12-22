@@ -3,45 +3,11 @@
 #include <algorithm>
 #include <cctype>
 
+#include "style.hpp"
+
 namespace cx::gui {
 
 namespace {
-
-constexpr float kPadding = 8;
-constexpr float kGap = 8;
-constexpr float kWidgetWidth = 160;
-constexpr float kWidgetHeight = 28;
-constexpr float kBoxSize = 20;
-constexpr float kBoxMargin = 4;
-constexpr float kBoxGap = 8;
-constexpr float kTextPadX = 12;
-constexpr float kTextPadY = 6;
-constexpr float kMarkSize = 12;
-constexpr float kBarPad = 4;
-constexpr float kPanelPad = 4;
-constexpr float kSeparatorHeight = 9;
-constexpr float kShortcutGap = 32;
-constexpr float kTitleWidth = 80;
-constexpr float kCheckIndent = 20;
-constexpr int kAimDelayMs = 300;
-
-constexpr Color kBackground{11, 12, 15, 255};
-constexpr Color kIdle{60, 64, 72, 255};
-constexpr Color kHover{75, 80, 90, 255};
-constexpr Color kPressed{40, 44, 52, 255};
-constexpr Color kAccent{91, 140, 255, 255};
-constexpr Color kText{230, 232, 236, 255};
-constexpr Color kDim{150, 155, 165, 255};
-constexpr Color kDisabled{105, 109, 118, 255};
-constexpr Color kBar{24, 26, 32, 255};
-constexpr Color kPanel{34, 37, 44, 255};
-constexpr Color kBorder{70, 75, 85, 255};
-
-bool hasFont(const TextStyle& s) { return s.font && s.font->ok(); }
-
-float textWidth(const TextStyle& s, const std::string& text) { return hasFont(s) ? s.font->measure(text, s.size) : 0; }
-
-float textHeight(const TextStyle& s) { return hasFont(s) ? s.font->lineHeight(s.size) : 0; }
 
 struct Shortcut {
     Key key = Key::None;
@@ -103,6 +69,20 @@ bool owns(const Node& node, const Node* target) {
     for (const NodePtr& child : node.children)
         if (owns(*child, target)) return true;
     return false;
+}
+
+bool reachable(const Node& node, const Node* target) {
+    if (!node.isEnabled()) return false;
+    if (&node == target) return true;
+    for (const NodePtr& child : node.children)
+        if (reachable(*child, target)) return true;
+    return false;
+}
+
+void collectFocusable(Node& node, std::vector<Node*>& out) {
+    if (!node.isEnabled()) return;
+    if (node.focusable()) out.push_back(&node);
+    for (const NodePtr& child : node.children) collectFocusable(*child, out);
 }
 
 class Column : public Node {
@@ -587,6 +567,24 @@ void Node::updateEnabled(bool parent_enabled) {
 
 bool Node::needsPaint() const { return shown_enabled != isEnabled() || changed(); }
 
+bool Node::focusable() const { return false; }
+
+Rect Node::caret() const { return Rect{}; }
+
+void Node::press(float, int, bool) {}
+
+void Node::drag(float) {}
+
+void Node::selectAll() {}
+
+void Node::insertText(const std::string&) {}
+
+void Node::compose(const std::string&) {}
+
+bool Node::commit() { return false; }
+
+bool Node::key(const Event&, Window&) { return false; }
+
 bool Node::opensPopup() const { return false; }
 
 void Node::openPopup() {}
@@ -723,7 +721,7 @@ NodePtr enabled(bool& flag, NodePtr widget) {
     return widget;
 }
 
-Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(makeColumn()) {}
+Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(makeColumn()) { window_.stopTextInput(); }
 
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
@@ -807,6 +805,39 @@ void Ui::setHover(Node* node) {
     dirty_ = true;
 }
 
+void Ui::setFocus(Node* node) {
+    if (focused_ && focused_->commit()) window_.clearComposition();
+    if (node == focused_) return;
+    if (focused_) focused_->focused = false;
+    if (node && !focused_) window_.startTextInput();
+    if (!node) window_.stopTextInput();
+    focused_ = node;
+    if (node) node->focused = true;
+    dirty_ = true;
+}
+
+void Ui::dropLostFocus() {
+    if (focused_ && !reachable(*root_, focused_)) setFocus(nullptr);
+}
+
+bool Ui::focusNext(bool backwards) {
+    std::vector<Node*> nodes;
+    collectFocusable(*root_, nodes);
+    if (nodes.empty()) return false;
+    std::size_t count = nodes.size();
+    std::size_t at = static_cast<std::size_t>(std::find(nodes.begin(), nodes.end(), focused_) - nodes.begin());
+    std::size_t next = 0;
+    if (at == count)
+        next = backwards ? count - 1 : 0;
+    else
+        next = backwards ? (at + count - 1) % count : (at + 1) % count;
+    setFocus(nodes[next]);
+    nodes[next]->selectAll();
+    return true;
+}
+
+bool Ui::popupOpen() const { return bar_ && bar_->hasOpenPopup(); }
+
 bool Ui::headsForSubmenu(float x, float y) {
     Node* node = bar_ ? bar_->hitOverlay(x, y) : nullptr;
     const Rect* panel = node ? bar_->openSibling(node) : nullptr;
@@ -851,7 +882,9 @@ void Ui::stopAiming() {
 }
 
 void Ui::handle(const Event& e) {
+    dropLostFocus();
     if (e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp) hover(e.x, e.y, e.type == EventType::MouseMove);
+    if (e.type == EventType::MouseMove && pressed_) pressed_->drag(e.x);
     switch (e.type) {
         case EventType::Close:
             closed_ = true;
@@ -865,14 +898,21 @@ void Ui::handle(const Event& e) {
             setHover(nullptr);
             break;
         case EventType::MouseDown:
+            if (focused_ && focused_->commit()) window_.clearComposition();
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
+                    if (owns(*root_, node)) {
+                        setFocus(node->focusable() ? node : nullptr);
+                        node->press(e.x, e.clicks, e.shift);
+                    }
                     node->pressed = true;
                     pressed_ = node;
                     dirty_ = true;
                 } else if (bar_ && bar_->hasOpenPopup() && !bar_->overlayContains(e.x, e.y)) {
                     bar_->closePopups();
                     dirty_ = true;
+                } else if (!popupOpen()) {
+                    setFocus(nullptr);
                 }
             }
             break;
@@ -881,6 +921,10 @@ void Ui::handle(const Event& e) {
                 bar_->closePopups();
                 aiming_ = false;
                 dirty_ = true;
+            } else if (!popupOpen() && focused_ && focused_->key(e, window_)) {
+                break;
+            } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {
+                break;
             } else if (Node* node = bar_ && !e.repeat ? bar_->findShortcut(e) : nullptr) {
                 activate(node, true);
                 aiming_ = false;
@@ -896,6 +940,12 @@ void Ui::handle(const Event& e) {
                 dirty_ = true;
             }
             break;
+        case EventType::Text:
+            if (focused_ && !popupOpen()) focused_->insertText(e.text);
+            break;
+        case EventType::Compose:
+            if (focused_ && !popupOpen()) focused_->compose(e.text);
+            break;
         default:
             break;
     }
@@ -904,7 +954,15 @@ void Ui::handle(const Event& e) {
 bool Ui::needsRedraw() const { return dirty_ || root_->needsPaint() || (bar_ && bar_->needsPaint()); }
 
 void Ui::paint() {
+    dropLostFocus();
     layout();
+    if (focused_) {
+        Rect c = focused_->caret();
+        if (c.x != text_area_.x || c.y != text_area_.y || c.height != text_area_.height) {
+            text_area_ = c;
+            window_.setTextArea(c.x, c.y, c.width, c.height);
+        }
+    }
     list_.clear();
     root_->paint(list_, style_);
     if (bar_) {
