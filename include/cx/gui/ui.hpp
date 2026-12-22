@@ -2,6 +2,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -39,6 +40,9 @@ public:
     bool pressed = false;
     bool hovered = false;
     bool open = false;
+    bool disabled = false;
+    const bool* enabled_flag = nullptr;
+    bool shown_enabled = true;
     std::vector<NodePtr> children;
 
     virtual void measure(const TextStyle& style);
@@ -50,7 +54,15 @@ public:
     virtual void synced();
     virtual Node* hit(float x, float y);
 
+    bool isEnabled() const { return !enabled_flag || *enabled_flag; }
+    void updateEnabled(bool parent_enabled);
+    bool needsPaint() const;
+
     virtual bool opensPopup() const;
+    virtual void openPopup();
+    virtual bool openEntry(Node* target);
+    virtual const Rect* openSibling(const Node* target) const;
+    virtual Node* findShortcut(const Event& e);
     virtual void layoutOverlay(const TextStyle& style, const Size& viewport);
     virtual void paintOverlay(DrawList& list, const TextStyle& style) const;
     virtual Node* hitOverlay(float x, float y);
@@ -65,11 +77,55 @@ void addChild(Node& parent, NodePtr child);
 NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
 
+using LabelPart = std::function<std::string()>;
+
+NodePtr makeLabel(std::vector<LabelPart> parts);
+std::string formatNumber(double value);
+
+template <class T>
+std::string toText(const T& value) {
+    if constexpr (std::is_same_v<T, bool>)
+        return value ? "true" : "false";
+    else if constexpr (std::is_same_v<T, char>)
+        return std::string(1, value);
+    else if constexpr (std::is_floating_point_v<T>)
+        return formatNumber(static_cast<double>(value));
+    else if constexpr (std::is_integral_v<T>)
+        return std::to_string(value);
+    else {
+        static_assert(std::is_convertible_v<const T&, std::string_view>, "label() takes strings, numbers and bool");
+        return std::string(std::string_view(value));
+    }
+}
+
+template <class T>
+LabelPart labelPart(T&& part) {
+    using Value = std::remove_cvref_t<T>;
+    if constexpr (std::is_array_v<Value> || std::is_pointer_v<Value>)
+        return [text = toText<std::string_view>(part)] { return text; };
+    else if constexpr (std::is_lvalue_reference_v<T>)
+        return [&part] { return toText<Value>(part); };
+    else
+        return [text = toText<Value>(part)] { return text; };
+}
+
+template <class... Parts>
+NodePtr label(Parts&&... parts) {
+    std::vector<LabelPart> list;
+    list.reserve(sizeof...(parts));
+    (list.push_back(labelPart(std::forward<Parts>(parts))), ...);
+    return makeLabel(std::move(list));
+}
+
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
 NodePtr separator();
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click);
 NodePtr item(std::string label, std::function<void()> on_click);
+NodePtr check(std::string label, bool& value);
+NodePtr check(std::string label, std::string shortcut, bool& value);
+NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
+NodePtr enabled(bool& flag, NodePtr widget);
 
 template <class... Children>
 NodePtr column(Children... children) {
@@ -115,16 +171,22 @@ public:
     void run();
 
     void handle(const Event& e);
+    bool aiming() const;
+    void stopAiming();
     bool needsRedraw() const;
     void paint();
     bool closed() const;
+    void close();
     const DrawList& drawList() const;
 
 private:
     void layout();
     void setHover(Node* node);
+    void hover(float x, float y, bool moved);
+    bool headsForSubmenu(float x, float y);
     Node* pick(float x, float y);
     void activate(Node* node, bool from_overlay);
+    void open(Node* node, bool from_overlay);
 
     Window& window_;
     Renderer& renderer_;
@@ -134,6 +196,9 @@ private:
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
+    float mouse_x_ = 0;
+    float mouse_y_ = 0;
+    bool aiming_ = false;
     bool dirty_ = true;
     bool closed_ = false;
 };

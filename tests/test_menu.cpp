@@ -345,6 +345,304 @@ static void testEmpty() {
     CHECK(!has(ui.drawList().rects(), 4, 28, 80, 8));
 }
 
+struct SubFixture {
+    Window window{"menu", 600, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    std::vector<std::string> recent{"a.txt", "b.txt"};
+    std::string picked;
+    bool wrap = false;
+    bool can_save = false;
+    int news = 0;
+    int saves = 0;
+    int deep = 0;
+    int plain = 0;
+
+    SubFixture() {
+        ui.setMenuBar(menuBar(
+            menu("File", item("New", [this] { ++news; }),
+                 menu("Recent", items(recent, [this](const std::string& s) {
+                          recent.clear();
+                          recent.push_back("new.txt");
+                          picked = s;
+                      }),
+                      menu("More", item("Deep", [this] { ++deep; }))),
+                 enabled(can_save, item("Save", [this] { ++saves; }))),
+            menu("View", check("Wrap", wrap))));
+        ui.add(enabled(can_save, column(button("A", [this] { ++plain; }))));
+        ui.paint();
+    }
+    bool panel(float x, float y, float w, float h) {
+        ui.paint();
+        return has(ui.drawList().rects(), x, y, w, h);
+    }
+};
+
+static void testSubmenu() {
+    SubFixture f;
+    click(f.ui, 44, 14);
+    CHECK(f.panel(4, 28, 160, 92));
+    move(f.ui, 84, 74);
+    CHECK(f.panel(164, 56, 160, 92));
+    CHECK(f.panel(4, 28, 160, 92));
+
+    click(f.ui, 84, 74);
+    CHECK(f.panel(164, 56, 160, 92));
+
+    move(f.ui, 200, 130);
+    CHECK(f.panel(324, 112, 160, 36));
+    move(f.ui, 340, 130);
+    CHECK(f.panel(324, 112, 160, 36));
+    move(f.ui, 200, 74);
+    CHECK(!f.panel(324, 112, 160, 36));
+    CHECK(f.panel(164, 56, 160, 92));
+
+    move(f.ui, 84, 46);
+    CHECK(!f.panel(164, 56, 160, 92));
+
+    move(f.ui, 84, 74);
+    move(f.ui, 200, 130);
+    click(f.ui, 340, 130);
+    CHECK(f.deep == 1);
+    CHECK(!f.panel(4, 28, 160, 92));
+
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    key(f.ui, Key::Escape);
+    CHECK(!f.panel(4, 28, 160, 92));
+    click(f.ui, 44, 14);
+    CHECK(!f.panel(164, 56, 160, 92));
+}
+
+static void testItems() {
+    SubFixture f;
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    click(f.ui, 200, 102);
+    CHECK(f.picked == "b.txt");
+    CHECK(!f.panel(4, 28, 160, 92));
+
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    CHECK(f.panel(164, 56, 160, 64));
+    f.ui.handle(mouse(EventType::MouseDown, 200, 74));
+    move(f.ui, 84, 46);
+    move(f.ui, 84, 74);
+    f.ui.handle(mouse(EventType::MouseUp, 200, 74));
+    f.ui.paint();
+    CHECK(f.picked == "b.txt");
+
+    key(f.ui, Key::Escape);
+    f.recent.clear();
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    CHECK(f.panel(164, 56, 160, 36));
+}
+
+static void testCheck() {
+    SubFixture f;
+    click(f.ui, 124, 14);
+    CHECK(!f.panel(96, 40, 12, 12));
+    click(f.ui, 120, 46);
+    CHECK(f.wrap);
+    CHECK(!f.panel(84, 28, 160, 36));
+    f.wrap = false;
+    CHECK(!f.ui.needsRedraw());
+    click(f.ui, 124, 14);
+    CHECK(!f.panel(96, 40, 12, 12));
+    f.wrap = true;
+    CHECK(f.ui.needsRedraw());
+    CHECK(f.panel(96, 40, 12, 12));
+    CHECK(!f.ui.needsRedraw());
+}
+
+static void testEnabled() {
+    SubFixture f;
+    CHECK(!f.ui.needsRedraw());
+    click(f.ui, 20, 50);
+    CHECK(f.plain == 0);
+    move(f.ui, 20, 50);
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 50), 60, 64, 72));
+
+    click(f.ui, 44, 14);
+    click(f.ui, 84, 102);
+    CHECK(f.saves == 0);
+    CHECK(f.panel(4, 28, 160, 92));
+
+    f.can_save = true;
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(!f.ui.needsRedraw());
+    click(f.ui, 84, 102);
+    CHECK(f.saves == 1);
+    click(f.ui, 20, 50);
+    CHECK(f.plain == 1);
+}
+
+static void testNestedEnabled() {
+    Window window("menu", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    bool outer = false;
+    bool inner = true;
+    int n = 0;
+    ui.add(enabled(outer, column(enabled(inner, button("A", [&] { ++n; })))));
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    click(ui, 20, 20);
+    CHECK(n == 0);
+    outer = true;
+    CHECK(ui.needsRedraw());
+    click(ui, 20, 20);
+    CHECK(n == 1);
+}
+
+static void testSubmenuEdges() {
+    Window window("menu", 300, 120);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setMenuBar(menuBar(menu("A"), menu("B"), menu("C", item("1", nullptr), menu("Sub", item("x", nullptr), item("y", nullptr)))));
+    ui.paint();
+    click(ui, 204, 14);
+    ui.paint();
+    CHECK(has(ui.drawList().rects(), 140, 28, 160, 64));
+    move(ui, 200, 74);
+    ui.paint();
+    CHECK(has(ui.drawList().rects(), 140, 56, 160, 64));
+
+    Window tall("menu", 300, 300);
+    Renderer tall_renderer(tall);
+    Ui tall_ui(tall, tall_renderer);
+    int x = 0;
+    tall_ui.setMenuBar(menuBar(menu("A"), menu("B"), menu("C", item("1", nullptr), menu("Sub", item("x", [&] { ++x; }), item("y", nullptr)))));
+    tall_ui.paint();
+    click(tall_ui, 204, 14);
+    move(tall_ui, 200, 74);
+    tall_ui.paint();
+    CHECK(has(tall_ui.drawList().rects(), 140, 88, 160, 64));
+    CHECK(has(tall_ui.drawList().rects(), 140, 60, 160, 28));
+    move(tall_ui, 200, 80);
+    click(tall_ui, 200, 106);
+    CHECK(x == 1);
+}
+
+static void testAim() {
+    SubFixture f;
+    f.can_save = true;
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    move(f.ui, 110, 90);
+    CHECK(f.ui.aiming());
+    CHECK(f.panel(164, 56, 160, 92));
+    move(f.ui, 140, 100);
+    CHECK(f.ui.aiming());
+    move(f.ui, 200, 102);
+    CHECK(!f.ui.aiming());
+    CHECK(f.panel(164, 56, 160, 92));
+
+    move(f.ui, 84, 74);
+    move(f.ui, 84, 46);
+    CHECK(!f.ui.aiming());
+    CHECK(!f.panel(164, 56, 160, 92));
+
+    move(f.ui, 84, 74);
+    move(f.ui, 110, 92);
+    CHECK(f.ui.aiming());
+    f.ui.stopAiming();
+    CHECK(!f.ui.aiming());
+    CHECK(!f.panel(164, 56, 160, 92));
+
+    move(f.ui, 84, 74);
+    move(f.ui, 110, 92);
+    click(f.ui, 110, 92);
+    CHECK(f.saves == 1);
+}
+
+static void press(Ui& ui, Key k, bool ctrl = false, bool shift = false, bool alt = false, bool repeat = false) {
+    Event e;
+    e.type = EventType::KeyDown;
+    e.key = k;
+    e.ctrl = ctrl;
+    e.shift = shift;
+    e.alt = alt;
+    e.repeat = repeat;
+    ui.handle(e);
+}
+
+static void testShortcuts() {
+    Window window("menu", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    int n = 0, s = 0, f5 = 0, del = 0, odd = 0, minus = 0;
+    bool wrap = false, can_save = false, group = true;
+    ui.setMenuBar(menuBar(
+        menu("File", item("New", "Ctrl+N", [&] { ++n; }), enabled(can_save, item("Save", "ctrl + shift + s", [&] { ++s; })),
+             menu("More", item("Reload", "F5", [&] { ++f5; }), item("Delete", "Del", [&] { ++del; }))),
+        enabled(group, menu("View", check("Wrap", "Alt+W", wrap), item("Smaller", "Ctrl+-", [&] { ++minus; }), item("Odd", "Hyper+Q", [&] { ++odd; }), item("Bad", "Ctrl+", [&] { ++odd; })))));
+    ui.paint();
+    press(ui, Key::N, true);
+    CHECK(n == 1);
+    press(ui, Key::N);
+    press(ui, Key::N, true, true);
+    press(ui, Key::N, true, false, false, true);
+    CHECK(n == 1);
+    press(ui, Key::S, true, true);
+    CHECK(s == 0);
+    can_save = true;
+    press(ui, Key::S, true, true);
+    CHECK(s == 1);
+    press(ui, Key::F5);
+    press(ui, Key::Delete);
+    press(ui, Key::Minus, true);
+    CHECK(f5 == 1 && del == 1 && minus == 1);
+    press(ui, Key::W, false, false, true);
+    CHECK(wrap);
+    group = false;
+    press(ui, Key::W, false, false, true);
+    CHECK(wrap);
+    group = true;
+    press(ui, Key::Q);
+    press(ui, Key::Q, true);
+    press(ui, Key::None, true);
+    CHECK(odd == 0);
+
+    click(ui, 44, 14);
+    press(ui, Key::N, true);
+    CHECK(n == 2);
+    ui.paint();
+    CHECK(!has(ui.drawList().rects(), 4, 28, 160, 92));
+}
+
+static SDL_Event motion(float x, float y) {
+    SDL_Event s{};
+    s.type = SDL_EVENT_MOUSE_MOTION;
+    s.motion.x = x;
+    s.motion.y = y;
+    return s;
+}
+
+static Uint32 SDLCALL quitLater(void*, SDL_TimerID, Uint32) {
+    SDL_Event s{};
+    s.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&s);
+    return 0;
+}
+
+static void testAimTimeout() {
+    SubFixture f;
+    click(f.ui, 44, 14);
+    move(f.ui, 84, 74);
+    f.can_save = true;
+    SDL_Event s = motion(110, 92);
+    CHECK(SDL_PushEvent(&s));
+    SDL_AddTimer(900, quitLater, nullptr);
+    f.ui.run();
+    CHECK(!f.ui.aiming());
+    CHECK(!has(f.ui.drawList().rects(), 164, 56, 160, 92));
+    CHECK(has(f.ui.drawList().rects(), 4, 28, 160, 92));
+}
+
 static void push(SDL_Event s) { CHECK(SDL_PushEvent(&s)); }
 
 static SDL_Event button(SDL_EventType type, float x, float y) {
@@ -383,6 +681,15 @@ int main() {
     testFont();
     testReplace();
     testEmpty();
+    testSubmenu();
+    testItems();
+    testCheck();
+    testEnabled();
+    testNestedEnabled();
+    testSubmenuEdges();
+    testAim();
+    testAimTimeout();
+    testShortcuts();
     testRun();
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
     return failed != 0;

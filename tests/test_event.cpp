@@ -114,23 +114,31 @@ static void testKeys() {
     SDL_Event s{};
     s.type = SDL_EVENT_KEY_DOWN;
     s.key.key = SDLK_A;
-    SDL_SetModState(SDL_KMOD_LSHIFT);
+    s.key.mod = SDL_KMOD_LSHIFT;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.type == EventType::KeyDown);
     CHECK(e.key == Key::A);
     CHECK(e.shift && !e.ctrl && !e.alt);
 
-    SDL_SetModState(SDL_KMOD_LCTRL | SDL_KMOD_LALT);
+    s.key.mod = SDL_KMOD_LCTRL | SDL_KMOD_LALT;
     s.key.key = SDLK_V;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.key == Key::V);
     CHECK(!e.shift && e.ctrl && e.alt);
+
+    SDL_Event move{};
+    move.type = SDL_EVENT_MOUSE_MOTION;
+    SDL_SetModState(SDL_KMOD_LSHIFT);
+    push(move);
+    CHECK(window.pollEvent(e));
+    CHECK(e.type == EventType::MouseMove && e.shift);
     SDL_SetModState(SDL_KMOD_NONE);
 
     s.type = SDL_EVENT_KEY_UP;
     s.key.key = SDLK_ESCAPE;
+    s.key.mod = SDL_KMOD_NONE;
     push(s);
     CHECK(window.pollEvent(e));
     CHECK(e.type == EventType::KeyUp);
@@ -148,12 +156,43 @@ static void testKeys() {
     }
 }
 
+static void testAllKeys() {
+    Window window("test", 200, 120);
+    drain(window);
+    const std::pair<SDL_Keycode, Key> keys[] = {{SDLK_A, Key::A},   {SDLK_N, Key::N},     {SDLK_Z, Key::Z},         {SDLK_0, Key::Num0},   {SDLK_9, Key::Num9},
+                                                {SDLK_F1, Key::F1}, {SDLK_F12, Key::F12}, {SDLK_PAGEUP, Key::PageUp}, {SDLK_SLASH, Key::Slash}};
+    for (const auto& [code, key] : keys) {
+        SDL_Event s{};
+        s.type = SDL_EVENT_KEY_DOWN;
+        s.key.key = code;
+        s.key.repeat = true;
+        push(s);
+        Event e;
+        CHECK(window.pollEvent(e));
+        CHECK(e.key == key && e.repeat);
+    }
+}
+
+static void testWaitTimeout() {
+    Window window("test", 200, 120);
+    drain(window);
+    Event e;
+    Uint64 start = SDL_GetTicks();
+    CHECK(!window.waitEvent(e, 50));
+    CHECK(SDL_GetTicks() - start >= 45);
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    push(quit);
+    CHECK(window.waitEvent(e, 1000));
+    CHECK(e.type == EventType::Close);
+}
+
 static void testUnknownIsSkipped() {
     Window window("test", 200, 120);
     drain(window);
     SDL_Event f1{};
     f1.type = SDL_EVENT_KEY_DOWN;
-    f1.key.key = SDLK_F1;
+    f1.key.key = SDLK_CAPSLOCK;
     push(f1);
     SDL_Event other{};
     other.type = SDL_EVENT_USER;
@@ -261,6 +300,8 @@ int main() {
     testClose();
     testMouse();
     testKeys();
+    testAllKeys();
+    testWaitTimeout();
     testUnknownIsSkipped();
     testText();
     testWindowEvents();
