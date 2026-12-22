@@ -2,11 +2,17 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+
 namespace cx::gui {
 
 namespace {
 
 Key toKey(SDL_Keycode k) {
+    auto offset = [k](SDL_Keycode first, Key key) { return static_cast<Key>(static_cast<int>(key) + static_cast<int>(k - first)); };
+    if (k >= SDLK_A && k <= SDLK_Z) return offset(SDLK_A, Key::A);
+    if (k >= SDLK_0 && k <= SDLK_9) return offset(SDLK_0, Key::Num0);
+    if (k >= SDLK_F1 && k <= SDLK_F12) return offset(SDLK_F1, Key::F1);
     switch (k) {
         case SDLK_ESCAPE: return Key::Escape;
         case SDLK_RETURN:
@@ -20,12 +26,15 @@ Key toKey(SDL_Keycode k) {
         case SDLK_DOWN: return Key::Down;
         case SDLK_HOME: return Key::Home;
         case SDLK_END: return Key::End;
-        case SDLK_A: return Key::A;
-        case SDLK_C: return Key::C;
-        case SDLK_V: return Key::V;
-        case SDLK_X: return Key::X;
-        case SDLK_Y: return Key::Y;
-        case SDLK_Z: return Key::Z;
+        case SDLK_PAGEUP: return Key::PageUp;
+        case SDLK_PAGEDOWN: return Key::PageDown;
+        case SDLK_INSERT: return Key::Insert;
+        case SDLK_SPACE: return Key::Space;
+        case SDLK_MINUS: return Key::Minus;
+        case SDLK_EQUALS: return Key::Equal;
+        case SDLK_COMMA: return Key::Comma;
+        case SDLK_PERIOD: return Key::Period;
+        case SDLK_SLASH: return Key::Slash;
         default: return Key::None;
     }
 }
@@ -87,6 +96,7 @@ bool convert(const SDL_Event& s, Event& e) {
         case SDL_EVENT_KEY_UP:
             e.key = toKey(s.key.key);
             if (e.key == Key::None) return false;
+            e.repeat = s.key.repeat;
             e.type = s.type == SDL_EVENT_KEY_DOWN ? EventType::KeyDown : EventType::KeyUp;
             return true;
         case SDL_EVENT_TEXT_INPUT:
@@ -158,6 +168,16 @@ bool Window::waitEvent(Event& e) {
     for (SDL_Event s; SDL_WaitEvent(&s);)
         if (convert(s, e)) return true;
     return false;
+}
+
+bool Window::waitEvent(Event& e, int timeout_ms) {
+    if (!impl_->window) return false;
+    Uint64 end = SDL_GetTicks() + static_cast<Uint64>(std::max(timeout_ms, 0));
+    for (SDL_Event s;;) {
+        Uint64 now = SDL_GetTicks();
+        if (!SDL_WaitEventTimeout(&s, now < end ? static_cast<Sint32>(end - now) : 0)) return false;
+        if (convert(s, e)) return true;
+    }
 }
 
 bool Window::pollEvent(Event& e) {

@@ -33,6 +33,7 @@ public:
     Size size() const;
     void waitClose();
     bool waitEvent(Event& e);
+    bool waitEvent(Event& e, int timeout_ms);
     bool pollEvent(Event& e);
 
 private:

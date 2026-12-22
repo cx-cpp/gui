@@ -39,6 +39,9 @@ public:
     bool pressed = false;
     bool hovered = false;
     bool open = false;
+    bool disabled = false;
+    const bool* enabled_flag = nullptr;
+    bool shown_enabled = true;
     std::vector<NodePtr> children;
 
     virtual void measure(const TextStyle& style);
@@ -50,7 +53,15 @@ public:
     virtual void synced();
     virtual Node* hit(float x, float y);
 
+    bool isEnabled() const { return !enabled_flag || *enabled_flag; }
+    void updateEnabled(bool parent_enabled);
+    bool needsPaint() const;
+
     virtual bool opensPopup() const;
+    virtual void openPopup();
+    virtual bool openEntry(Node* target);
+    virtual const Rect* openSibling(const Node* target) const;
+    virtual Node* findShortcut(const Event& e);
     virtual void layoutOverlay(const TextStyle& style, const Size& viewport);
     virtual void paintOverlay(DrawList& list, const TextStyle& style) const;
     virtual Node* hitOverlay(float x, float y);
@@ -70,6 +81,10 @@ NodePtr makeMenu(std::string title);
 NodePtr separator();
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click);
 NodePtr item(std::string label, std::function<void()> on_click);
+NodePtr check(std::string label, bool& value);
+NodePtr check(std::string label, std::string shortcut, bool& value);
+NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
+NodePtr enabled(bool& flag, NodePtr widget);
 
 template <class... Children>
 NodePtr column(Children... children) {
@@ -115,6 +130,8 @@ public:
     void run();
 
     void handle(const Event& e);
+    bool aiming() const;
+    void stopAiming();
     bool needsRedraw() const;
     void paint();
     bool closed() const;
@@ -123,8 +140,11 @@ public:
 private:
     void layout();
     void setHover(Node* node);
+    void hover(float x, float y, bool moved);
+    bool headsForSubmenu(float x, float y);
     Node* pick(float x, float y);
     void activate(Node* node, bool from_overlay);
+    void open(Node* node, bool from_overlay);
 
     Window& window_;
     Renderer& renderer_;
@@ -134,6 +154,9 @@ private:
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
+    float mouse_x_ = 0;
+    float mouse_y_ = 0;
+    bool aiming_ = false;
     bool dirty_ = true;
     bool closed_ = false;
 };
