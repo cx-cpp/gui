@@ -1,0 +1,280 @@
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+#include <cx/gui/ui.hpp>
+
+static int failed = 0;
+#define CHECK(c)                                               \
+    do {                                                       \
+        if (!(c)) {                                            \
+            std::printf("FAILED line %d: %s\n", __LINE__, #c); \
+            ++failed;                                          \
+        }                                                      \
+    } while (0)
+
+using namespace cx::gui;
+
+static Event mouse(EventType type, float x, float y, MouseButton b = MouseButton::Left) {
+    Event e;
+    e.type = type;
+    e.x = x;
+    e.y = y;
+    e.button = b;
+    return e;
+}
+
+static void click(Ui& ui, float x, float y) {
+    ui.handle(mouse(EventType::MouseDown, x, y));
+    ui.handle(mouse(EventType::MouseUp, x, y));
+}
+
+static bool rectIs(const RectCommand& r, float x, float y, float w, float h) {
+    return r.x == x && r.y == y && r.width == w && r.height == h;
+}
+
+static bool colorIs(Color c, int r, int g, int b) { return c.r == r && c.g == g && c.b == b && c.a == 255; }
+
+struct Fixture {
+    Window window{"test", 300, 200};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    int clicks = 0;
+    bool flag = false;
+
+    Fixture() {
+        ui.add(column(button("A", [this] { ++clicks; }), checkbox("B", flag)));
+        ui.paint();
+    }
+};
+
+static void testLayout() {
+    Fixture f;
+    const auto& r = f.ui.drawList().rects();
+    CHECK(r.size() == 2);
+    CHECK(rectIs(r[0], 8, 8, 160, 28));
+    CHECK(rectIs(r[1], 12, 48, 20, 20));
+    f.flag = true;
+    f.ui.paint();
+    const auto& r2 = f.ui.drawList().rects();
+    CHECK(r2.size() == 3);
+    CHECK(rectIs(r2[2], 16, 52, 12, 12));
+}
+
+static void testAddMultiple() {
+    Window window("test", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.add(button("A", nullptr));
+    ui.add(button("B", nullptr));
+    ui.paint();
+    const auto& r = ui.drawList().rects();
+    CHECK(r.size() == 2);
+    CHECK(rectIs(r[0], 8, 8, 160, 28));
+    CHECK(rectIs(r[1], 8, 44, 160, 28));
+}
+
+static void testButtonClick() {
+    Fixture f;
+    click(f.ui, 20, 20);
+    CHECK(f.clicks == 1);
+    click(f.ui, 20, 20);
+    CHECK(f.clicks == 2);
+
+    click(f.ui, 250, 150);
+    CHECK(f.clicks == 2);
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20));
+    f.ui.handle(mouse(EventType::MouseUp, 250, 150));
+    CHECK(f.clicks == 2);
+
+    f.ui.handle(mouse(EventType::MouseDown, 250, 150));
+    f.ui.handle(mouse(EventType::MouseUp, 20, 20));
+    CHECK(f.clicks == 2);
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20, MouseButton::Right));
+    f.ui.handle(mouse(EventType::MouseUp, 20, 20, MouseButton::Right));
+    CHECK(f.clicks == 2);
+
+    f.ui.handle(mouse(EventType::MouseUp, 20, 20));
+    CHECK(f.clicks == 2);
+}
+
+static void testCheckboxToggle() {
+    Fixture f;
+    CHECK(!f.flag);
+    click(f.ui, 20, 50);
+    CHECK(f.flag);
+    click(f.ui, 100, 50);
+    CHECK(!f.flag);
+    click(f.ui, 20, 20);
+    CHECK(!f.flag);
+}
+
+static void testRedrawOnlyWhenNeeded() {
+    Fixture f;
+    CHECK(!f.ui.needsRedraw());
+    f.flag = true;
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseMove, 30, 30));
+    CHECK(!f.ui.needsRedraw());
+
+    Event expose;
+    expose.type = EventType::Expose;
+    f.ui.handle(expose);
+    CHECK(f.ui.needsRedraw());
+}
+
+static void testClickChangesOwnVariable() {
+    Fixture f;
+    click(f.ui, 20, 50);
+    CHECK(f.flag);
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(!f.ui.needsRedraw());
+}
+
+static void testPixels() {
+    Fixture f;
+    CHECK(colorIs(f.renderer.pixel(5, 5), 11, 12, 15));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20));
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
+    f.ui.handle(mouse(EventType::MouseUp, 20, 20));
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
+    Event leave;
+    leave.type = EventType::MouseLeave;
+    f.ui.handle(leave);
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+
+    click(f.ui, 20, 50);
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(22, 58), 91, 140, 255));
+}
+
+static void testHover() {
+    Fixture f;
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 250, 150));
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 20));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 60, 25));
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 50));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 75, 80, 90));
+
+    f.ui.handle(mouse(EventType::MouseMove, 172, 20));
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+
+    f.ui.handle(mouse(EventType::MouseMove, 20, 20));
+    f.ui.paint();
+    Event leave;
+    leave.type = EventType::MouseLeave;
+    f.ui.handle(leave);
+    CHECK(f.ui.needsRedraw());
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    f.ui.handle(leave);
+    CHECK(!f.ui.needsRedraw());
+
+    f.ui.handle(mouse(EventType::MouseDown, 20, 20));
+    f.ui.paint();
+    CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
+    f.ui.handle(mouse(EventType::MouseMove, 250, 150));
+    f.ui.handle(mouse(EventType::MouseUp, 250, 150));
+    f.ui.paint();
+    CHECK(f.clicks == 0);
+    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+}
+
+static void testClose() {
+    Fixture f;
+    CHECK(!f.ui.closed());
+    Event e;
+    e.type = EventType::Close;
+    f.ui.handle(e);
+    CHECK(f.ui.closed());
+}
+
+static void push(SDL_Event s) { CHECK(SDL_PushEvent(&s)); }
+
+static void testRun() {
+    Fixture f;
+    SDL_Event down{};
+    down.type = SDL_EVENT_MOUSE_BUTTON_DOWN;
+    down.button.button = SDL_BUTTON_LEFT;
+    down.button.x = 20;
+    down.button.y = 20;
+    push(down);
+    SDL_Event up = down;
+    up.type = SDL_EVENT_MOUSE_BUTTON_UP;
+    push(up);
+    down.button.y = 50;
+    push(down);
+    up.button.y = 50;
+    push(up);
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    push(quit);
+    f.ui.run();
+    CHECK(f.clicks == 1);
+    CHECK(f.flag);
+    CHECK(f.ui.closed());
+}
+
+static void testBadWindow() {
+    SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "no_such_driver", SDL_HINT_OVERRIDE);
+    {
+        Window window("bad", 100, 100);
+        Renderer renderer(window);
+        Ui ui(window, renderer);
+        bool flag = false;
+        ui.add(column(button("A", nullptr), checkbox("B", flag)));
+        ui.paint();
+        ui.run();
+        CHECK(!ui.closed());
+    }
+    SDL_ResetHint(SDL_HINT_VIDEO_DRIVER);
+}
+
+int main() {
+    testLayout();
+    testAddMultiple();
+    testButtonClick();
+    testCheckboxToggle();
+    testRedrawOnlyWhenNeeded();
+    testClickChangesOwnVariable();
+    testPixels();
+    testHover();
+    testClose();
+    testRun();
+    testBadWindow();
+    std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
+    return failed != 0;
+}

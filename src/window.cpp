@@ -54,6 +54,9 @@ bool convert(const SDL_Event& s, Event& e) {
         case SDL_EVENT_WINDOW_EXPOSED:
             e.type = EventType::Expose;
             return true;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+            e.type = EventType::MouseLeave;
+            return true;
         case SDL_EVENT_WINDOW_RESIZED:
             e.type = EventType::Resize;
             e.width = s.window.data1;

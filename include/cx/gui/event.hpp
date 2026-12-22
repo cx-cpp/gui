@@ -7,6 +7,7 @@ enum class EventType {
     Close,
     Resize,
     Expose,
+    MouseLeave,
     MouseMove,
     MouseDown,
     MouseUp,
