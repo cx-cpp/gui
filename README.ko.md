@@ -125,10 +125,9 @@ int main(int argc, char** argv) {
         while (!backend.pollEvents(ui).close()) {
             backend.sync(ui);
             ui.newFrame();
-            if (ui.begin("Hello")) {
+            if (auto _ = ui.window("Hello")) {
                 if (ui.button("Click me")) ++clicks;
                 ui.label("Clicked " + std::to_string(clicks) + " times");
-                ui.end();
             }
             renderer.fill(11, 12, 15, 255);
             backend.draw(ui);

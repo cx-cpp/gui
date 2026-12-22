@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         backend.sync(ui);
         ui.newFrame();
 
-        if (ui.begin("Basic", {.pos = {20, 20}, .width = 300})) {
+        if (auto _ = ui.window("Basic", {.pos = {20, 20}, .width = 300})) {
             if (ui.button("Default")) ++clicks;
             ui.tooltip("A plain button");
             ui.sameLine();
@@ -87,45 +87,40 @@ int main(int argc, char** argv) {
             if (ui.header("More", more)) ui.label("Shown while the header is open", {.cls = "muted"});
             ui.inputText("Name", name);
             ui.inputMultiline("##notes", notes, {.width = -1, .height = 64});
-            ui.end();
         }
 
-        if (ui.begin("Choose", {.pos = {340, 20}, .width = 300})) {
+        if (auto _ = ui.window("Choose", {.pos = {340, 20}, .width = 300})) {
             ui.combo("Mode", mode, modes);
             ui.colorEdit("Tint", tint);
             ui.listBox("files", file, files, {.height = 84});
-            if (ui.treeNode("project", project)) {
-                if (ui.treeNode("src", src)) {
+            if (auto _ = ui.treeNode("project", project)) {
+                if (auto _ = ui.treeNode("src", src)) {
                     if (ui.selectable("main.cpp", picked == 0)) picked = 0;
                     if (ui.selectable("window.cpp", picked == 1)) picked = 1;
-                    ui.treePop();
                 }
                 if (ui.selectable("README.md", picked == 2)) picked = 2;
-                ui.treePop();
             }
-            ui.end();
         }
 
-        if (ui.begin("Layout", {.pos = {660, 20}, .width = 300})) {
+        if (auto _ = ui.window("Layout", {.pos = {660, 20}, .width = 300})) {
             ui.tabBar("layout", tab, tabs);
             if (tab == 0) {
-                ui.beginTable({"Name", "Size"}, {2.f, 1.f});
-                for (const auto& row : rows) {
-                    ui.label(row[0]);
+                if (auto _ = ui.table({"Name", "Size"}, {2.f, 1.f})) {
+                    for (const auto& row : rows) {
+                        ui.label(row[0]);
+                        ui.nextColumn();
+                        ui.label(row[1]);
+                        ui.nextColumn();
+                    }
+                }
+            } else {
+                if (auto _ = ui.columns(2)) {
+                    ui.button("Left", {.width = -1});
                     ui.nextColumn();
-                    ui.label(row[1]);
+                    ui.button("Right", {.width = -1});
                     ui.nextColumn();
                 }
-                ui.endTable();
-            } else {
-                ui.beginColumns(2);
-                ui.button("Left", {.width = -1});
-                ui.nextColumn();
-                ui.button("Right", {.width = -1});
-                ui.nextColumn();
-                ui.endColumns();
             }
-            ui.end();
         }
 
         renderer.fill(11, 12, 15, 255);
@@ -175,7 +170,7 @@ Two widgets with the same label in one window need different IDs. Add `##name` t
 | `listBox(id, selected, items)` | A scrolling list. See [List box](#list-box) |
 | `combo(label, selected, items)` | A drop-down list. See [Combo box](#combo-box) |
 | `tabBar(id, current, labels)` | A row of tabs. See [Tab bar](#tab-bar) |
-| `treeNode(label, open)` and `treePop()` | A node that opens and closes. See [Tree](#tree) |
+| `treeNode(label, open)` | A node that opens and closes. See [Tree](#tree) |
 | `colorEdit(label, color)` | A color swatch with a picker. See [Color picker](#color-picker) |
 | `inputText(label, text)` | A one-line text field. See [Text input](usage.md#text-input) |
 | `inputMultiline(label, text)` | A multi-line text field. See [Text input](usage.md#text-input) |
@@ -232,16 +227,15 @@ It returns `true` when `current` changed.
 
 ```cpp
 bool open = true;
-if (ui.treeNode("src", open)) {
+if (auto _ = ui.treeNode("src", open)) {
     ui.selectable("main.cpp", false);
-    ui.treePop();
 }
 ```
 
-`treeNode(label, open)` toggles `open` when it is clicked and returns it.
+`treeNode(label, open)` toggles `open` when it is clicked. The `if` is `true` while `open` is `true`.
 
 - The children are indented. The indent is the `size` of the `tree` rule, 18 px by default.
-- Call `treePop()` after the children, and only when `treeNode` returned `true`.
+- The node ends when the block ends.
 - Nodes can be nested. A node without children is a `selectable`.
 
 ## Color picker

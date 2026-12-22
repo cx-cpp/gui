@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         backend.sync(ui);
         ui.newFrame();
 
-        if (ui.begin("Layout", {.pos = {20, 20}, .width = 600})) {
+        if (auto _ = ui.window("Layout", {.pos = {20, 20}, .width = 600})) {
             ui.label("Same line", {.cls = "muted"});
             ui.button("One");
             ui.sameLine();
@@ -72,24 +72,23 @@ int main(int argc, char** argv) {
             ui.space(8);
 
             ui.label("Columns", {.cls = "muted"});
-            ui.beginColumns(3);
-            for (const char* name : names) {
-                ui.button(name, {.width = -1});
-                ui.nextColumn();
-            }
-            ui.endColumns();
-            ui.space(8);
-
-            ui.label("Table", {.cls = "muted"});
-            ui.beginTable({"Name", "Type", "Size"}, {2.f, 1.f, 1.f});
-            for (const auto& row : rows) {
-                for (const char* cell : row) {
-                    ui.label(cell);
+            if (auto _ = ui.columns(3)) {
+                for (const char* name : names) {
+                    ui.button(name, {.width = -1});
                     ui.nextColumn();
                 }
             }
-            ui.endTable();
-            ui.end();
+            ui.space(8);
+
+            ui.label("Table", {.cls = "muted"});
+            if (auto _ = ui.table({"Name", "Type", "Size"}, {2.f, 1.f, 1.f})) {
+                for (const auto& row : rows) {
+                    for (const char* cell : row) {
+                        ui.label(cell);
+                        ui.nextColumn();
+                    }
+                }
+            }
         }
 
         renderer.fill(11, 12, 15, 255);
@@ -102,8 +101,8 @@ int main(int argc, char** argv) {
 - `sameLine()` puts the next widget to the right of the previous one. `sameLine(24)` leaves 24 px between them.
 - `space(8)` adds 8 px of empty space.
 - `.width = -1` fills the rest of the row, and `ui.availableWidth() * 0.5f` is half of it.
-- `beginColumns(3)` starts three equal columns. `nextColumn()` moves to the next cell.
-- `beginTable(headers, ratios)` starts columns with a header row. The ratios `{2, 1, 1}` make the first column twice as wide.
+- `columns(3)` makes three equal columns. `nextColumn()` moves to the next cell.
+- `table(headers, ratios)` makes columns with a header row. The ratios `{2, 1, 1}` make the first column twice as wide.
 - Build it as in [Getting Started](../README.md#getting-started), with this code as `main.cpp`. Pass a font file as the first argument.
 
 ## Same line
@@ -130,21 +129,21 @@ The `width` option of a widget sets its width.
 ## Columns
 
 ```cpp
-ui.beginColumns(2, {1.f, 3.f});
-ui.button("Narrow", {.width = -1});
-ui.nextColumn();
-ui.button("Wide", {.width = -1});
-ui.nextColumn();
-ui.endColumns();
+if (auto _ = ui.columns(2, {1.f, 3.f})) {
+    ui.button("Narrow", {.width = -1});
+    ui.nextColumn();
+    ui.button("Wide", {.width = -1});
+    ui.nextColumn();
+}
 ```
 
 | Function | Description |
 |---|---|
-| `beginColumns(count, ratios)` | Starts `count` columns. `ratios` are relative widths. Without them the columns are equal |
+| `columns(count, ratios)` | Makes `count` columns. `ratios` are relative widths. Without them the columns are equal |
 | `nextColumn()` | Moves to the next column. After the last column it starts the next row |
-| `endColumns()` | Ends the columns. The widgets after it use the full width again |
 
 - Call `nextColumn()` after every cell, including the last cell of a row.
+- The columns end when the block ends. The widgets after it use the full width again.
 - A widget uses the width of its column. A width of `-1` fills the column.
 - A row is as tall as its tallest cell.
 - The gap between the columns is the `spacing` of the window.
@@ -152,14 +151,14 @@ ui.endColumns();
 ## Table
 
 ```cpp
-ui.beginTable({"Name", "Size"}, {2.f, 1.f});
-ui.label("main.cpp");
-ui.nextColumn();
-ui.label("4 KB");
-ui.nextColumn();
-ui.endTable();
+if (auto _ = ui.table({"Name", "Size"}, {2.f, 1.f})) {
+    ui.label("main.cpp");
+    ui.nextColumn();
+    ui.label("4 KB");
+    ui.nextColumn();
+}
 ```
 
-`beginTable(headers, ratios)` starts one column for each header and draws the header row with a line under it.
+`table(headers, ratios)` makes one column for each header and draws the header row with a line under it.
 The cells are filled in the same way as columns, with `nextColumn()` after each cell.
-`endTable()` ends the table.
+The table ends when the block ends.

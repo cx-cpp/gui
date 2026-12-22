@@ -67,7 +67,7 @@ int main(int argc, char** argv) {
         backend.sync(ui);
         ui.newFrame();
 
-        if (ui.begin("Basic", {.pos = {20, 20}, .width = 300})) {
+        if (auto _ = ui.window("Basic", {.pos = {20, 20}, .width = 300})) {
             if (ui.button("Default")) ++clicks;
             ui.tooltip("A plain button");
             ui.sameLine();
@@ -87,45 +87,40 @@ int main(int argc, char** argv) {
             if (ui.header("More", more)) ui.label("Shown while the header is open", {.cls = "muted"});
             ui.inputText("Name", name);
             ui.inputMultiline("##notes", notes, {.width = -1, .height = 64});
-            ui.end();
         }
 
-        if (ui.begin("Choose", {.pos = {340, 20}, .width = 300})) {
+        if (auto _ = ui.window("Choose", {.pos = {340, 20}, .width = 300})) {
             ui.combo("Mode", mode, modes);
             ui.colorEdit("Tint", tint);
             ui.listBox("files", file, files, {.height = 84});
-            if (ui.treeNode("project", project)) {
-                if (ui.treeNode("src", src)) {
+            if (auto _ = ui.treeNode("project", project)) {
+                if (auto _ = ui.treeNode("src", src)) {
                     if (ui.selectable("main.cpp", picked == 0)) picked = 0;
                     if (ui.selectable("window.cpp", picked == 1)) picked = 1;
-                    ui.treePop();
                 }
                 if (ui.selectable("README.md", picked == 2)) picked = 2;
-                ui.treePop();
             }
-            ui.end();
         }
 
-        if (ui.begin("Layout", {.pos = {660, 20}, .width = 300})) {
+        if (auto _ = ui.window("Layout", {.pos = {660, 20}, .width = 300})) {
             ui.tabBar("layout", tab, tabs);
             if (tab == 0) {
-                ui.beginTable({"Name", "Size"}, {2.f, 1.f});
-                for (const auto& row : rows) {
-                    ui.label(row[0]);
+                if (auto _ = ui.table({"Name", "Size"}, {2.f, 1.f})) {
+                    for (const auto& row : rows) {
+                        ui.label(row[0]);
+                        ui.nextColumn();
+                        ui.label(row[1]);
+                        ui.nextColumn();
+                    }
+                }
+            } else {
+                if (auto _ = ui.columns(2)) {
+                    ui.button("Left", {.width = -1});
                     ui.nextColumn();
-                    ui.label(row[1]);
+                    ui.button("Right", {.width = -1});
                     ui.nextColumn();
                 }
-                ui.endTable();
-            } else {
-                ui.beginColumns(2);
-                ui.button("Left", {.width = -1});
-                ui.nextColumn();
-                ui.button("Right", {.width = -1});
-                ui.nextColumn();
-                ui.endColumns();
             }
-            ui.end();
         }
 
         renderer.fill(11, 12, 15, 255);
@@ -175,7 +170,7 @@ int main(int argc, char** argv) {
 | `listBox(id, selected, items)` | 스크롤되는 목록. [리스트 박스](#리스트-박스)를 참고하세요 |
 | `combo(label, selected, items)` | 드롭다운 목록. [콤보박스](#콤보박스)를 참고하세요 |
 | `tabBar(id, current, labels)` | 탭 줄. [탭](#탭)을 참고하세요 |
-| `treeNode(label, open)`와 `treePop()` | 열고 닫는 노드. [트리](#트리)를 참고하세요 |
+| `treeNode(label, open)` | 열고 닫는 노드. [트리](#트리)를 참고하세요 |
 | `colorEdit(label, color)` | 선택기가 있는 색 견본. [색 선택기](#색-선택기)를 참고하세요 |
 | `inputText(label, text)` | 한 줄 텍스트 입력. [텍스트 입력](usage.ko.md#텍스트-입력)을 참고하세요 |
 | `inputMultiline(label, text)` | 여러 줄 텍스트 입력. [텍스트 입력](usage.ko.md#텍스트-입력)을 참고하세요 |
@@ -232,16 +227,15 @@ if (tab == 0) {
 
 ```cpp
 bool open = true;
-if (ui.treeNode("src", open)) {
+if (auto _ = ui.treeNode("src", open)) {
     ui.selectable("main.cpp", false);
-    ui.treePop();
 }
 ```
 
-`treeNode(label, open)`는 클릭하면 `open`을 바꾸고 그 값을 반환합니다.
+`treeNode(label, open)`는 클릭하면 `open`을 바꿉니다. `open`이 `true`인 동안 `if`는 `true`입니다.
 
 - 자식은 들여쓰기됩니다. 들여쓰기는 `tree` 규칙의 `size`이며 기본값은 18 px입니다.
-- `treePop()`은 자식 다음에, `treeNode`가 `true`를 반환했을 때만 호출합니다.
+- 블록이 끝나면 노드도 끝납니다.
 - 노드는 중첩할 수 있습니다. 자식이 없는 노드는 `selectable`입니다.
 
 ## 색 선택기

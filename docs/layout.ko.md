@@ -56,7 +56,7 @@ int main(int argc, char** argv) {
         backend.sync(ui);
         ui.newFrame();
 
-        if (ui.begin("Layout", {.pos = {20, 20}, .width = 600})) {
+        if (auto _ = ui.window("Layout", {.pos = {20, 20}, .width = 600})) {
             ui.label("Same line", {.cls = "muted"});
             ui.button("One");
             ui.sameLine();
@@ -72,24 +72,23 @@ int main(int argc, char** argv) {
             ui.space(8);
 
             ui.label("Columns", {.cls = "muted"});
-            ui.beginColumns(3);
-            for (const char* name : names) {
-                ui.button(name, {.width = -1});
-                ui.nextColumn();
-            }
-            ui.endColumns();
-            ui.space(8);
-
-            ui.label("Table", {.cls = "muted"});
-            ui.beginTable({"Name", "Type", "Size"}, {2.f, 1.f, 1.f});
-            for (const auto& row : rows) {
-                for (const char* cell : row) {
-                    ui.label(cell);
+            if (auto _ = ui.columns(3)) {
+                for (const char* name : names) {
+                    ui.button(name, {.width = -1});
                     ui.nextColumn();
                 }
             }
-            ui.endTable();
-            ui.end();
+            ui.space(8);
+
+            ui.label("Table", {.cls = "muted"});
+            if (auto _ = ui.table({"Name", "Type", "Size"}, {2.f, 1.f, 1.f})) {
+                for (const auto& row : rows) {
+                    for (const char* cell : row) {
+                        ui.label(cell);
+                        ui.nextColumn();
+                    }
+                }
+            }
         }
 
         renderer.fill(11, 12, 15, 255);
@@ -102,8 +101,8 @@ int main(int argc, char** argv) {
 - `sameLine()`은 다음 위젯을 이전 위젯의 오른쪽에 놓습니다. `sameLine(24)`는 둘 사이를 24 px 띄웁니다.
 - `space(8)`은 8 px의 빈 공간을 추가합니다.
 - `.width = -1`은 줄의 남은 너비를 채우고, `ui.availableWidth() * 0.5f`는 그 절반입니다.
-- `beginColumns(3)`은 너비가 같은 열 세 개를 시작합니다. `nextColumn()`은 다음 칸으로 옮깁니다.
-- `beginTable(headers, ratios)`는 머리글 줄이 있는 열을 시작합니다. 비율 `{2, 1, 1}`은 첫 열을 두 배 넓게 합니다.
+- `columns(3)`은 너비가 같은 열 세 개를 만듭니다. `nextColumn()`은 다음 칸으로 옮깁니다.
+- `table(headers, ratios)`는 머리글 줄이 있는 열을 만듭니다. 비율 `{2, 1, 1}`은 첫 열을 두 배 넓게 합니다.
 - [시작하기](../README.ko.md#시작하기)와 같은 방법으로 빌드하고, 이 코드를 `main.cpp`로 사용합니다. 폰트 파일은 첫 번째 인자로 넘깁니다.
 
 ## 같은 줄
@@ -130,21 +129,21 @@ int main(int argc, char** argv) {
 ## 열
 
 ```cpp
-ui.beginColumns(2, {1.f, 3.f});
-ui.button("Narrow", {.width = -1});
-ui.nextColumn();
-ui.button("Wide", {.width = -1});
-ui.nextColumn();
-ui.endColumns();
+if (auto _ = ui.columns(2, {1.f, 3.f})) {
+    ui.button("Narrow", {.width = -1});
+    ui.nextColumn();
+    ui.button("Wide", {.width = -1});
+    ui.nextColumn();
+}
 ```
 
 | 함수 | 설명 |
 |---|---|
-| `beginColumns(count, ratios)` | 열 `count`개를 시작합니다. `ratios`는 상대 너비이며, 없으면 열의 너비가 같습니다 |
+| `columns(count, ratios)` | 열 `count`개를 만듭니다. `ratios`는 상대 너비이며, 없으면 열의 너비가 같습니다 |
 | `nextColumn()` | 다음 열로 옮깁니다. 마지막 열 다음에는 다음 행을 시작합니다 |
-| `endColumns()` | 열을 끝냅니다. 이후의 위젯은 다시 전체 너비를 사용합니다 |
 
 - 한 행의 마지막 칸을 포함해, 모든 칸 다음에 `nextColumn()`을 호출합니다.
+- 블록이 끝나면 열도 끝납니다. 그 뒤의 위젯은 다시 전체 너비를 사용합니다.
 - 위젯은 자기 열의 너비를 사용합니다. 너비 `-1`은 열을 채웁니다.
 - 행의 높이는 가장 높은 칸을 따릅니다.
 - 열 사이의 간격은 창의 `spacing`입니다.
@@ -152,14 +151,14 @@ ui.endColumns();
 ## 표
 
 ```cpp
-ui.beginTable({"Name", "Size"}, {2.f, 1.f});
-ui.label("main.cpp");
-ui.nextColumn();
-ui.label("4 KB");
-ui.nextColumn();
-ui.endTable();
+if (auto _ = ui.table({"Name", "Size"}, {2.f, 1.f})) {
+    ui.label("main.cpp");
+    ui.nextColumn();
+    ui.label("4 KB");
+    ui.nextColumn();
+}
 ```
 
-`beginTable(headers, ratios)`는 머리글마다 열 하나를 시작하고, 머리글 줄과 그 아래의 선을 그립니다.
+`table(headers, ratios)`는 머리글마다 열 하나를 만들고, 머리글 줄과 그 아래의 선을 그립니다.
 칸은 열과 같은 방법으로 채웁니다. 칸마다 `nextColumn()`을 호출합니다.
-`endTable()`은 표를 끝냅니다.
+블록이 끝나면 표도 끝납니다.

@@ -63,41 +63,34 @@ int main(int argc, char** argv) {
         backend.sync(ui);
         ui.newFrame();
 
-        if (ui.begin("Editor", {.pos = {20, 20}, .width = 440, .collapsible = true})) {
-            ui.beginMenuBar();
-            if (ui.beginMenu("File")) {
-                ui.menuItem("New", "Ctrl+N");
-                ui.menuItem("Open", "Ctrl+O");
-                if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
-                ui.endMenu();
+        if (auto _ = ui.window("Editor", {.pos = {20, 20}, .width = 440, .collapsible = true})) {
+            if (auto _ = ui.menuBar()) {
+                if (auto _ = ui.menu("File")) {
+                    ui.menuItem("New", "Ctrl+N");
+                    ui.menuItem("Open", "Ctrl+O");
+                    if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+                }
+                if (auto _ = ui.menu("View")) {
+                    if (ui.menuItem("Show log")) show_log = true;
+                }
             }
-            if (ui.beginMenu("View")) {
-                if (ui.menuItem("Show log")) show_log = true;
-                ui.endMenu();
-            }
-            ui.endMenuBar();
             ui.inputMultiline("##text", text, {.width = -1, .height = 80});
             if (ui.button("Options")) ui.openPopup("options");
             ui.tooltip("Opens a popup");
-            if (ui.beginPopup("options")) {
+            if (auto _ = ui.popup("options")) {
                 ui.checkbox("Word wrap", wrap);
                 ui.checkbox("Show grid", grid);
-                ui.endPopup();
             }
-            ui.end();
         }
 
-        if (ui.begin("Log", {.pos = {20, 250}, .width = 440, .max_height = 220, .open = &show_log})) {
-            if (ui.beginChild("lines", {0, 140})) {
+        if (auto _ = ui.window("Log", {.pos = {20, 250}, .width = 440, .max_height = 220, .open = &show_log})) {
+            if (auto _ = ui.child("lines", {0, 140})) {
                 for (const std::string& line : log) ui.selectable(line.c_str(), false);
-                ui.endChild();
             }
-            ui.end();
         }
 
-        if (ui.begin("Status", {.pos = {20, 480}, .width = 440, .resizable = false, .title_bar = false})) {
+        if (auto _ = ui.window("Status", {.pos = {20, 480}, .width = 440, .resizable = false, .title_bar = false})) {
             ui.label(wrap ? "Word wrap is on" : "Word wrap is off", {.cls = "muted"});
-            ui.end();
         }
 
         renderer.fill(11, 12, 15, 255);
@@ -107,28 +100,27 @@ int main(int argc, char** argv) {
 }
 ```
 
-- `ui.begin(title, options)`와 `ui.end()`는 창을 열고 닫습니다. 제목이 다르면 다른 창입니다.
-- `.collapsible = true`는 제목줄에 화살표를 추가합니다. 창을 접으면 본문이 숨겨지고 `begin`은 `false`를 반환합니다.
+- `ui.window(title, options)`는 창을 열고, `if` 블록이 창의 본문입니다. 블록이 끝나면 창도 끝납니다. 제목이 다르면 다른 창입니다.
+- `.collapsible = true`는 제목줄에 화살표를 추가합니다. 창을 접으면 본문이 숨겨지고 `if`는 `false`가 됩니다.
 - `.open = &show_log`는 닫기 버튼을 추가합니다. 누르면 `show_log`가 `false`가 되고, 값이 다시 `true`가 될 때까지 창은 숨겨집니다.
 - `.title_bar = false`는 제목줄을 없앱니다. Status 창이 사용합니다.
 - `.max_height = 220`은 Log 창의 높이를 제한합니다. 넘치는 내용은 스크롤됩니다.
-- `beginChild("lines", {0, 140})`는 Log 창 안의 스크롤되는 영역입니다.
-- `beginMenuBar()`, `beginMenu("File")`, `menuItem(...)`은 메뉴바를 만듭니다. [메뉴바](#메뉴바)를 참고하세요.
-- `openPopup("options")`와 `beginPopup("options")`는 버튼 아래에 팝업을 보여 줍니다. [팝업](#팝업)을 참고하세요.
+- `ui.child("lines", {0, 140})`는 Log 창 안의 스크롤되는 영역입니다.
+- `menuBar()`, `menu("File")`, `menuItem(...)`은 메뉴바를 만듭니다. [메뉴바](#메뉴바)를 참고하세요.
+- `openPopup("options")`와 `popup("options")`는 버튼 아래에 팝업을 보여 줍니다. [팝업](#팝업)을 참고하세요.
 - `tooltip(text)`는 마우스가 버튼 위에 머물면 설명을 보여 줍니다. [툴팁](#툴팁)을 참고하세요.
 - [시작하기](../README.ko.md#시작하기)와 같은 방법으로 빌드하고, 이 코드를 `main.cpp`로 사용합니다. 폰트 파일은 첫 번째 인자로 넘깁니다.
 
 ## 옵션
 
 ```cpp
-if (ui.begin("Log", {.width = 320, .max_height = 200})) {
+if (auto _ = ui.window("Log", {.width = 320, .max_height = 200})) {
     ui.label("Ready");
-    ui.end();
 }
 ```
 
-`begin`은 창을 열고 `end`는 창을 닫습니다.
-`begin`의 두 번째 인자로 옵션을 지정합니다.
+`window`는 창을 열고, `if` 블록이 창의 본문입니다. 블록이 끝나면 창도 끝납니다.
+`window`의 두 번째 인자로 옵션을 지정합니다.
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
@@ -139,23 +131,22 @@ if (ui.begin("Log", {.width = 320, .max_height = 200})) {
 | `resizable` | `true` | `false`이면 크기 조절을 끕니다 |
 | `max_height` | `0` | `0`이면 높이가 내용을 따릅니다.<br>더 큰 값이면 높이를 제한하고, 넘치는 내용은 스크롤됩니다 |
 | `min_width` | `160` | 최소 너비(픽셀) |
-| `open` | `nullptr` | `bool`을 가리키는 포인터. 제목줄에 닫기 버튼을 추가합니다.<br>누르면 값이 `false`가 됩니다. 값이 `false`인 동안 창은 숨겨지고 `begin`은 `false`를 반환합니다 |
-| `collapsible` | `false` | 제목줄에 본문을 숨기고 보이는 화살표를 추가합니다.<br>창이 접혀 있는 동안 `begin`은 `false`를 반환합니다 |
+| `open` | `nullptr` | `bool`을 가리키는 포인터. 제목줄에 닫기 버튼을 추가합니다.<br>누르면 값이 `false`가 됩니다. 값이 `false`인 동안 창은 숨겨지고 `if`는 `false`입니다 |
+| `collapsible` | `false` | 제목줄에 본문을 숨기고 보이는 화살표를 추가합니다.<br>창이 접혀 있는 동안 `if`는 `false`입니다 |
 | `title_bar` | `true` | `false`이면 제목줄을 없애며, 제목, 닫기 버튼, 화살표, 끌어서 옮기기도 함께 없어집니다 |
 
 ## 제목줄
 
 ```cpp
 bool show = true;
-if (ui.begin("Tools", {.open = &show, .collapsible = true})) {
+if (auto _ = ui.window("Tools", {.open = &show, .collapsible = true})) {
     ui.label("Ready");
-    ui.end();
 }
 ```
 
 - `open`은 닫기 버튼을, `collapsible`은 접기 화살표를 추가합니다. 함께 쓰거나 하나만 쓸 수 있습니다.
 - 창을 다시 열려면 `show`를 `true`로 바꿉니다. 예를 들어 다른 창의 체크박스에서 바꿉니다.
-- `begin`이 `false`를 반환하면 `end()`를 호출하지 않습니다. 접힌 창도 마찬가지입니다.
+- 창이 닫혀 있거나 접혀 있는 동안 `if`는 `false`이고 본문은 건너뜁니다.
 - 창은 닫혀 있거나 접혀 있는 동안에도 위치, 크기, 스크롤 위치를 유지합니다.
 - 접힌 창은 제목줄만 보이며 크기를 조절할 수 없습니다.
 - 닫기 버튼과 화살표는 `grip` 규칙의 `mark` 색을 사용합니다. [스타일](usage.ko.md#속성)을 참고하세요.
@@ -189,13 +180,12 @@ if (ui.windowInfo("Log", info)) std::printf("%.0f x %.0f\n", info.size.x, info.s
 
 ```cpp
 std::vector<std::string> lines = {"first", "second", "third"};
-if (ui.beginChild("log", {0, 120})) {
+if (auto _ = ui.child("log", {0, 120})) {
     for (const std::string& line : lines) ui.selectable(line.c_str(), false);
-    ui.endChild();
 }
 ```
 
-`beginChild(id, size)`는 창 안에 스크롤되는 영역을 만듭니다.
+`child(id, size)`는 창 안에 스크롤되는 영역을 만듭니다.
 
 - 너비가 0 이하이면 한 줄을 채웁니다.
 - 하위 영역에는 다른 하위 영역을 포함해 모든 위젯을 넣을 수 있습니다.
@@ -221,21 +211,18 @@ if (ui.beginChild("log", {0, 120})) {
 ## 메뉴바
 
 ```cpp
-ui.beginMenuBar();
-if (ui.beginMenu("File")) {
-    if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
-    ui.endMenu();
+if (auto _ = ui.menuBar()) {
+    if (auto _ = ui.menu("File")) {
+        if (ui.menuItem("Quit", "Ctrl+Q")) running = false;
+    }
 }
-ui.endMenuBar();
 ```
 
 | 함수 | 설명 |
 |---|---|
-| `beginMenuBar()` | 창 너비만큼의 줄인 메뉴바를 시작합니다.<br>호출한 위치에 놓이며, 보통 창의 맨 위에서 호출합니다 |
-| `beginMenu(label)` | 바에 제목을 보여 줍니다. 메뉴가 열려 있는 동안 `true`를 반환합니다 |
+| `menuBar()` | 창 너비만큼의 줄인 메뉴바를 보여 줍니다.<br>호출한 위치에 놓이며, 보통 창의 맨 위에서 호출합니다 |
+| `menu(label)` | 바에 제목을 보여 줍니다. 메뉴가 열려 있는 동안 `if`는 `true`입니다 |
 | `menuItem(label, shortcut)` | 메뉴의 한 행입니다. 클릭되면 `true`를 반환하고 메뉴를 닫습니다 |
-| `endMenu()` | 메뉴를 끝냅니다. `beginMenu`가 `true`를 반환했을 때만 호출합니다 |
-| `endMenuBar()` | 메뉴바를 끝냅니다 |
 
 - 제목을 클릭하면 그 메뉴가 열립니다. 메뉴가 열려 있는 동안 마우스를 다른 제목 위로 옮기면 그 메뉴가 열립니다.
 - `shortcut`은 행의 오른쪽 끝에 표시만 합니다. 키를 등록하지는 않습니다.
@@ -248,9 +235,8 @@ ui.endMenuBar();
 
 ```cpp
 if (ui.button("Options")) ui.openPopup("options");
-if (ui.beginPopup("options")) {
+if (auto _ = ui.popup("options")) {
     ui.checkbox("Word wrap", wrap);
-    ui.endPopup();
 }
 ```
 
@@ -260,7 +246,7 @@ if (ui.beginPopup("options")) {
 | `openPopupAt(id, pos)` | 지정한 위치에 팝업을 엽니다. 예: `ui.io.mouse_pos` |
 | `closePopup()` | 열려 있는 팝업을 닫습니다 |
 | `popupOpen(id)` | 팝업이 열려 있는 동안 `true`를 반환합니다 |
-| `beginPopup(id, options)` | 팝업이 열려 있는 동안 `true`를 반환합니다. 그때만 `endPopup()`을 호출합니다 |
+| `popup(id, options)` | 팝업이 열려 있는 동안 `if`는 `true`이며, 블록이 팝업의 내용입니다 |
 
 | 옵션 | 기본값 | 설명 |
 |---|---|---|
