@@ -18,6 +18,7 @@ public:
     void setFolder(const std::string& folder) { folder_ = folder; }
     void apply(Node& root, Node* bar, Animation& clock);
     bool animates() const { return animates_; }
+    bool bold() const { return bold_; }
     const std::string& errors() const { return errors_; }
 
 private:
@@ -62,6 +63,7 @@ private:
     std::map<std::string, Setter> resolved_;
     std::vector<Declaration> delayed_;
     bool animates_ = false;
+    bool bold_ = false;
     std::string errors_;
     std::string folder_;
 };

@@ -43,6 +43,11 @@ struct TextStyle {
     Animation* animation = nullptr;
     TextAlign align = TextAlign::Left;
     bool color_state = false;
+    const Font* bold_font = nullptr;
+    bool bold = false;
+    bool wrap = true;
+    float line_scale = 1;
+    float line_px = 0;
 };
 
 class Node;
@@ -69,6 +74,7 @@ public:
     mutable std::unique_ptr<Motion> motion;
     float natural_width = 0;
     float natural_height = 0;
+    float narrow_width = 0;
     float font_size = 16;
 
     virtual const char* type() const;
@@ -82,6 +88,7 @@ public:
     virtual bool fitsParent() const;
     virtual Edges defaultPadding() const;
     virtual float heightFor(float width);
+    virtual float narrowWidth() const;
     virtual Edges defaultBorder() const;
     virtual Color defaultBorderColor(const TextStyle& style) const;
     virtual std::optional<Color> background(const TextStyle& style) const;
@@ -240,6 +247,7 @@ public:
     Ui& operator=(const Ui&) = delete;
 
     void setFont(const Font& font, int size = 16);
+    void setBoldFont(const Font& font);
     void add(NodePtr node);
     void setMenuBar(NodePtr bar);
     bool setStyle(const std::string& css);
@@ -283,6 +291,8 @@ private:
     NodePtr bar_;
     DrawList list_;
     Font default_font_;
+    Font default_bold_;
+    bool bold_tried_ = false;
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;

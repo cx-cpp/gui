@@ -761,6 +761,34 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (!parseLength(value, size, kPercent) || size.value <= 0) return nullptr;
         return [size](Look& l, bool) { l.font_size = size; };
     }
+    if (name == "font-weight") {
+        std::string unit;
+        float weight = 0;
+        if (value == "normal" || value == "bold")
+            weight = value == "bold" ? 700.f : 400.f;
+        else if (!parseNumber(value, weight, unit) || !unit.empty() || weight < 1 || weight > 1000)
+            return nullptr;
+        return [bold = weight >= 600](Look& l, bool) { l.bold = bold; };
+    }
+    if (name == "line-height") {
+        std::string unit;
+        Length height{1, Unit::Em};
+        bool multiple = value == "normal" || (parseNumber(value, height.value, unit) && unit.empty());
+        if (!multiple && !parseLength(value, height, kPercent)) return nullptr;
+        if (height.unit == Unit::Auto || height.value <= 0) return nullptr;
+        return [height, multiple](Look& l, bool) {
+            l.line_height = height;
+            l.line_multiple = multiple;
+        };
+    }
+    if (name == "white-space") {
+        if (value != "normal" && value != "nowrap") return nullptr;
+        return [wrap = value == "normal"](Look& l, bool) { l.wrap = wrap; };
+    }
+    if (name == "text-overflow") {
+        if (value != "clip" && value != "ellipsis") return nullptr;
+        return [ellipsis = value == "ellipsis"](Look& l, bool) { l.ellipsis = ellipsis; };
+    }
     if (name == "text-align") {
         TextAlign align{};
         if (!pick<TextAlign>(value, {{"left", TextAlign::Left}, {"start", TextAlign::Left}, {"center", TextAlign::Center}, {"right", TextAlign::Right}, {"end", TextAlign::Right}}, align))
@@ -886,6 +914,7 @@ void StyleSheet::parse(const std::string& css) {
     errors_.clear();
     resolved_.clear();
     delayed_.clear();
+    bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
 
     std::string text = css.compare(0, 3, "\xEF\xBB\xBF") == 0 ? css.substr(3) : css;
@@ -1066,6 +1095,7 @@ void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector
     d.name = name;
     d.value = value;
     d.line = line;
+    if (name == "font-weight" && value != "normal") bold_ = true;
     if (name.compare(0, 2, "--") == 0) {
         if (value.empty() || name.size() < 3)
             error(line, "bad variable '" + name + "'");

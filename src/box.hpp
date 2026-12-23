@@ -13,6 +13,7 @@ public:
     bool stretches() const override { return true; }
     void measure(const TextStyle& style) override;
     float heightFor(float width) override;
+    float narrowWidth() const override;
     void place(float x, float y) override;
     void paint(DrawList& list, const TextStyle& style) const override;
     Node* hit(float x, float y) override;
@@ -37,7 +38,7 @@ private:
         std::vector<Item> items;
     };
 
-    Result flex(float width, float height) const;
+    Result flex(float width, float height, bool narrow = false) const;
     void placeAbsolute(Node& child) const;
 
     const char* type_;

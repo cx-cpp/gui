@@ -125,9 +125,9 @@ public:
             list.rect(x + from, y - 2, to - from, height + 4, kSelection);
         }
         if (!text.empty())
-            list.text(*style.font, x, y, text, style.size, ink);
+            drawText(list, style, x, y, text, ink);
         else if (!hint_.empty())
-            list.text(*style.font, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, style.size, style.color ? fade(*style.color, 0.45f) : kDisabled);
+            drawText(list, style, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, style.color ? fade(*style.color, 0.45f) : kDisabled);
         if (!view_.compose.empty()) {
             float from = textWidth(style, value_.substr(0, view_.cursor));
             list.rect(x + from, y + height, caretOffset() - from, 1, ink);

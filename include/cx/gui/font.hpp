@@ -14,7 +14,7 @@ public:
     Font& operator=(const Font&) = delete;
 
     bool load(const std::string& path);
-    bool loadDefault();
+    bool loadDefault(bool bold = false);
     bool ok() const;
     const std::string& error() const;
 

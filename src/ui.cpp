@@ -13,6 +13,7 @@
 #include "image.hpp"
 #include "motion.hpp"
 #include "style.hpp"
+#include "text.hpp"
 
 namespace cx::gui {
 
@@ -141,8 +142,7 @@ public:
         if (hasFont(style) && !label_.empty()) {
             Edges pad = padding();
             float tw = textWidth(style, label_);
-            list.text(*style.font, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), label_,
-                      style.size, textColor(style, disabled));
+            drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), label_, textColor(style, disabled));
         }
     }
 
@@ -242,23 +242,49 @@ public:
 
     Edges defaultPadding() const override { return Edges{kTextPadY, 0, kTextPadY, 0}; }
 
+    bool fitsParent() const override { return style_.wrap || look.ellipsis; }
+
     void measure(const TextStyle& style) override {
+        style_ = style;
+        text_ = style.wrap ? text() : joinLines(text());
+        lines_.clear();
         if (hasFont(style)) {
             Edges pad = padding();
-            rect.width = textWidth(style, text()) + pad.left + pad.right;
-            rect.height = textHeight(style) + pad.top + pad.bottom;
+            float width = 0;
+            std::vector<TextLine> lines = splitLines(style, text_);
+            for (const TextLine& line : lines) width = std::max(width, line.width);
+            rect.width = width + pad.left + pad.right;
+            rect.height = lineStep(style) * static_cast<float>(lines.size()) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
         }
     }
 
-    void paint(DrawList& list, const TextStyle& style) const override {
-        std::string line = text();
-        if (!hasFont(style) || line.empty()) return;
+    float narrowWidth() const override {
+        if (!hasFont(style_) || !fitsParent()) return natural_width;
         Edges pad = padding();
-        float spare = std::max(0.f, rect.width - pad.left - pad.right - textWidth(style, line));
-        list.text(*style.font, rect.x + pad.left + spare * alignFactor(style.align), textTop(*this, style), line, style.size, textColor(style, disabled));
+        return (style_.wrap ? longestWord(style_, text_) : textWidth(style_, "...")) + pad.left + pad.right;
+    }
+
+    float heightFor(float width) override {
+        if (!hasFont(style_) || width >= natural_width) return natural_height;
+        Edges pad = padding();
+        return lineStep(style_) * static_cast<float>(linesFor(width).size()) + pad.top + pad.bottom;
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (!hasFont(style) || text_.empty()) return;
+        Edges pad = padding();
+        const std::vector<TextLine>& lines = linesFor(rect.width);
+        float step = lineStep(style);
+        float spare = rect.height - pad.top - pad.bottom - step * static_cast<float>(lines.size());
+        float y = rect.y + pad.top + (lines.size() > 1 ? std::max(0.f, spare) : spare) / 2 + (step - textHeight(style)) / 2;
+        for (const TextLine& line : lines) {
+            float room = std::max(0.f, rect.width - pad.left - pad.right - line.width);
+            if (!line.text.empty()) drawText(list, style, rect.x + pad.left + room * alignFactor(style.align), y, line.text, textColor(style, disabled));
+            y += step;
+        }
     }
 
     bool changed() const override { return text() != shown_; }
@@ -272,8 +298,24 @@ private:
         return line;
     }
 
+    const std::vector<TextLine>& linesFor(float width) const {
+        if (!lines_.empty() && width == lines_width_) return lines_;
+        Edges pad = padding();
+        float room = width - pad.left - pad.right;
+        if (style_.wrap)
+            lines_ = wrapLines(style_, text_, room);
+        else
+            lines_ = {look.ellipsis ? shortenLine(style_, text_, room) : TextLine{text_, textWidth(style_, text_)}};
+        lines_width_ = width;
+        return lines_;
+    }
+
     std::vector<LabelPart> parts_;
     std::string shown_;
+    std::string text_;
+    TextStyle style_;
+    mutable std::vector<TextLine> lines_;
+    mutable float lines_width_ = 0;
 };
 
 class Checkbox : public Node {
@@ -323,7 +365,7 @@ public:
             list.box(bx + 4, by + 4, kMarkSize, kMarkSize, accentColor(style, disabled), BoxShape{{r, r, r, r}, {0, 0, 0, 0}});
         }
         if (hasFont(style) && !label_.empty())
-            list.text(*style.font, bx + kBoxSize + kBoxGap, textTop(*this, style), label_, style.size, textColor(style, disabled));
+            drawText(list, style, bx + kBoxSize + kBoxGap, textTop(*this, style), label_, textColor(style, disabled));
     }
 
     bool clickable() const override { return true; }
@@ -347,6 +389,13 @@ public:
     const char* type() const override { return "scroll"; }
 
     bool shrinks(bool vertical) const override { return vertical; }
+
+    bool fitsParent() const override { return narrow_width < natural_width; }
+
+    float narrowWidth() const override {
+        const Node* child = content();
+        return child ? natural_width - std::max(0.f, child->natural_width - child->narrow_width) : natural_width;
+    }
 
     void measure(const TextStyle& style) override {
         Node::measure(style);
@@ -459,7 +508,7 @@ protected:
 
     static float childWidth(const Node& child, float room) {
         room = std::max(0.f, room);
-        return child.resolve(child.layout.width, room, child.stretches() ? room : child.natural_width);
+        return child.resolve(child.layout.width, room, child.stretches() ? room : child.fitsParent() ? std::min(room, child.natural_width) : child.natural_width);
     }
 
     static float contentHeight(Node& child, float width, float limit) {
@@ -563,9 +612,9 @@ protected:
         if (!hasFont(style)) return;
         Edges pad = padding();
         float y = textTop(*this, style);
-        if (!label.empty()) list.text(*style.font, rect.x + pad.left + indent, y, label, style.size, textColor(style, disabled));
+        if (!label.empty()) drawText(list, style, rect.x + pad.left + indent, y, label, textColor(style, disabled));
         if (!right.empty())
-            list.text(*style.font, rect.x + rect.width - pad.right - textWidth(style, right), y, right, style.size, dimColor(style, disabled));
+            drawText(list, style, rect.x + rect.width - pad.right - textWidth(style, right), y, right, dimColor(style, disabled));
     }
 
     void measureRow(const TextStyle& style, const std::string& label, const std::string& right) {
@@ -734,7 +783,7 @@ public:
         }
         if (hasFont(style) && !title_.empty()) {
             float tw = textWidth(style, title_);
-            list.text(*style.font, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, style.size, textColor(style, disabled));
+            drawText(list, style, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, textColor(style, disabled));
         }
     }
 
@@ -952,6 +1001,8 @@ Edges Node::defaultPadding() const { return Edges{}; }
 
 float Node::heightFor(float) { return natural_height; }
 
+float Node::narrowWidth() const { return natural_width; }
+
 float Node::resolve(const Length& length, float parent, float fallback) const {
     switch (length.unit) {
         case Length::Unit::Px: return length.value;
@@ -1000,6 +1051,13 @@ TextStyle Node::styled(const TextStyle& parent) const {
         s.color_state = look.color_state;
     }
     if (look.align) s.align = *look.align;
+    if (look.bold) s.bold = *look.bold;
+    if (look.wrap) s.wrap = *look.wrap;
+    if (look.line_height.unit != Length::Unit::Auto) {
+        float value = look.line_height.value;
+        s.line_scale = look.line_multiple ? value : 1;
+        s.line_px = look.line_multiple ? 0 : look.line_height.unit == Length::Unit::Px ? value : look.line_height.unit == Length::Unit::Em ? value * size : value * size / 100;
+    }
     if (look.accent) s.accent = look.accent;
     if (look.scrollbar) s.scrollbar = look.scrollbar;
     return s;
@@ -1011,6 +1069,7 @@ void Node::prepare(const TextStyle& parent) {
     measure(own);
     natural_width = rect.width;
     natural_height = rect.height;
+    narrow_width = std::min(narrowWidth(), natural_width);
 }
 
 void Node::draw(DrawList& list, const TextStyle& parent) const {
@@ -1307,6 +1366,13 @@ Ui::~Ui() = default;
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
     style_.size = size;
+    if (style_.bold_font == &default_bold_) style_.bold_font = nullptr;
+    layout();
+    dirty_ = true;
+}
+
+void Ui::setBoldFont(const Font& font) {
+    style_.bold_font = &font;
     layout();
     dirty_ = true;
 }
@@ -1378,6 +1444,10 @@ void Ui::layout() {
     root_->updateEnabled(true);
     if (bar_) bar_->updateEnabled(true);
     animation_.now = clock_();
+    if (style_.font == &default_font_ && !style_.bold_font && !bold_tried_ && sheet_->bold()) {
+        bold_tried_ = true;
+        if (default_bold_.loadDefault(true)) style_.bold_font = &default_bold_;
+    }
     sheet_->apply(content, bar_.get(), animation_);
     TextStyle base = content.styled(style_);
     if (bar_) {

@@ -43,9 +43,19 @@ inline constexpr Color kSelection{48, 78, 145, 255};
 
 inline bool hasFont(const TextStyle& s) { return s.font && s.font->ok(); }
 
-inline float textWidth(const TextStyle& s, const std::string& text) { return hasFont(s) ? s.font->measure(text, s.size) : 0; }
+inline bool hasBold(const TextStyle& s) { return s.bold_font && s.bold_font->ok(); }
 
-inline float textHeight(const TextStyle& s) { return hasFont(s) ? s.font->lineHeight(s.size) : 0; }
+inline const Font& face(const TextStyle& s) { return s.bold && hasBold(s) ? *s.bold_font : *s.font; }
+
+inline float textWidth(const TextStyle& s, const std::string& text) { return hasFont(s) ? face(s).measure(text, s.size) : 0; }
+
+inline float textHeight(const TextStyle& s) { return hasFont(s) ? face(s).lineHeight(s.size) : 0; }
+
+inline float lineStep(const TextStyle& s) { return s.line_px > 0 ? s.line_px : textHeight(s) * s.line_scale; }
+
+inline void drawText(DrawList& list, const TextStyle& s, float x, float y, const std::string& text, Color color) {
+    list.text(face(s), x, y, text, s.size, color, s.bold && !hasBold(s));
+}
 
 inline Color textColor(const TextStyle& s, bool disabled) {
     if (!s.color) return disabled ? kDisabled : kText;
