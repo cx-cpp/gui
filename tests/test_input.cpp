@@ -273,6 +273,87 @@ static void testCompose() {
     CHECK(f.other == "o");
 }
 
+static void testEnter() {
+    Window window("enter", 300, 200);
+    Renderer renderer(window);
+    Font font;
+    CHECK(font.load(font_path));
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    std::string text;
+    std::string plain;
+    std::vector<std::string> sent;
+    int menu_runs = 0;
+    ui.setMenuBar(menuBar(menu("File", item("Run", "Enter", [&] { ++menu_runs; }))));
+    ui.add(column(input("Text", text, [&] {
+                      sent.push_back(text);
+                      text.clear();
+                  }),
+                  input("Plain", plain), label("Sent: ", text)));
+    ui.paint();
+    auto send = [&](EventType type, const std::string& value, Key key = Key::None, bool repeat = false, bool ctrl = false) {
+        Event e;
+        e.type = type;
+        e.text = value;
+        e.key = key;
+        e.repeat = repeat;
+        e.ctrl = ctrl;
+        ui.handle(e);
+    };
+    auto enter = [&](bool repeat = false, bool ctrl = false) { send(EventType::KeyDown, "", Key::Enter, repeat, ctrl); };
+    using Sent = std::vector<std::string>;
+
+    send(EventType::KeyDown, "", Key::Tab);
+    send(EventType::Text, "hello");
+    enter();
+    CHECK((sent == Sent{"hello"}));
+    CHECK(ui.needsRedraw() && text.empty());
+    ui.paint();
+    send(EventType::Text, "again");
+    CHECK(text == "again");
+    enter(true);
+    enter(false, true);
+    CHECK(sent.size() == 1);
+    enter();
+    CHECK((sent == Sent{"hello", "again"}));
+
+    send(EventType::Compose, "한");
+    send(EventType::Compose, "");
+    send(EventType::Text, "한");
+    enter();
+    CHECK(sent.size() == 3 && sent.back() == "한");
+
+    send(EventType::Text, "안");
+    send(EventType::Compose, "녕");
+    enter();
+    CHECK(sent.size() == 3);
+    send(EventType::Compose, "");
+    send(EventType::Text, "녕");
+    CHECK(sent.size() == 4 && sent.back() == "안녕");
+    send(EventType::Text, "a");
+    CHECK(sent.size() == 4);
+    text.clear();
+
+    send(EventType::Compose, "かな");
+    enter();
+    send(EventType::Compose, "");
+    send(EventType::Text, "かな");
+    CHECK(sent.size() == 4 && text == "かな");
+    text.clear();
+
+    send(EventType::Compose, "글");
+    enter();
+    send(EventType::KeyDown, "", Key::Left);
+    send(EventType::Text, "글");
+    CHECK(sent.size() == 4 && text == "글");
+    CHECK(menu_runs == 0);
+
+    send(EventType::KeyDown, "", Key::Tab);
+    send(EventType::Text, "x");
+    enter();
+    CHECK(sent.size() == 4 && menu_runs == 1);
+}
+
 static void testFocus() {
     Fixture f;
     f.key(Key::Tab);
@@ -448,6 +529,7 @@ int main() {
     testClipboard();
     testUndo();
     testCompose();
+    testEnter();
     testFocus();
     testShortcuts();
     testMenuWhileFocused();
