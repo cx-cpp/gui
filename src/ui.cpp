@@ -261,10 +261,11 @@ public:
         }
     }
 
-    float narrowWidth() const override {
+    float narrowWidth(bool broken) const override {
         if (!hasFont(style_) || !fitsParent()) return natural_width;
         Edges pad = padding();
-        return (style_.wrap ? longestWord(style_, text_) : textWidth(style_, "...")) + pad.left + pad.right;
+        float width = !style_.wrap ? textWidth(style_, "...") : broken ? static_cast<float>(style_.size) : longestWord(style_, text_);
+        return width + pad.left + pad.right;
     }
 
     float heightFor(float width) override {
@@ -390,11 +391,11 @@ public:
 
     bool shrinks(bool vertical) const override { return vertical; }
 
-    bool fitsParent() const override { return narrow_width < natural_width; }
+    bool fitsParent() const override { return broken_width < natural_width; }
 
-    float narrowWidth() const override {
+    float narrowWidth(bool broken) const override {
         const Node* child = content();
-        return child ? natural_width - std::max(0.f, child->natural_width - child->narrow_width) : natural_width;
+        return child ? natural_width - std::max(0.f, child->natural_width - (broken ? child->broken_width : child->narrow_width)) : natural_width;
     }
 
     void measure(const TextStyle& style) override {
@@ -1001,7 +1002,7 @@ Edges Node::defaultPadding() const { return Edges{}; }
 
 float Node::heightFor(float) { return natural_height; }
 
-float Node::narrowWidth() const { return natural_width; }
+float Node::narrowWidth(bool) const { return natural_width; }
 
 float Node::resolve(const Length& length, float parent, float fallback) const {
     switch (length.unit) {
@@ -1069,7 +1070,8 @@ void Node::prepare(const TextStyle& parent) {
     measure(own);
     natural_width = rect.width;
     natural_height = rect.height;
-    narrow_width = std::min(narrowWidth(), natural_width);
+    narrow_width = std::min(narrowWidth(false), natural_width);
+    broken_width = std::min(narrowWidth(true), narrow_width);
 }
 
 void Node::draw(DrawList& list, const TextStyle& parent) const {

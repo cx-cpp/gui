@@ -75,6 +75,7 @@ public:
     float natural_width = 0;
     float natural_height = 0;
     float narrow_width = 0;
+    float broken_width = 0;
     float font_size = 16;
 
     virtual const char* type() const;
@@ -88,7 +89,7 @@ public:
     virtual bool fitsParent() const;
     virtual Edges defaultPadding() const;
     virtual float heightFor(float width);
-    virtual float narrowWidth() const;
+    virtual float narrowWidth(bool broken) const;
     virtual Edges defaultBorder() const;
     virtual Color defaultBorderColor(const TextStyle& style) const;
     virtual std::optional<Color> background(const TextStyle& style) const;

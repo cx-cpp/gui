@@ -100,8 +100,10 @@ static void testParents() {
     CHECK(near(side.root->children[0]->rect.width, ok));
     CHECK(std::fabs(side.root->children[1]->rect.x - ok) <= 0.5f && ok + side.root->children[1]->rect.width <= 200.05f);
 
-    View floor(row(label("longest word"), button("a fixed button", nullptr)), "", 60, 300);
-    CHECK(near(floor.root->children[0]->rect.width, wide("longest")));
+    int snug = static_cast<int>(std::ceil(wide("longest") + wide("a fixed button") + 24));
+    View whole(row(label("longest word"), button("a fixed button", nullptr)), "", snug, 300);
+    CHECK((whole.lines() == Lines{"longest", "word", "a fixed button"}));
+    CHECK(whole.root->children[0]->rect.width >= wide("longest") - 0.05f);
 
     View corner(column(label(text)), "column{flex-grow:1} label{position:absolute;right:10px;top:0}", 150, 300);
     CHECK(near(corner.root->children[0]->rect.width, 140) && near(corner.root->children[0]->rect.x, 0));
@@ -109,6 +111,38 @@ static void testParents() {
     View scrolls(scroll(40, label(text)), "", 150, 300);
     CHECK(scrolls.root->rect.width <= 150.01f);
     for (const TextCommand& t : scrolls.ui.drawList().texts()) CHECK(t.x + wide(t.text) <= 140.05f);
+}
+
+static void testLongWordInRow() {
+    std::string word(60, 'a');
+    std::string css = "row{flex-grow:1} column{flex:1;padding:10px}";
+    View cards(row(column(label(word)), column(label("two words"), label("short"))), css, 300, 300);
+    CHECK(near(cards.root->children[0]->rect.width, 150) && near(cards.root->children[1]->rect.x, 150));
+    for (std::size_t i = 0; i + 3 < cards.ui.drawList().texts().size(); ++i) {
+        const TextCommand& t = cards.ui.drawList().texts()[i];
+        CHECK(t.x >= 10 && t.x + wide(t.text) <= 140.05f);
+    }
+    std::string joined;
+    for (const std::string& line : cards.lines())
+        if (line[0] == 'a') joined += line;
+    CHECK(joined == word);
+
+    View pair(row(label("Name"), label(word)), "", 200, 300);
+    CHECK(pair.lines()[0] == "Name");
+    CHECK(near(pair.root->children[0]->rect.width, wide("Name")));
+    CHECK(pair.root->children[1]->rect.x + pair.root->children[1]->rect.width <= 200.55f);
+
+    View nested(row(column(row(column(label(word)), button("OK", nullptr))), column(label(word))), "column{flex:1}", 300, 300);
+    CHECK(near(nested.root->children[1]->rect.x, 150));
+    const Node& ok = *nested.root->children[0]->children[0]->children[1];
+    CHECK(ok.rect.x + ok.rect.width <= 150.55f);
+
+    View box(scroll(40, label(word)), "", 150, 300);
+    CHECK(box.root->rect.width <= 150.01f && box.lines().size() > 1);
+    View corner(column(label(word)), "column{flex-grow:1} label{position:absolute;left:10px;top:0}", 150, 300);
+    CHECK(near(corner.root->children[0]->rect.width, 140));
+    View kept(row(column(label(word))), "column{min-width:400px}", 300, 300);
+    CHECK(near(kept.root->children[0]->rect.width, 400));
 }
 
 static void testLook() {
@@ -201,6 +235,7 @@ int main() {
     testLongWord();
     testNewlines();
     testParents();
+    testLongWordInRow();
     testLook();
     testEllipsis();
     testBold();
