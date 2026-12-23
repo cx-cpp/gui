@@ -151,6 +151,7 @@ public:
     bool clickable() const override { return true; }
 
     bool focusable() const override { return true; }
+    bool takesText() const override { return true; }
 
     bool changed() const override { return value_ != shown_value_ || !(view_ == shown_); }
 

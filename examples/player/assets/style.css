@@ -67,4 +67,11 @@ checkbox { background: var(--raised); border: 1px solid var(--line); border-radi
 .player { padding: 12px 20px; gap: 14px; background: var(--raised); border-top: 1px solid var(--line); }
 .player image { width: 48px; height: 48px; border-radius: 8px; }
 .now { flex: 1; gap: 3px; }
-.time { flex: 1; text-align: right; color: var(--dim); }
+
+.center { width: 420px; gap: 6px; align-items: stretch; }
+.controls { justify-content: center; }
+.seek slider { flex: 1; }
+.volume { flex: 1; justify-content: flex-end; }
+.volume slider { width: 110px; }
+.number { width: 26px; text-align: right; }
+slider { height: 4px; background: var(--line); accent-color: var(--main); color: var(--text); }

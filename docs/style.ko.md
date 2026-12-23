@@ -39,7 +39,7 @@ button { background: #2563eb; }
 
 | 구분 | 이름 |
 |---|---|
-| 종류 | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
+| 종류 | `window` `column` `row` `label` `button` `checkbox` `input` `slider` `progress` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
 | 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
 
 CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
@@ -102,9 +102,11 @@ button { background: var(--main); }
 | `opacity` | `0`부터 `1`, 또는 `%` |
 | `object-fit` | `fill` `cover` `contain` `none` `scale-down` |
 | `object-position` | `background-position`과 같음 |
-| `accent-color` | 체크 표시의 색 |
+| `accent-color` | 체크 표시, `slider`와 `progress`의 채워진 부분의 색 |
 | `scrollbar-color` | 손잡이 색, 바탕 색 순서 |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |
+
+`slider`에서 `background`는 막대, `color`는 손잡이의 색입니다. 손잡이는 `height`보다 8px 큽니다.
 
 ## 글자 속성
 

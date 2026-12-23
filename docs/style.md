@@ -39,7 +39,7 @@ button { background: #2563eb; }
 
 | Kind | Names |
 |---|---|
-| Types | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
+| Types | `window` `column` `row` `label` `button` `checkbox` `input` `slider` `progress` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
 | States | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
 
 More specific selectors and `!important` take priority, as in CSS.
@@ -102,9 +102,11 @@ A variable applies to the widget and everything inside it.
 | `opacity` | `0` to `1`, or `%` |
 | `object-fit` | `fill` `cover` `contain` `none` `scale-down` |
 | `object-position` | Same as `background-position` |
-| `accent-color` | Color of check marks |
+| `accent-color` | Color of check marks and the filled part of `slider` and `progress` |
 | `scrollbar-color` | Handle color, then track color |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |
+
+In a `slider`, `background` is the bar and `color` is the handle. The handle is 8 px larger than `height`.
 
 ## Text properties
 
