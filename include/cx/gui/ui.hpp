@@ -297,6 +297,7 @@ private:
     void activate(Node* node, bool from_overlay);
     void open(Node* node, bool from_overlay);
     Window::FramePart framePart(float x, float y);
+    Window::FrameLook frameLook() const;
 
     Window& window_;
     Renderer& renderer_;

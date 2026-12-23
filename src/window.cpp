@@ -2,6 +2,17 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <dwmapi.h>
+#endif
+
 #include <algorithm>
 #include <utility>
 
@@ -125,6 +136,7 @@ struct Window::Impl {
     Cursor cursor = Cursor::Default;
     bool borderless = false;
     FrameTest frame;
+    FrameLook look;
 };
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
@@ -210,6 +222,20 @@ void Window::setFrame(FrameTest test) {
         return results[static_cast<std::size_t>(impl.frame(static_cast<float>(point->x), static_cast<float>(point->y)))];
     };
     SDL_SetWindowHitTest(impl_->window, test_point, impl_.get());
+}
+
+void Window::setFrameLook(const FrameLook& look) {
+    if (!impl_->window || look == impl_->look) return;
+    impl_->look = look;
+#ifdef _WIN32
+    HWND window = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(impl_->window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+    if (!window) return;
+    constexpr DWORD corner_attribute = 33;
+    DWORD corners = static_cast<DWORD>(look.corners == Corners::Square ? 1 : look.corners == Corners::Round ? 2 : look.corners == Corners::Small ? 3 : 0);
+    DwmSetWindowAttribute(window, corner_attribute, &corners, sizeof(corners));
+    MARGINS margins{0, 0, 0, look.shadow ? 1 : 0};
+    DwmExtendFrameIntoClientArea(window, &margins);
+#endif
 }
 
 void Window::waitClose() {

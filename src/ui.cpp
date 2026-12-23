@@ -1483,6 +1483,7 @@ Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer
 
 Ui::~Ui() {
     if (title_) window_.setFrame(nullptr);
+    window_.setFrameLook({});
 }
 
 void Ui::setFont(const Font& font, int size) {
@@ -1530,6 +1531,25 @@ void Ui::setTitleBar(NodePtr bar) {
     }
     layout();
     dirty_ = true;
+}
+
+Window::FrameLook Ui::frameLook() const {
+    using Corners = Window::Corners;
+    const Node& content = *root_->children.front();
+    Window::FrameLook out;
+    bool set = false;
+    float radius = 0;
+    for (const Length& length : content.look.radius) {
+        if (length.unit == Length::Unit::Auto) continue;
+        set = true;
+        radius = std::max(radius, content.resolve(length, kWidgetWidth, 0));
+    }
+    if (set)
+        out.corners = radius <= 0 ? Corners::Square : radius <= kSmallCorner ? Corners::Small : Corners::Round;
+    else if (title_)
+        out.corners = Corners::Round;
+    out.shadow = title_ && !content.look.no_shadow;
+    return out;
 }
 
 Window::FramePart Ui::framePart(float x, float y) {
@@ -1899,6 +1919,7 @@ void Ui::paint() {
             window_.setTextArea(c.x, c.y, c.width, c.height);
         }
     }
+    window_.setFrameLook(frameLook());
     list_.clear();
     const Node& content = *root_->children.front();
     TextStyle start = style_;

@@ -18,6 +18,8 @@ namespace cx::gui {
 struct FrameProbe {
     using Part = Window::FramePart;
     static Part at(Ui& ui, float x, float y) { return ui.framePart(x, y); }
+    using Corners = Window::Corners;
+    static bool looks(Ui& ui, Corners corners, bool shadow) { return ui.frameLook() == Window::FrameLook{corners, shadow}; }
 };
 }  // namespace cx::gui
 
@@ -204,6 +206,30 @@ static void testGradientCorners() {
         }
 }
 
+static void testFrameLook() {
+    using Corners = FrameProbe::Corners;
+    Window window("Look", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    auto check = [&](const char* css, Corners corners, bool shadow) {
+        CHECK(ui.setStyle(css));
+        ui.paint();
+        CHECK(FrameProbe::looks(ui, corners, shadow));
+    };
+    check("", Corners::System, false);
+    check("window { border-radius: 0; }", Corners::Square, false);
+    ui.setTitleBar(titleBar());
+    check("", Corners::Round, true);
+    check("window { border-radius: 0; }", Corners::Square, true);
+    check("window { border-radius: 4px; }", Corners::Small, true);
+    check("window { border-radius: 12px; }", Corners::Round, true);
+    check("window { box-shadow: none; }", Corners::Round, false);
+    check("window { box-shadow: none; box-shadow: 0 4px 12px black; }", Corners::Round, true);
+    check("window { --r: 0; border-radius: var(--r); box-shadow: none; }", Corners::Square, false);
+    ui.setTitleBar(nullptr);
+    check("", Corners::System, false);
+}
+
 static void testMenu() {
     Window window("Menu", 400, 300);
     Renderer renderer(window);
@@ -239,6 +265,7 @@ int main() {
     testEdges();
     testButtons();
     testMenu();
+    testFrameLook();
     testCloseIcon();
     testGradientCorners();
     std::printf(failed ? "%d checks failed\n" : "ok\n", failed);

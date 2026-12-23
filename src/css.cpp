@@ -713,7 +713,10 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     if (name == "box-shadow") {
         std::vector<Shadow> shadows;
         if (!parseShadows(value, shadows)) return nullptr;
-        return [shadows](Look& l, bool) { l.shadows = shadows; };
+        return [shadows](Look& l, bool) {
+            l.shadows = shadows;
+            l.no_shadow = shadows.empty();
+        };
     }
     if (name == "transition") {
         std::vector<Transition> transitions;

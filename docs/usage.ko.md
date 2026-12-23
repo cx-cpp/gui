@@ -174,6 +174,20 @@ titlebutton.close:hover { background: #d8452e; }
 | `titlebutton` | 창 버튼 세 개 |
 | `.minimize` `.maximize` `.close` | 창 버튼 하나 |
 
+창의 모서리와 그림자는 `window` 규칙으로 지정합니다.
+
+| 규칙 | 창 |
+|---|---|
+| `border-radius`를 지정하지 않음 | 둥근 모서리 |
+| `border-radius: 0` | 각진 모서리 |
+| `border-radius: 4px` 이하 | 조금 둥근 모서리 |
+| `border-radius`가 `4px`보다 큼 | 둥근 모서리 |
+| `box-shadow`를 지정하지 않음 | 그림자 있음 |
+| `box-shadow: none` | 그림자 없음 |
+
+모서리와 그림자는 Windows가 그리므로 다른 크기와 그림자 색은 적용되지 않습니다.
+둥근 모서리는 Windows 11부터 나옵니다. Linux와 macOS에서는 이 규칙을 무시합니다.
+
 ## 메뉴
 
 ```cpp

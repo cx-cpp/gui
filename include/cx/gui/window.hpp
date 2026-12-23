@@ -58,6 +58,13 @@ private:
     enum class FramePart { Content, Title, TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left };
     using FrameTest = std::function<FramePart(float x, float y)>;
     void setFrame(FrameTest test);
+    enum class Corners { System, Square, Small, Round };
+    struct FrameLook {
+        Corners corners = Corners::System;
+        bool shadow = false;
+        bool operator==(const FrameLook&) const = default;
+    };
+    void setFrameLook(const FrameLook& look);
     void* nativeHandle() const;
     struct Impl;
     std::unique_ptr<Impl> impl_;

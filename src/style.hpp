@@ -41,6 +41,7 @@ inline constexpr Color kCloseHover{196, 43, 28, 255};
 inline constexpr int kTitleIcon = 10;
 inline constexpr float kTitleButtonWidth = 46;
 inline constexpr float kTitleHeight = 34;
+inline constexpr float kSmallCorner = 4;
 inline constexpr float kFrameEdge = 5;
 inline constexpr float kFrameCorner = 12;
 inline constexpr Color kPanel{34, 37, 44, 255};

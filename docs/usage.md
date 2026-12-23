@@ -174,6 +174,20 @@ titlebutton.close:hover { background: #d8452e; }
 | `titlebutton` | All three window buttons |
 | `.minimize` `.maximize` `.close` | One window button |
 
+The corners and the shadow of the window are set in the `window` rule.
+
+| Rule | Window |
+|---|---|
+| `border-radius` not set | Round corners |
+| `border-radius: 0` | Square corners |
+| `border-radius: 4px` or less | Slightly round corners |
+| `border-radius` above `4px` | Round corners |
+| `box-shadow` not set | Shadow |
+| `box-shadow: none` | No shadow |
+
+Windows draws both, so other sizes and shadow colors are not used.
+Round corners need Windows 11. Linux and macOS ignore these rules.
+
 ## Menus
 
 ```cpp
