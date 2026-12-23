@@ -15,6 +15,7 @@ struct FileStamp {
 
 std::string findFile(const std::string& folder, const std::string& path);
 std::ifstream openFile(const std::string& path);
+std::string systemFont();
 FileStamp stampOf(const std::string& path);
 
 }  // namespace cx::gui

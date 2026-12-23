@@ -67,6 +67,19 @@ static void testFinds(const fs::path& here) {
     fs::remove_all(program / "cx_assets");
 }
 
+static void testDefaultFont() {
+    Font font;
+    CHECK(font.loadDefault());
+    CHECK(font.ok() && font.measure("Hello", 16) > 10);
+    Page p;
+    p.ui.add(button("a much longer button label than the fixed one", nullptr));
+    SDL_Event quit{};
+    quit.type = SDL_EVENT_QUIT;
+    SDL_PushEvent(&quit);
+    p.ui.run();
+    CHECK(!p.ui.drawList().texts().empty());
+}
+
 static void testWatch() {
     Page p;
     CHECK(!p.ui.watchStyle("live.css"));
@@ -99,6 +112,8 @@ static void testRun() {
         ++paints;
         return 0.0;
     });
+    Font none;
+    p.ui.setFont(none);
     CHECK(p.ui.watchStyle("run.css"));
     paints = 0;
     std::thread editor([] {
@@ -122,6 +137,7 @@ int main() {
     fs::create_directories(here);
     fs::current_path(here);
     testFinds(here);
+    testDefaultFont();
     testWatch();
     testRun();
     fs::current_path(before);

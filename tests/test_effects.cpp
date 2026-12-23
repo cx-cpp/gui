@@ -239,6 +239,8 @@ static void testRunSleepsAfterTransition() {
         return static_cast<double>(SDL_GetTicks());
     });
     ui.add(column(b()));
+    Font none;
+    ui.setFont(none);
     ui.setStyle("button{transition:all 200ms} button:hover{background:red}");
     int before = paints;
     std::thread sender([] {

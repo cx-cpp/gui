@@ -1689,6 +1689,12 @@ void Ui::close() { closed_ = true; }
 const DrawList& Ui::drawList() const { return list_; }
 
 void Ui::run() {
+    if (!style_.font) {
+        if (default_font_.loadDefault())
+            setFont(default_font_, style_.size);
+        else
+            std::fprintf(stderr, "cx::gui: %s\n", default_font_.error().c_str());
+    }
     paint();
     double painted = steadyTime();
     double aim_end = 0;

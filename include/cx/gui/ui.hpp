@@ -282,6 +282,7 @@ private:
     NodePtr root_;
     NodePtr bar_;
     DrawList list_;
+    Font default_font_;
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;

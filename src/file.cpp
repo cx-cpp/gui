@@ -2,8 +2,10 @@
 
 #include <SDL3/SDL_filesystem.h>
 
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <vector>
 
 namespace cx::gui {
 
@@ -49,6 +51,47 @@ std::ifstream openFile(const std::string& path) {
         return std::ifstream(toPath(path), std::ios::binary);
     } catch (const std::exception&) {
         return std::ifstream(path, std::ios::binary);
+    }
+}
+
+std::string systemFont() {
+    std::vector<fs::path> folders;
+    std::vector<const char*> names;
+    auto variable = [](const char* name) {
+        const char* value = std::getenv(name);
+        return std::string(value ? value : "");
+    };
+#if defined(_WIN32)
+    std::string windows = variable("WINDIR");
+    folders.push_back(toPath(windows.empty() ? "C:/Windows" : windows) / "Fonts");
+    names = {"malgun.ttf", "segoeui.ttf", "arial.ttf"};
+#elif defined(__APPLE__)
+    folders = {"/System/Library/Fonts", "/Library/Fonts"};
+    names = {"AppleSDGothicNeo.ttc", "AppleGothic.ttf", "Arial Unicode.ttf", "Helvetica.ttc", "Arial.ttf"};
+#else
+    std::string home = variable("HOME");
+    if (!home.empty()) folders.push_back(toPath(home) / ".local/share/fonts");
+    folders.push_back("/usr/local/share/fonts");
+    folders.push_back("/usr/share/fonts");
+    names = {"NotoSansKR-Regular.ttf",  "NotoSansKR-Regular.otf", "NotoSansCJKkr-Regular.otf", "NotoSansCJK-Regular.ttc", "NanumGothic.ttf",
+             "NotoSans-Regular.ttf", "DejaVuSans.ttf",         "LiberationSans-Regular.ttf"};
+#endif
+    std::size_t best = names.size();
+    fs::path found;
+    try {
+        for (const fs::path& folder : folders) {
+            std::error_code failed;
+            fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, failed);
+            for (; !failed && it != fs::recursive_directory_iterator(); it.increment(failed))
+                for (std::size_t i = 0; i < best; ++i)
+                    if (it->path().filename() == names[i] && isFile(it->path())) {
+                        best = i;
+                        found = it->path();
+                    }
+        }
+        return toText(found);
+    } catch (const std::exception&) {
+        return "";
     }
 }
 

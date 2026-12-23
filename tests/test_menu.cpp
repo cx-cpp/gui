@@ -642,6 +642,8 @@ static void testAimTimeout() {
     SDL_Event s = motion(110, 92);
     CHECK(SDL_PushEvent(&s));
     SDL_AddTimer(900, quitLater, nullptr);
+    Font none;
+    f.ui.setFont(none);
     f.ui.run();
     CHECK(!f.ui.aiming());
     CHECK(!has(f.ui.drawList().rects(), 164, 56, 160, 92));
@@ -668,6 +670,8 @@ static void testRun() {
     SDL_Event quit{};
     quit.type = SDL_EVENT_QUIT;
     push(quit);
+    Font none;
+    f.ui.setFont(none);
     f.ui.run();
     CHECK(f.news == 1);
     CHECK(f.ui.closed());
