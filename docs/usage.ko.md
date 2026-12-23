@@ -6,6 +6,7 @@
 - [창과 실행](#창과-실행)
 - [위젯](#위젯)
 - [배치](#배치)
+- [타이틀바](#타이틀바)
 - [메뉴](#메뉴)
 - [스타일](#스타일)
 - [폰트와 이미지](#폰트와-이미지)
@@ -73,6 +74,7 @@ ui.run();
 | `Ui` 함수 | 동작 |
 |---|---|
 | `add(widget)` | 창에 위젯을 추가 |
+| `setTitleBar(bar)` | 시스템 타이틀바를 대신할 타이틀바를 지정 |
 | `setMenuBar(bar)` | 메뉴바를 지정 |
 | `run()` | 창이 닫힐 때까지 실행 |
 | `close()` | `run()`을 종료 |
@@ -136,6 +138,41 @@ ui.add(row(
 | `row(widgets...)` | 왼쪽에서 오른쪽 |
 
 크기, 간격, 정렬은 [CSS](style.ko.md#배치-속성)로 지정합니다.
+
+## 타이틀바
+
+```cpp
+std::string search;
+
+ui.setTitleBar(titleBar(
+    image("assets/logo.png"),
+    label("My app"),
+    input("Search", search)));
+```
+
+| 코드 | 타이틀바 |
+|---|---|
+| `setTitleBar`를 사용하지 않음 | 시스템 타이틀바 |
+| `setTitleBar(titleBar())` | 창 제목이 있는 기본 모양 타이틀바 |
+| `setTitleBar(titleBar(widgets...))` | 직접 넣은 위젯이 있는 타이틀바 |
+| `setTitleBar(nullptr)` | 시스템 타이틀바로 되돌림 |
+
+최소화, 최대화, 닫기 버튼은 오른쪽에 자동으로 추가됩니다.
+`resizable`을 끄면 최대화 버튼이 없습니다.
+
+빈 곳이나 글자를 끌면 창이 움직입니다. 가장자리를 끌면 크기가 바뀝니다.
+
+```css
+titlebar { height: 40px; background: #12151c; color: white; }
+titlebutton:hover { background: #2a3140; }
+titlebutton.close:hover { background: #d8452e; }
+```
+
+| 선택자 | 대상 |
+|---|---|
+| `titlebar` | 타이틀바 전체 |
+| `titlebutton` | 창 버튼 세 개 |
+| `.minimize` `.maximize` `.close` | 창 버튼 하나 |
 
 ## 메뉴
 

@@ -39,7 +39,7 @@ button { background: #2563eb; }
 
 | Kind | Names |
 |---|---|
-| Types | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `menubar` `menu` `item` |
+| Types | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
 | States | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
 
 More specific selectors and `!important` take priority, as in CSS.

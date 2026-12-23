@@ -6,6 +6,7 @@ English | [한국어](usage.ko.md)
 - [Window and run](#window-and-run)
 - [Widgets](#widgets)
 - [Layout](#layout)
+- [Title bar](#title-bar)
 - [Menus](#menus)
 - [Style](#style)
 - [Fonts and images](#fonts-and-images)
@@ -73,6 +74,7 @@ Write the options in the order of the table.
 | `Ui` function | Effect |
 |---|---|
 | `add(widget)` | Adds a widget to the window |
+| `setTitleBar(bar)` | Replaces the system title bar |
 | `setMenuBar(bar)` | Sets the menu bar |
 | `run()` | Runs until the window closes |
 | `close()` | Ends `run()` |
@@ -136,6 +138,41 @@ ui.add(row(
 | `row(widgets...)` | Left to right |
 
 Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).
+
+## Title bar
+
+```cpp
+std::string search;
+
+ui.setTitleBar(titleBar(
+    image("assets/logo.png"),
+    label("My app"),
+    input("Search", search)));
+```
+
+| Code | Title bar |
+|---|---|
+| No `setTitleBar` | Title bar of the system |
+| `setTitleBar(titleBar())` | Built-in title bar with the window title |
+| `setTitleBar(titleBar(widgets...))` | Title bar with your widgets |
+| `setTitleBar(nullptr)` | Back to the title bar of the system |
+
+The minimize, maximize and close buttons are added on the right.
+Without `resizable`, there is no maximize button.
+
+Dragging an empty part or a label moves the window. Dragging an edge resizes it.
+
+```css
+titlebar { height: 40px; background: #12151c; color: white; }
+titlebutton:hover { background: #2a3140; }
+titlebutton.close:hover { background: #d8452e; }
+```
+
+| Selector | Target |
+|---|---|
+| `titlebar` | The whole bar |
+| `titlebutton` | All three window buttons |
+| `.minimize` `.maximize` `.close` | One window button |
 
 ## Menus
 

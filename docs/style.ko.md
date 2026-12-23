@@ -39,7 +39,7 @@ button { background: #2563eb; }
 
 | 구분 | 이름 |
 |---|---|
-| 종류 | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `menubar` `menu` `item` |
+| 종류 | `window` `column` `row` `label` `button` `checkbox` `input` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
 | 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
 
 CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.

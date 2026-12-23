@@ -197,6 +197,7 @@ NodePtr label(Parts&&... parts) {
     return makeLabel(std::move(list));
 }
 
+NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
 NodePtr separator();
@@ -220,6 +221,14 @@ template <class... Children>
 NodePtr row(Children... children) {
     static_assert((std::is_same_v<Children, NodePtr> && ...), "row() takes widgets");
     NodePtr node = makeRow();
+    (addChild(*node, std::move(children)), ...);
+    return node;
+}
+
+template <class... Children>
+NodePtr titleBar(Children... children) {
+    static_assert((std::is_same_v<Children, NodePtr> && ...), "titleBar() takes widgets");
+    NodePtr node = makeTitleBar();
     (addChild(*node, std::move(children)), ...);
     return node;
 }
@@ -250,6 +259,7 @@ public:
     void setFont(const Font& font, int size = 16);
     void setBoldFont(const Font& font);
     void add(NodePtr node);
+    void setTitleBar(NodePtr bar);
     void setMenuBar(NodePtr bar);
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
@@ -271,6 +281,7 @@ public:
     void setClock(std::function<double()> milliseconds);
 
 private:
+    friend struct FrameProbe;
     void layout();
     void setHover(Node* node);
     void setFocus(Node* node);
@@ -285,10 +296,12 @@ private:
     Node* pick(float x, float y);
     void activate(Node* node, bool from_overlay);
     void open(Node* node, bool from_overlay);
+    Window::FramePart framePart(float x, float y);
 
     Window& window_;
     Renderer& renderer_;
     NodePtr root_;
+    NodePtr title_;
     NodePtr bar_;
     DrawList list_;
     Font default_font_;

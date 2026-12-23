@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace cx::gui {
 
@@ -122,6 +123,8 @@ struct Window::Impl {
     std::string error;
     SDL_Cursor* cursors[13] = {};
     Cursor cursor = Cursor::Default;
+    bool borderless = false;
+    FrameTest frame;
 };
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
@@ -131,6 +134,7 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o)
         return;
     }
     impl_->video = true;
+    impl_->borderless = o.borderless;
 
     SDL_WindowFlags flags = 0;
     if (o.resizable) flags |= SDL_WINDOW_RESIZABLE;
@@ -167,6 +171,45 @@ Size Window::size() const {
     Size s;
     if (impl_->window) SDL_GetWindowSize(impl_->window, &s.width, &s.height);
     return s;
+}
+
+std::string Window::title() const { return impl_->window ? SDL_GetWindowTitle(impl_->window) : ""; }
+
+bool Window::resizable() const { return impl_->window && (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_RESIZABLE) != 0; }
+
+bool Window::maximized() const { return impl_->window && (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_MAXIMIZED) != 0; }
+
+void Window::minimize() {
+    if (impl_->window) SDL_MinimizeWindow(impl_->window);
+}
+
+void Window::toggleMaximize() {
+    if (!impl_->window) return;
+    if (maximized())
+        SDL_RestoreWindow(impl_->window);
+    else
+        SDL_MaximizeWindow(impl_->window);
+}
+
+void Window::setFrame(FrameTest test) {
+    if (!impl_->window) return;
+    impl_->frame = std::move(test);
+    if (!impl_->frame) {
+        SDL_SetWindowHitTest(impl_->window, nullptr, nullptr);
+        SDL_SetWindowBordered(impl_->window, !impl_->borderless);
+        return;
+    }
+    SDL_SetWindowBordered(impl_->window, false);
+    auto test_point = [](SDL_Window* window, const SDL_Point* point, void* data) {
+        static constexpr SDL_HitTestResult results[] = {
+            SDL_HITTEST_NORMAL,       SDL_HITTEST_DRAGGABLE,          SDL_HITTEST_RESIZE_TOPLEFT, SDL_HITTEST_RESIZE_TOP,        SDL_HITTEST_RESIZE_TOPRIGHT,
+            SDL_HITTEST_RESIZE_RIGHT, SDL_HITTEST_RESIZE_BOTTOMRIGHT, SDL_HITTEST_RESIZE_BOTTOM,  SDL_HITTEST_RESIZE_BOTTOMLEFT, SDL_HITTEST_RESIZE_LEFT,
+        };
+        const Impl& impl = *static_cast<const Impl*>(data);
+        if (!impl.frame || (SDL_GetWindowFlags(window) & SDL_WINDOW_FULLSCREEN)) return SDL_HITTEST_NORMAL;
+        return results[static_cast<std::size_t>(impl.frame(static_cast<float>(point->x), static_cast<float>(point->y)))];
+    };
+    SDL_SetWindowHitTest(impl_->window, test_point, impl_.get());
 }
 
 void Window::waitClose() {

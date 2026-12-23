@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 
@@ -1155,17 +1155,17 @@ bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path)
     return from(rule.selector.size() - 1, path.size() - 1);
 }
 
-void StyleSheet::apply(Node& root, Node* bar, Animation& clock) {
+void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& clock) {
     std::vector<const Node*> path;
     Variables none;
     applyTo(root, path, none, clock);
-    if (!bar) return;
+    if (bars.empty()) return;
     path.push_back(&root);
     Variables shared;
     for (const Rule* rule : matching(path))
         for (const Declaration& d : rule->declarations)
             if (!d.set && d.name.compare(0, 2, "--") == 0) shared[d.name] = d.value;
-    applyTo(*bar, path, shared, clock);
+    for (Node* bar : bars) applyTo(*bar, path, shared, clock);
 }
 
 std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path) const {

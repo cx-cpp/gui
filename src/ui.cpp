@@ -557,6 +557,122 @@ public:
     void paintBox(DrawList& list, const TextStyle& style) const override { drawBox(list, style, rect, std::nullopt, nullptr, border(), false); }
 };
 
+ImagePtr closeIcon(Color color) {
+    static std::vector<std::pair<Color, ImagePtr>> made;
+    for (const auto& [known, icon] : made)
+        if (known == color) return icon;
+    constexpr int size = 2 * kTitleIcon;
+    Image icon;
+    icon.id = nextImageId();
+    icon.width = icon.height = size;
+    icon.pixels.resize(size * size * 4);
+    for (int y = 0; y < size; ++y)
+        for (int x = 0; x < size; ++x) {
+            float away = static_cast<float>(std::min(std::abs(x - y), std::abs(x + y - size + 1))) / 1.41421356f;
+            float alpha = static_cast<float>(color.a) / 255 * std::clamp(1.6f - away, 0.f, 1.f);
+            unsigned char* p = &icon.pixels[static_cast<std::size_t>(y * size + x) * 4];
+            p[0] = static_cast<unsigned char>(static_cast<float>(color.r) * alpha);
+            p[1] = static_cast<unsigned char>(static_cast<float>(color.g) * alpha);
+            p[2] = static_cast<unsigned char>(static_cast<float>(color.b) * alpha);
+            p[3] = static_cast<unsigned char>(255 * alpha);
+        }
+    if (made.size() >= 32) made.erase(made.begin());
+    made.emplace_back(color, std::make_shared<const Image>(std::move(icon)));
+    return made.back().second;
+}
+
+class TitleButton : public Node {
+public:
+    enum class Kind { Minimize, Maximize, Close };
+
+    TitleButton(Kind kind, std::function<void()> on_click, std::function<bool()> maximized) : kind_(kind), on_click_(std::move(on_click)), maximized_(std::move(maximized)) {
+        names.push_back(kind == Kind::Minimize ? "minimize" : kind == Kind::Maximize ? "maximize" : "close");
+    }
+
+    const char* type() const override { return "titlebutton"; }
+
+    bool shades() const override { return true; }
+
+    std::optional<Color> background(const TextStyle& style) const override {
+        if (look.background) return shaded(*this, *look.background);
+        if (!hovered && !pressed) return std::nullopt;
+        if (kind_ == Kind::Close) return pressed ? pressShade(kCloseHover) : kCloseHover;
+        Color tint = textColor(style, false);
+        tint.a = pressed ? 50 : 30;
+        return tint;
+    }
+
+    void measure(const TextStyle&) override {
+        rect.width = kTitleButtonWidth;
+        rect.height = kTitleHeight;
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Color color = kind_ == Kind::Close && hovered && !look.background ? Color{255, 255, 255, 255} : textColor(style, disabled);
+        float size = static_cast<float>(kTitleIcon);
+        float x = std::round(rect.x + (rect.width - size) / 2);
+        float y = std::round(rect.y + (rect.height - size) / 2);
+        BoxShape outline{{0, 0, 0, 0}, {1, 1, 1, 1}};
+        if (kind_ == Kind::Close) {
+            list.image(x, y, size, size, closeIcon(color), ImagePlace{x, y, size, size, false, false}, BoxShape{});
+        } else if (kind_ == Kind::Minimize) {
+            list.rect(x, y + size / 2, size, 1, color);
+        } else if (maximized_()) {
+            list.box(x, y + 2, size - 2, size - 2, color, outline);
+            list.rect(x + 2, y, size - 2, 1, color);
+            list.rect(x + size - 1, y, 1, size - 2, color);
+        } else {
+            list.box(x, y, size, size, color, outline);
+        }
+    }
+
+    bool clickable() const override { return true; }
+
+    void click() override { on_click_(); }
+
+private:
+    Kind kind_;
+    std::function<void()> on_click_;
+    std::function<bool()> maximized_;
+};
+
+class TitleButtons : public Box {
+public:
+    TitleButtons() : Box("", true) {}
+
+    Edges defaultPadding() const override { return Edges{}; }
+
+    void measure(const TextStyle& style) override {
+        layout.column_gap = Length{0, Length::Unit::Px};
+        layout.align_items = Align::Stretch;
+        layout.align_self = Align::Stretch;
+        layout.margin[3] = Length{};
+        layout.shrink = 0;
+        Box::measure(style);
+    }
+};
+
+class TitleBar : public Box {
+public:
+    TitleBar() : Box("titlebar", true) {}
+
+    Edges defaultPadding() const override { return Edges{0, 0, 0, kBarPad}; }
+
+    std::optional<Color> background(const TextStyle&) const override { return look.background.value_or(kBar); }
+
+    void measure(const TextStyle& style) override {
+        if (layout.align_items == Align::Auto) layout.align_items = Align::Center;
+        Box::measure(style);
+    }
+
+    void fit(float width) {
+        rect.width = width;
+        float height = resolve(layout.height, -1, heightFor(width));
+        if (layout.max_height.unit != Length::Unit::Auto) height = std::min(height, resolve(layout.max_height, -1, height));
+        rect.height = std::round(std::max(height, resolve(layout.min_height, -1, 0)));
+    }
+};
+
 class Page : public Scroll {
 public:
     explicit Page(NodePtr content) : Scroll(0, std::move(content)) { margin_ = kPadding; }
@@ -1267,6 +1383,8 @@ NodePtr button(std::string label, std::function<void()> on_click) { return std::
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
 
+NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
+
 NodePtr makeMenuBar() { return std::make_unique<MenuBar>(); }
 
 NodePtr makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
@@ -1363,7 +1481,9 @@ Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer
     clock_ = steadyTime;
 }
 
-Ui::~Ui() = default;
+Ui::~Ui() {
+    if (title_) window_.setFrame(nullptr);
+}
 
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
@@ -1383,6 +1503,52 @@ void Ui::add(NodePtr node) {
     addChild(*root_->children.front(), std::move(node));
     layout();
     dirty_ = true;
+}
+
+void Ui::setTitleBar(NodePtr bar) {
+    setHover(nullptr);
+    pressed_ = nullptr;
+    if (focused_ && title_ && owns(*title_, focused_)) setFocus(nullptr);
+    if (bar && !dynamic_cast<TitleBar*>(bar.get())) {
+        NodePtr outer = makeTitleBar();
+        addChild(*outer, std::move(bar));
+        bar = std::move(outer);
+    }
+    title_ = std::move(bar);
+    if (title_) {
+        using Kind = TitleButton::Kind;
+        if (title_->children.empty()) addChild(*title_, label(window_.title()));
+        auto maximized = [this] { return window_.maximized(); };
+        NodePtr buttons = std::make_unique<TitleButtons>();
+        addChild(*buttons, std::make_unique<TitleButton>(Kind::Minimize, [this] { window_.minimize(); }, maximized));
+        if (window_.resizable()) addChild(*buttons, std::make_unique<TitleButton>(Kind::Maximize, [this] { window_.toggleMaximize(); }, maximized));
+        addChild(*buttons, std::make_unique<TitleButton>(Kind::Close, [this] { close(); }, maximized));
+        addChild(*title_, std::move(buttons));
+        window_.setFrame([this](float x, float y) { return framePart(x, y); });
+    } else {
+        window_.setFrame(nullptr);
+    }
+    layout();
+    dirty_ = true;
+}
+
+Window::FramePart Ui::framePart(float x, float y) {
+    using Part = Window::FramePart;
+    if (!title_ || pressed_) return Part::Content;
+    if (window_.resizable() && !window_.maximized()) {
+        Size view = window_.size();
+        float right = static_cast<float>(view.width) - x;
+        float bottom = static_cast<float>(view.height) - y;
+        if (std::min({x, y, right, bottom}) < kFrameEdge) {
+            if (y < kFrameCorner && x < kFrameCorner) return Part::TopLeft;
+            if (y < kFrameCorner && right < kFrameCorner) return Part::TopRight;
+            if (bottom < kFrameCorner && x < kFrameCorner) return Part::BottomLeft;
+            if (bottom < kFrameCorner && right < kFrameCorner) return Part::BottomRight;
+            return y < kFrameEdge ? Part::Top : bottom < kFrameEdge ? Part::Bottom : x < kFrameEdge ? Part::Left : Part::Right;
+        }
+    }
+    if (popupOpen() || !title_->rect.contains(x, y) || title_->hit(x, y)) return Part::Content;
+    return Part::Title;
 }
 
 void Ui::setMenuBar(NodePtr bar) {
@@ -1444,19 +1610,29 @@ void Ui::layout() {
     Size view = window_.size();
     Node& content = *root_->children.front();
     root_->updateEnabled(true);
+    if (title_) title_->updateEnabled(true);
     if (bar_) bar_->updateEnabled(true);
     animation_.now = clock_();
     if (style_.font == &default_font_ && !style_.bold_font && !bold_tried_ && sheet_->bold()) {
         bold_tried_ = true;
         if (default_bold_.loadDefault(true)) style_.bold_font = &default_bold_;
     }
-    sheet_->apply(content, bar_.get(), animation_);
+    std::vector<Node*> bars;
+    if (title_) bars.push_back(title_.get());
+    if (bar_) bars.push_back(bar_.get());
+    sheet_->apply(content, bars, animation_);
     TextStyle base = content.styled(style_);
+    if (title_ && !title_->layout.hidden) {
+        title_->prepare(base);
+        static_cast<TitleBar&>(*title_).fit(static_cast<float>(view.width));
+        title_->place(0, 0);
+        top = title_->rect.height;
+    }
     if (bar_) {
         bar_->prepare(base);
-        bar_->place(0, 0);
+        bar_->place(0, top);
         bar_->rect.width = static_cast<float>(view.width);
-        top = bar_->rect.height;
+        top += bar_->rect.height;
         bar_->layoutOverlay(style_, view);
     }
     auto& page = static_cast<Page&>(*root_);
@@ -1472,6 +1648,7 @@ Node* Ui::pick(float x, float y) {
         if (Node* title = bar_->hit(x, y)) return title;
         if (bar_->hasOpenPopup()) return nullptr;
     }
+    if (title_ && title_->rect.contains(x, y)) return title_->hit(x, y);
     return root_->hit(x, y);
 }
 
@@ -1521,11 +1698,12 @@ void Ui::setFocus(Node* node) {
 }
 
 void Ui::dropLostFocus() {
-    if (focused_ && !reachable(*root_, focused_)) setFocus(nullptr);
+    if (focused_ && !reachable(*root_, focused_) && !(title_ && reachable(*title_, focused_))) setFocus(nullptr);
 }
 
 bool Ui::focusNext(bool backwards) {
     std::vector<Node*> nodes;
+    if (title_) collectFocusable(*title_, nodes);
     collectFocusable(*root_, nodes);
     if (nodes.empty()) return false;
     std::size_t count = nodes.size();
@@ -1615,7 +1793,7 @@ void Ui::handle(const Event& e) {
             if (focused_ && focused_->commit()) window_.clearComposition();
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
-                    if (owns(*root_, node)) {
+                    if (owns(*root_, node) || (title_ && owns(*title_, node))) {
                         if (!dynamic_cast<Scroll*>(node)) setFocus(node->focusable() ? node : nullptr);
                         node->press(e.x, e.y, e.clicks, e.shift);
                     }
@@ -1684,6 +1862,8 @@ void Ui::updateCursor() {
             path.push_back(menu);
         else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
             findPath(*bar_, mouse_x_, mouse_y_, path);
+        else if (title_ && title_->rect.contains(mouse_x_, mouse_y_))
+            findPath(*title_, mouse_x_, mouse_y_, path);
         else if (!popupOpen())
             findPath(*root_, mouse_x_, mouse_y_, path);
     }
@@ -1698,7 +1878,7 @@ void Ui::updateCursor() {
     window_.setCursor(next);
 }
 
-bool Ui::changed() const { return dirty_ || root_->needsPaint() || (bar_ && bar_->needsPaint()); }
+bool Ui::changed() const { return dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint()); }
 
 bool Ui::needsRedraw() const { return animation_.active || changed(); }
 
@@ -1737,6 +1917,7 @@ void Ui::paint() {
         list_.image(0, 0, width, height, content.look.image, placeImage(*content.look.image, content.look.image_fit, 0, 0, width, height), BoxShape{});
     }
     root_->paint(list_, start);
+    if (title_) title_->draw(list_, base);
     if (bar_) {
         bar_->draw(list_, base);
         bar_->paintOverlay(list_, base);
@@ -1749,6 +1930,7 @@ void Ui::paint() {
     renderer_.draw(list_);
     renderer_.show();
     root_->synced();
+    if (title_) title_->synced();
     if (bar_) bar_->synced();
     dirty_ = false;
     updateCursor();

@@ -3,6 +3,8 @@
 English | [한국어](examples.ko.md)
 
 - [Run the examples](#run-the-examples)
+- [Player](#player)
+- [Showcase](#showcase)
 - [Memo](#memo)
 - [Empty window](#empty-window)
 
@@ -19,8 +21,37 @@ With MinGW on Windows, add `-G "MinGW Makefiles"` to the third command.
 
 | Example | Windows (MinGW) | Linux |
 |---|---|---|
-| Memo | `.\build\cx_gui_example_memo.exe` | `./build/cx_gui_example_memo` |
+| Player | `.\build\examples\player\cx_gui_example_player.exe` | `./build/examples/player/cx_gui_example_player` |
+| Showcase | `.\build\examples\showcase\cx_gui_example_showcase.exe` | `./build/examples/showcase/cx_gui_example_showcase` |
+| Memo | `.\build\examples\memo\cx_gui_example_memo.exe` | `./build/examples/memo/cx_gui_example_memo` |
 | Empty window | `.\build\cx_gui_example_window.exe` | `./build/cx_gui_example_window` |
+
+## Player
+
+The window of a music player with its own title bar. It does not play sound.
+
+![Music player example](images/player.png)
+
+| File | Contents |
+|---|---|
+| [main.cpp](../examples/player/main.cpp) | Title bar, cards and list |
+| [style.css](../examples/player/assets/style.css) | Style of the whole window |
+
+## Showcase
+
+Shows most of the widgets in one window. The View menu switches between two CSS files.
+
+![Showcase with the dark style](images/showcase-dark.png)
+
+![Showcase with the light style](images/showcase-light.png)
+
+| File | Contents |
+|---|---|
+| [main.cpp](../examples/showcase/main.cpp) | Widgets, menus and shortcuts |
+| [dark.css](../examples/showcase/assets/dark.css) | Dark style |
+| [light.css](../examples/showcase/assets/light.css) | Light style |
+
+The two CSS files differ only in the color variables at the top.
 
 ## Memo
 

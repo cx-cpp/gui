@@ -7,17 +7,18 @@ English | [한국어](README.ko.md)
 Widgets are declared once and stay connected to your variables.
 The window is redrawn only when something on screen changes, and the program sleeps while nothing happens.
 
-The look is written in CSS syntax. The library does not include a browser, HTML or JavaScript.
+The look is written in CSS syntax.
 
-![Memo example](docs/images/memo.png)
+![Music player example](docs/images/player.png)
 
-The code of this window is in [Examples](docs/examples.md#memo).
+The code of this window is in [Examples](docs/examples.md#player).
 
 ## Features
 
 | Feature | Scope |
 |---|---|
 | Widgets | Label, button, checkbox, single-line text input, image, scroll area |
+| Title bar | System title bar, or one built from widgets |
 | Menus | Menu bar, submenus, check items, item lists, shortcuts |
 | Layout | Rows and columns with CSS flexbox properties |
 | Style | CSS selectors, variables, gradients, shadows, transitions |

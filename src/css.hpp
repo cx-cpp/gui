@@ -16,7 +16,7 @@ class StyleSheet {
 public:
     void parse(const std::string& css);
     void setFolder(const std::string& folder) { folder_ = folder; }
-    void apply(Node& root, Node* bar, Animation& clock);
+    void apply(Node& root, const std::vector<Node*>& bars, Animation& clock);
     bool animates() const { return animates_; }
     bool bold() const { return bold_; }
     const std::string& errors() const { return errors_; }

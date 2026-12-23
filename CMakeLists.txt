@@ -36,10 +36,13 @@ if(CX_GUI_BUILD_EXAMPLES)
   add_executable(cx_gui_example_window examples/window.cpp)
   target_link_libraries(cx_gui_example_window PRIVATE cx::gui)
 
-  add_executable(cx_gui_example_memo examples/memo/main.cpp)
-  target_link_libraries(cx_gui_example_memo PRIVATE cx::gui)
-  add_custom_command(TARGET cx_gui_example_memo POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/examples/memo/assets $<TARGET_FILE_DIR:cx_gui_example_memo>/assets)
+  foreach(example memo player showcase)
+    add_executable(cx_gui_example_${example} examples/${example}/main.cpp)
+    target_link_libraries(cx_gui_example_${example} PRIVATE cx::gui)
+    set_target_properties(cx_gui_example_${example} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/${example})
+    add_custom_command(TARGET cx_gui_example_${example} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/examples/${example}/assets $<TARGET_FILE_DIR:cx_gui_example_${example}>/assets)
+  endforeach()
 endif()
 
 option(CX_GUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
@@ -104,6 +107,11 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_wrap PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME wrap COMMAND cx_gui_test_wrap)
   set_tests_properties(wrap PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+  add_executable(cx_gui_test_title tests/test_title.cpp)
+  target_link_libraries(cx_gui_test_title PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME title COMMAND cx_gui_test_title)
+  set_tests_properties(title PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
   add_executable(cx_gui_test_look tests/test_look.cpp)
   target_link_libraries(cx_gui_test_look PRIVATE cx::gui SDL3::SDL3)

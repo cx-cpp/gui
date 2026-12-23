@@ -3,6 +3,8 @@
 [English](examples.md) | 한국어
 
 - [예제 실행](#예제-실행)
+- [플레이어](#플레이어)
+- [쇼케이스](#쇼케이스)
 - [메모](#메모)
 - [빈 창](#빈-창)
 
@@ -19,8 +21,37 @@ Windows에서 MinGW를 사용하면 세 번째 명령에 `-G "MinGW Makefiles"`�
 
 | 예제 | Windows (MinGW) | Linux |
 |---|---|---|
-| 메모 | `.\build\cx_gui_example_memo.exe` | `./build/cx_gui_example_memo` |
+| 플레이어 | `.\build\examples\player\cx_gui_example_player.exe` | `./build/examples/player/cx_gui_example_player` |
+| 쇼케이스 | `.\build\examples\showcase\cx_gui_example_showcase.exe` | `./build/examples/showcase/cx_gui_example_showcase` |
+| 메모 | `.\build\examples\memo\cx_gui_example_memo.exe` | `./build/examples/memo/cx_gui_example_memo` |
 | 빈 창 | `.\build\cx_gui_example_window.exe` | `./build/cx_gui_example_window` |
+
+## 플레이어
+
+직접 꾸민 타이틀바가 있는 음악 플레이어 창입니다. 소리는 재생하지 않습니다.
+
+![음악 플레이어 예제](images/player.png)
+
+| 파일 | 내용 |
+|---|---|
+| [main.cpp](../examples/player/main.cpp) | 타이틀바, 카드, 목록 |
+| [style.css](../examples/player/assets/style.css) | 창 전체의 스타일 |
+
+## 쇼케이스
+
+대부분의 위젯을 창 하나에 보여 줍니다. View 메뉴로 CSS 파일 두 개를 바꿔 적용합니다.
+
+![어두운 스타일의 쇼케이스](images/showcase-dark.png)
+
+![밝은 스타일의 쇼케이스](images/showcase-light.png)
+
+| 파일 | 내용 |
+|---|---|
+| [main.cpp](../examples/showcase/main.cpp) | 위젯, 메뉴, 단축키 |
+| [dark.css](../examples/showcase/assets/dark.css) | 어두운 스타일 |
+| [light.css](../examples/showcase/assets/light.css) | 밝은 스타일 |
+
+두 CSS 파일은 위쪽의 색 변수만 다릅니다.
 
 ## 메모
 
