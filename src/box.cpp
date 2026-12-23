@@ -150,6 +150,7 @@ Box::Result Box::flex(float width, float height, Fit fit) const {
         float broken = row ? std::min(floor, n.broken_width) : floor;
         if (n.layout.basis.unit != Unit::Auto) item.base = n.resolve(n.layout.basis, room, item.base);
         const Length& low = row ? n.layout.min_width : n.layout.min_height;
+        if (row && inner_w >= 0 && !layout.wrap && n.layout.basis.unit != Unit::Auto) floor = broken;
         item.low = low.unit == Unit::Auto ? floor : n.resolve(low, room, 0);
         item.high = n.resolve(row ? n.layout.max_width : n.layout.max_height, room, kHuge);
         item.low = low.unit == Unit::Auto ? std::min(item.low, item.high) : item.low;

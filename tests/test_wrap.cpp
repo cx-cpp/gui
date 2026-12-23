@@ -127,6 +127,15 @@ static void testLongWordInRow() {
         if (line[0] == 'a') joined += line;
     CHECK(joined == word);
 
+    int roomy = static_cast<int>(wide(word)) + 20 + 100;
+    View equal(row(column(label(word)), column(label("two words"))), css, roomy, 300);
+    CHECK(near(equal.root->children[0]->rect.width, static_cast<float>(roomy) / 2));
+    CHECK(near(equal.root->children[1]->rect.width, static_cast<float>(roomy) / 2));
+    View buttons(row(column(button("a wide button that stays whole", nullptr)), column(label("a"))), "column{flex:1}", 260, 300);
+    CHECK(near(buttons.root->children[0]->rect.width, wide("a wide button that stays whole") + 24));
+    View lines(row(column(label(word)), column(label("two words"))), css + "row{flex-wrap:wrap}", roomy, 300);
+    CHECK(near(lines.root->children[0]->rect.y, 0) && lines.root->children[0]->rect.width >= wide(word));
+
     View pair(row(label("Name"), label(word)), "", 200, 300);
     CHECK(pair.lines()[0] == "Name");
     CHECK(near(pair.root->children[0]->rect.width, wide("Name")));
