@@ -9,6 +9,7 @@
 
 #include "color.hpp"
 #include "cx/gui/ui.hpp"
+#include "file.hpp"
 #include "image.hpp"
 #include "motion.hpp"
 #include "style.hpp"

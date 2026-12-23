@@ -5,11 +5,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
-#include <fstream>
 #include <iterator>
 
 #include "box.hpp"
 #include "css.hpp"
+#include "file.hpp"
 #include "image.hpp"
 #include "motion.hpp"
 #include "style.hpp"
@@ -1264,9 +1264,18 @@ NodePtr style(const std::string& names, NodePtr widget) {
     return widget;
 }
 
+struct StyleWatch {
+    std::string path;
+    FileStamp loaded;
+    FileStamp seen;
+    double next = 0;
+};
+
 namespace {
 
 constexpr double kFrameMs = 16;
+constexpr double kWatchMs = 500;
+constexpr double kSettleMs = 100;
 
 double steadyTime() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
@@ -1327,16 +1336,37 @@ bool Ui::setStyle(const std::string& css) {
 }
 
 bool Ui::loadStyle(const std::string& path) {
-    std::ifstream file(path, std::ios::binary);
+    std::string found = findFile("", path);
+    std::ifstream file = openFile(found);
     if (!file) {
         style_error_ = "cannot open the style file: " + path;
         return false;
     }
-    std::size_t slash = path.find_last_of("/\\");
-    sheet_->setFolder(slash == std::string::npos ? "" : path.substr(0, slash + 1));
+    std::size_t slash = found.find_last_of("/\\");
+    sheet_->setFolder(slash == std::string::npos ? "" : found.substr(0, slash + 1));
     bool ok = setStyle(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
     sheet_->setFolder("");
     return ok;
+}
+
+bool Ui::watchStyle(const std::string& path) {
+    watch_ = std::make_unique<StyleWatch>();
+    watch_->path = path;
+    watch_->loaded = watch_->seen = stampOf(findFile("", path));
+    watch_->next = steadyTime() + kWatchMs;
+    return loadStyle(path);
+}
+
+bool Ui::checkStyle() {
+    if (!watch_ || steadyTime() < watch_->next) return false;
+    FileStamp now = stampOf(findFile("", watch_->path));
+    bool settled = now == watch_->seen;
+    watch_->seen = now;
+    watch_->next = steadyTime() + (settled ? kWatchMs : kSettleMs);
+    if (!settled || !now.exists || now == watch_->loaded) return false;
+    watch_->loaded = now;
+    if (!loadStyle(watch_->path)) std::fprintf(stderr, "cx::gui: %s\n%s\n", watch_->path.c_str(), style_error_.c_str());
+    return true;
 }
 
 const std::string& Ui::styleError() const { return style_error_; }
@@ -1668,6 +1698,10 @@ void Ui::run() {
         double wait = -1;
         if (aiming_) wait = std::max(0.0, aim_end - now);
         if (animation_.active) wait = std::min(aiming_ ? wait : kFrameMs, std::max(0.0, painted + kFrameMs - now));
+        if (watch_) {
+            double check = std::max(0.0, watch_->next - now);
+            wait = wait < 0 ? check : std::min(wait, check);
+        }
         if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {
             handle(e);
             while (!closed_ && window_.pollEvent(e)) handle(e);
@@ -1678,6 +1712,7 @@ void Ui::run() {
             stopAiming();
         }
         if (closed_) break;
+        checkStyle();
         if (changed() || (animation_.active && steadyTime() >= painted + kFrameMs)) {
             paint();
             painted = steadyTime();

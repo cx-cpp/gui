@@ -137,6 +137,7 @@ public:
 };
 
 class StyleSheet;
+struct StyleWatch;
 
 NodePtr makeColumn();
 NodePtr makeRow();
@@ -243,6 +244,8 @@ public:
     void setMenuBar(NodePtr bar);
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
+    bool watchStyle(const std::string& path);
+    bool checkStyle();
     const std::string& styleError() const;
     void run();
 
@@ -292,6 +295,7 @@ private:
     Animation animation_;
     std::function<double()> clock_;
     std::unique_ptr<StyleSheet> sheet_;
+    std::unique_ptr<StyleWatch> watch_;
     std::string style_error_;
     bool dirty_ = true;
     bool closed_ = false;

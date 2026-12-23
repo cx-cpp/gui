@@ -1,14 +1,12 @@
 #include "image.hpp"
 
-#include <SDL3/SDL_filesystem.h>
-
 #include <algorithm>
 #include <exception>
-#include <filesystem>
-#include <fstream>
 #include <iterator>
 #include <limits>
 #include <map>
+
+#include "file.hpp"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -29,22 +27,8 @@ namespace cx::gui {
 
 namespace {
 
-namespace fs = std::filesystem;
-
-fs::path toPath(const std::string& text) { return fs::path(std::u8string(text.begin(), text.end())); }
-
-std::string toText(const fs::path& path) {
-    std::u8string text = path.u8string();
-    return std::string(text.begin(), text.end());
-}
-
-bool isFile(const fs::path& path) {
-    std::error_code ignored;
-    return fs::is_regular_file(path, ignored);
-}
-
 ImagePtr decode(const std::string& path, std::string& error) {
-    std::ifstream file(toPath(path), std::ios::binary);
+    std::ifstream file = openFile(path);
     if (!file) {
         error = "cannot open the image: " + path;
         return nullptr;
@@ -79,19 +63,6 @@ float lengthOf(const Length& length, float parent, float fallback) {
 }
 
 }  // namespace
-
-std::string findFile(const std::string& folder, const std::string& path) {
-    try {
-        fs::path wanted = toPath(path);
-        if (wanted.empty() || wanted.is_absolute()) return path;
-        if (!folder.empty() && isFile(toPath(folder) / wanted)) return toText(toPath(folder) / wanted);
-        if (isFile(wanted)) return path;
-        const char* program = SDL_GetBasePath();
-        if (program && isFile(toPath(program) / wanted)) return toText(toPath(program) / wanted);
-    } catch (const std::exception&) {
-    }
-    return path;
-}
 
 ImagePtr loadImage(const std::string& path, std::string& error) {
     static std::map<std::string, std::weak_ptr<const Image>> loaded;
