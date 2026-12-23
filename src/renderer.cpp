@@ -138,6 +138,46 @@ void blur(std::vector<float>& mask, int width, int height, int radius) {
     }
 }
 
+struct Span {
+    int left = 0;
+    int top = 0;
+    int right = 0;
+    int bottom = 0;
+    std::uint8_t cover = 255;
+};
+
+std::vector<Span> makeSpans(int width, int height, const int (&radius)[4]) {
+    std::vector<Span> out;
+    int top = std::max(radius[0], radius[1]);
+    int bottom = std::max(radius[2], radius[3]);
+    auto row = [&](int y) {
+        int left_part = std::min(width, std::max(y < radius[0] ? radius[0] : 0, y >= height - radius[3] ? radius[3] : 0));
+        int right_part = std::max(left_part, width - std::max(y < radius[1] ? radius[1] : 0, y >= height - radius[2] ? radius[2] : 0));
+        Span now{0, y, 0, y + 1, 0};
+        auto add = [&](int from, int to, std::uint8_t cover) {
+            if (to <= from) return;
+            if (cover != now.cover) {
+                if (now.cover && now.right > now.left) out.push_back(now);
+                now.left = from;
+                now.cover = cover;
+            }
+            now.right = to;
+        };
+        for (int x = 0; x < left_part; ++x) add(x, x + 1, boxCoverage(width, height, radius, x, y));
+        add(left_part, right_part, 255);
+        for (int x = right_part; x < width; ++x) add(x, x + 1, boxCoverage(width, height, radius, x, y));
+        if (now.cover && now.right > now.left) out.push_back(now);
+    };
+    int low = std::min(top, height);
+    int high = std::max(low, height - bottom);
+    for (int y = 0; y < low; ++y) row(y);
+    if (high > low) out.push_back({0, low, width, high, 255});
+    for (int y = high; y < height; ++y) row(y);
+    return out;
+}
+
+constexpr float kMinTile = 128;
+constexpr std::size_t kMaxSpans = 64;
 constexpr float kMaxBlur = 200;
 constexpr float kMaxOffset = 2000;
 constexpr int kMaxShadowSize = 4096;
@@ -275,6 +315,156 @@ struct Renderer::Impl {
             for (int i = 2; i < static_cast<int>(points.size()); ++i) order.insert(order.end(), {0, i - 1, i});
             SDL_RenderGeometry(renderer, texture, points.data(), static_cast<int>(points.size()), order.data(), static_cast<int>(order.size()));
         }
+    }
+
+    struct ImageTexture {
+        std::weak_ptr<const Image> image;
+        SDL_Texture* texture = nullptr;
+    };
+
+    std::map<std::array<int, 4>, ImageTexture> images;
+    std::map<std::array<int, 6>, std::vector<Span>> spans;
+
+    void clearImages(bool all) {
+        for (auto it = images.begin(); it != images.end();) {
+            if (!all && !it->second.image.expired()) {
+                ++it;
+                continue;
+            }
+            if (it->second.texture) SDL_DestroyTexture(it->second.texture);
+            it = images.erase(it);
+        }
+    }
+
+    SDL_Texture* makeImage(const Image& image, int level, int across, int down) {
+        int w = image.width;
+        int h = image.height;
+        std::vector<unsigned char> smaller;
+        const unsigned char* from = image.pixels.data();
+        for (int step = 0; step < level; ++step) {
+            int nw = (w + 1) / 2;
+            int nh = (h + 1) / 2;
+            std::vector<unsigned char> next(static_cast<std::size_t>(nw) * static_cast<std::size_t>(nh) * 4);
+            unsigned char* to = next.data();
+            for (int y = 0; y < nh; ++y) {
+                const unsigned char* a = from + static_cast<std::ptrdiff_t>(2 * y) * w * 4;
+                const unsigned char* b = from + static_cast<std::ptrdiff_t>(std::min(2 * y + 1, h - 1)) * w * 4;
+                for (int x = 0; x < nw; ++x) {
+                    int l = 8 * x;
+                    int r = std::min(2 * x + 1, w - 1) * 4;
+                    for (int k = 0; k < 4; ++k) *to++ = static_cast<unsigned char>((a[l + k] + a[r + k] + b[l + k] + b[r + k] + 2) / 4);
+                }
+            }
+            smaller = std::move(next);
+            from = smaller.data();
+            w = nw;
+            h = nh;
+        }
+        SDL_Surface* surface = SDL_CreateSurface(w * across, h * down, SDL_PIXELFORMAT_RGBA32);
+        if (!surface) return nullptr;
+        std::size_t line_size = static_cast<std::size_t>(w) * 4;
+        for (int y = 0; y < h * down; ++y)
+            for (int x = 0; x < across; ++x)
+                std::copy_n(from + static_cast<std::size_t>(y % h) * line_size, line_size,
+                            static_cast<unsigned char*>(surface->pixels) + static_cast<std::ptrdiff_t>(y) * surface->pitch + static_cast<std::size_t>(x) * line_size);
+        SDL_Texture* texture = SDL_CreateTextureFromSurface(renderer, surface);
+        SDL_DestroySurface(surface);
+        if (texture) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        return texture;
+    }
+
+    void drawImage(const RectCommand& c) {
+        const Image& image = *c.image;
+        ImagePlace p = c.place;
+        int left = static_cast<int>(std::floor(c.x + 0.5f));
+        int top = static_cast<int>(std::floor(c.y + 0.5f));
+        int width = static_cast<int>(std::floor(c.x + c.width + 0.5f)) - left;
+        int height = static_cast<int>(std::floor(c.y + c.height + 0.5f)) - top;
+        if (width <= 0 || height <= 0 || !(p.width > 0.01f) || !(p.height > 0.01f)) return;
+
+        auto snap = [](float& at, float& size, float from, float room, bool repeat) {
+            float end = at + size;
+            bool starts = std::abs(at - from) < 1;
+            bool ends = std::abs(end - from - room) < 1;
+            if (repeat && !(starts && ends)) return;
+            if (starts) at = from;
+            if (ends) end = from + room;
+            size = end - at;
+        };
+        snap(p.x, p.width, static_cast<float>(left), static_cast<float>(width), p.repeat_x);
+        snap(p.y, p.height, static_cast<float>(top), static_cast<float>(height), p.repeat_y);
+
+        int most = static_cast<int>(SDL_GetNumberProperty(SDL_GetRendererProperties(renderer), SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0));
+        if (most <= 0) most = 16384;
+        int level = 0;
+        int tw = image.width;
+        int th = image.height;
+        while ((tw > 1 || th > 1) && (tw > most || th > most || (static_cast<float>(tw) >= 2 * p.width && static_cast<float>(th) >= 2 * p.height))) {
+            tw = (tw + 1) / 2;
+            th = (th + 1) / 2;
+            ++level;
+        }
+        auto copies = [&](bool repeat, float size, int pixels) {
+            if (!repeat || size >= kMinTile) return 1;
+            return std::clamp(static_cast<int>(std::ceil(kMinTile / size)), 1, std::max(1, std::min(most, 2048) / pixels));
+        };
+        int across = copies(p.repeat_x, p.width, tw);
+        int down = copies(p.repeat_y, p.height, th);
+        p.width *= static_cast<float>(across);
+        p.height *= static_cast<float>(down);
+
+        auto [found, added] = images.try_emplace({static_cast<int>(image.id), level, across, down});
+        if (added) found->second = ImageTexture{c.image, makeImage(image, level, across, down)};
+        SDL_Texture* texture = found->second.texture;
+        if (!texture) return;
+
+        int radius[4];
+        fitRadii(c.shape.radius, width, height, radius);
+        std::array<int, 6> key{width, height, radius[0], radius[1], radius[2], radius[3]};
+        auto shape = spans.find(key);
+        if (shape == spans.end()) {
+            if (spans.size() >= kMaxSpans) spans.clear();
+            shape = spans.emplace(key, makeSpans(width, height, radius)).first;
+        }
+
+        float x0 = static_cast<float>(left);
+        float y0 = static_cast<float>(top);
+        auto range = [](bool repeat, float at, float size, float from, float room, int& first, int& last) {
+            first = repeat ? static_cast<int>(std::floor((from - at) / size)) : 0;
+            last = repeat ? static_cast<int>(std::ceil((from + room - at) / size)) : 1;
+        };
+        int first_x = 0, last_x = 0, first_y = 0, last_y = 0;
+        range(p.repeat_x, p.x, p.width, x0, static_cast<float>(width), first_x, last_x);
+        range(p.repeat_y, p.y, p.height, y0, static_cast<float>(height), first_y, last_y);
+
+        std::vector<SDL_Vertex> points;
+        std::vector<int> order;
+        auto flush = [&] {
+            if (!order.empty()) SDL_RenderGeometry(renderer, texture, points.data(), static_cast<int>(points.size()), order.data(), static_cast<int>(order.size()));
+            points.clear();
+            order.clear();
+        };
+        for (int ty = first_y; ty < last_y; ++ty)
+            for (int tx = first_x; tx < last_x; ++tx) {
+                float px = p.x + static_cast<float>(tx) * p.width;
+                float py = p.y + static_cast<float>(ty) * p.height;
+                for (const Span& s : shape->second) {
+                    float l = std::max(px, x0 + static_cast<float>(s.left));
+                    float r = std::min(px + p.width, x0 + static_cast<float>(s.right));
+                    float t = std::max(py, y0 + static_cast<float>(s.top));
+                    float b = std::min(py + p.height, y0 + static_cast<float>(s.bottom));
+                    if (r <= l || b <= t) continue;
+                    float a = static_cast<float>(s.cover) / 255 * c.opacity;
+                    SDL_FColor color{a, a, a, a};
+                    auto part = [](float v, float from, float size) { return std::clamp((v - from) / size, 0.f, 1.f); };
+                    float ul = part(l, px, p.width), ur = part(r, px, p.width), vt = part(t, py, p.height), vb = part(b, py, p.height);
+                    int at = static_cast<int>(points.size());
+                    points.insert(points.end(), {{{l, t}, color, {ul, vt}}, {{r, t}, color, {ur, vt}}, {{r, b}, color, {ur, vb}}, {{l, b}, color, {ul, vb}}});
+                    order.insert(order.end(), {at, at + 1, at + 2, at, at + 2, at + 3});
+                    if (points.size() > 40000) flush();
+                }
+            }
+        flush();
     }
 
     void drawShadow(const RectCommand& c) {
@@ -507,6 +697,7 @@ Renderer::Renderer(const Window& window) : impl_(std::make_unique<Impl>()) {
 Renderer::~Renderer() {
     impl_->clearCorners();
     impl_->clearShadows();
+    impl_->clearImages(true);
     for (auto& entry : impl_->glyphs)
         if (entry.second.texture) SDL_DestroyTexture(entry.second.texture);
     if (impl_->renderer) SDL_DestroyRenderer(impl_->renderer);
@@ -525,6 +716,7 @@ void Renderer::fill(int r, int g, int b, int a) {
 
 void Renderer::draw(const DrawList& list) {
     if (!impl_->renderer) return;
+    impl_->clearImages(false);
     SDL_SetRenderDrawBlendMode(impl_->renderer, SDL_BLENDMODE_BLEND);
     int clip = -1;
     for (const DrawItem& item : list.items()) {
@@ -553,6 +745,8 @@ void Renderer::draw(const DrawList& list) {
             SDL_SetRenderDrawColor(impl_->renderer, r.color.r, r.color.g, r.color.b, r.color.a);
             if (r.is_shadow) {
                 impl_->drawShadow(r);
+            } else if (r.image) {
+                impl_->drawImage(r);
             } else if (r.gradient) {
                 GradientLine line = makeLine(*r.gradient, r.x, r.y, r.width, r.height, r.opacity);
                 impl_->line = &line;

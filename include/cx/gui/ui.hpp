@@ -79,6 +79,7 @@ public:
     GradientPtr gradient() const;
     virtual bool stretches() const;
     virtual bool shrinks(bool vertical) const;
+    virtual bool fitsParent() const;
     virtual Edges defaultPadding() const;
     virtual float heightFor(float width);
     virtual Edges defaultBorder() const;
@@ -86,7 +87,10 @@ public:
     virtual std::optional<Color> background(const TextStyle& style) const;
     virtual Edges border() const;
     virtual void paintBox(DrawList& list, const TextStyle& style) const;
-    void drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths) const;
+    void drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image = true) const;
+    void drawFill(DrawList& list, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const;
+    void drawBorder(DrawList& list, const TextStyle& style, const Rect& area, const Edges& widths) const;
+    BoxShape shapeOf(const Rect& area) const;
     void draw(DrawList& list, const TextStyle& parent) const;
     void prepare(const TextStyle& parent);
     TextStyle styled(const TextStyle& parent) const;
@@ -141,6 +145,8 @@ NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value);
 NodePtr scroll(float height, NodePtr content);
+NodePtr image(const std::string& path);
+NodePtr image(std::string& path);
 
 using LabelPart = std::function<std::string()>;
 

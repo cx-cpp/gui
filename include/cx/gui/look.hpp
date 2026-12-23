@@ -28,6 +28,9 @@ struct Look {
     std::optional<Color> base_background;
     GradientPtr gradient;
     GradientPtr base_gradient;
+    ImagePtr image;
+    ImageFit image_fit;
+    ImageFit object_fit{ImageSize::Fill, {}, {}, {50, Length::Unit::Percent}, {50, Length::Unit::Percent}, false, false};
     std::vector<Shadow> shadows;
     std::vector<Transition> transitions;
     std::optional<Cursor> cursor;

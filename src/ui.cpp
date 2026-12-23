@@ -4,11 +4,13 @@
 #include <cctype>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <fstream>
 #include <iterator>
 
 #include "box.hpp"
 #include "css.hpp"
+#include "image.hpp"
 #include "motion.hpp"
 #include "style.hpp"
 
@@ -153,6 +155,83 @@ public:
 private:
     std::string label_;
     std::function<void()> on_click_;
+};
+
+class ImageView : public Node {
+public:
+    ImageView(std::string path, const std::string* source) : path_(std::move(path)), source_(source) { load(); }
+
+    const char* type() const override { return "image"; }
+
+    bool fitsParent() const override { return true; }
+
+    void measure(const TextStyle&) override {
+        if (changed()) {
+            path_ = *source_;
+            load();
+        }
+        Edges pad = padding();
+        float w = image_ ? static_cast<float>(image_->width) : 0;
+        float h = image_ ? static_cast<float>(image_->height) : 0;
+        if (image_) {
+            float ratio = w / h;
+            float side = pad.top + pad.bottom;
+            h = std::max(0.f, resolve(layout.height, -1, h + side) - side);
+            h = std::min(h, std::max(0.f, resolve(layout.max_height, -1, h + side) - side));
+            w = h * ratio;
+        }
+        rect.width = w + pad.left + pad.right;
+        rect.height = h + pad.top + pad.bottom;
+    }
+
+    float heightFor(float width) override {
+        if (!image_ || width == natural_width) return natural_height;
+        Edges pad = padding();
+        float w = std::max(0.f, width - pad.left - pad.right);
+        return w * static_cast<float>(image_->height) / static_cast<float>(image_->width) + pad.top + pad.bottom;
+    }
+
+    void paintBox(DrawList& list, const TextStyle& style) const override {
+        std::optional<Color> fill = background(style);
+        if (style.animation) fill = glideBackground(*this, fill, *style.animation);
+        drawFill(list, rect, fill, gradient(), border(), true);
+        drawImage(list);
+        drawBorder(list, style, rect, border());
+    }
+
+    bool changed() const override { return source_ && *source_ != path_; }
+
+private:
+    void drawImage(DrawList& list) const {
+        if (!image_) return;
+        Edges pad = padding();
+        Edges b = border();
+        auto under = [](float& side, float width) {
+            if (width > 0 && side == width) side -= 1;
+        };
+        under(pad.top, b.top);
+        under(pad.right, b.right);
+        under(pad.bottom, b.bottom);
+        under(pad.left, b.left);
+        Rect in{rect.x + pad.left, rect.y + pad.top, rect.width - pad.left - pad.right, rect.height - pad.top - pad.bottom};
+        if (in.width <= 0 || in.height <= 0) return;
+        const float inset[4] = {std::max(pad.left, pad.top), std::max(pad.right, pad.top), std::max(pad.right, pad.bottom), std::max(pad.left, pad.bottom)};
+        BoxShape shape = shapeOf(rect);
+        for (int i = 0; i < 4; ++i) shape.radius[i] = std::max(0.f, shape.radius[i] - inset[i]);
+        list.image(in.x, in.y, in.width, in.height, image_, placeImage(*image_, look.object_fit, in.x, in.y, in.width, in.height), shape);
+    }
+
+    void load() {
+        image_ = nullptr;
+        if (path_.empty()) return;
+        std::string error;
+        image_ = loadImage(path_, error);
+        if (!image_) std::fprintf(stderr, "cx::gui: %s\n", error.c_str());
+    }
+
+    std::string path_;
+    const std::string* source_;
+    ImagePtr image_;
 };
 
 class Label : public Node {
@@ -425,7 +504,7 @@ public:
 
     Edges defaultPadding() const override { return Edges{kPadding, kPadding, kPadding, kPadding}; }
 
-    void paintBox(DrawList& list, const TextStyle& style) const override { drawBox(list, style, rect, std::nullopt, nullptr, border()); }
+    void paintBox(DrawList& list, const TextStyle& style) const override { drawBox(list, style, rect, std::nullopt, nullptr, border(), false); }
 };
 
 class Page : public Scroll {
@@ -867,6 +946,8 @@ bool Node::stretches() const { return false; }
 
 bool Node::shrinks(bool) const { return false; }
 
+bool Node::fitsParent() const { return false; }
+
 Edges Node::defaultPadding() const { return Edges{}; }
 
 float Node::heightFor(float) { return natural_height; }
@@ -948,14 +1029,31 @@ void Node::paintBox(DrawList& list, const TextStyle& style) const {
     drawBox(list, style, rect, fill, gradient(), border());
 }
 
-void Node::drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths) const {
+void Node::drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const {
+    drawFill(list, area, fill, gradient, widths, with_image);
+    drawBorder(list, style, area, widths);
+}
+
+BoxShape Node::shapeOf(const Rect& area) const {
     BoxShape shape;
     float side = std::min(area.width, area.height);
     for (int i = 0; i < 4; ++i) shape.radius[i] = resolve(look.radius[i], side, 0);
+    return shape;
+}
+
+void Node::drawFill(DrawList& list, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const {
+    BoxShape shape = shapeOf(area);
     for (auto it = look.shadows.rbegin(); it != look.shadows.rend(); ++it) list.shadow(area.x, area.y, area.width, area.height, *it, shape);
     if (fill && fill->a > 0) list.box(area.x, area.y, area.width, area.height, *fill, shape);
     if (gradient) list.gradient(area.x, area.y, area.width, area.height, gradient, shape);
+    if (look.image && with_image) {
+        ImagePlace place = placeImage(*look.image, look.image_fit, area.x + widths.left, area.y + widths.top, area.width - widths.left - widths.right, area.height - widths.top - widths.bottom);
+        list.image(area.x, area.y, area.width, area.height, look.image, place, shape);
+    }
+}
 
+void Node::drawBorder(DrawList& list, const TextStyle& style, const Rect& area, const Edges& widths) const {
+    BoxShape shape = shapeOf(area);
     const float width[4] = {widths.top, widths.right, widths.bottom, widths.left};
     Color color[4];
     bool left[4];
@@ -1120,6 +1218,10 @@ NodePtr item(std::string label, std::string shortcut, std::function<void()> on_c
 
 NodePtr item(std::string label, std::function<void()> on_click) { return std::make_unique<Item>(std::move(label), std::string(), std::move(on_click)); }
 
+NodePtr image(const std::string& path) { return std::make_unique<ImageView>(path, nullptr); }
+
+NodePtr image(std::string& path) { return std::make_unique<ImageView>(path, &path); }
+
 NodePtr makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
 
 std::string formatNumber(double value) {
@@ -1230,7 +1332,11 @@ bool Ui::loadStyle(const std::string& path) {
         style_error_ = "cannot open the style file: " + path;
         return false;
     }
-    return setStyle(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+    std::size_t slash = path.find_last_of("/\\");
+    sheet_->setFolder(slash == std::string::npos ? "" : path.substr(0, slash + 1));
+    bool ok = setStyle(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
+    sheet_->setFolder("");
+    return ok;
 }
 
 const std::string& Ui::styleError() const { return style_error_; }
@@ -1521,6 +1627,12 @@ void Ui::paint() {
     if (content.look.gradient) {
         Size view = window_.size();
         list_.gradient(0, 0, static_cast<float>(view.width), static_cast<float>(view.height), content.look.gradient, BoxShape{});
+    }
+    if (content.look.image) {
+        Size view = window_.size();
+        float width = static_cast<float>(view.width);
+        float height = static_cast<float>(view.height);
+        list_.image(0, 0, width, height, content.look.image, placeImage(*content.look.image, content.look.image_fit, 0, 0, width, height), BoxShape{});
     }
     root_->paint(list_, start);
     if (bar_) {

@@ -15,6 +15,7 @@ struct Animation;
 class StyleSheet {
 public:
     void parse(const std::string& css);
+    void setFolder(const std::string& folder) { folder_ = folder; }
     void apply(Node& root, Node* bar, Animation& clock);
     bool animates() const { return animates_; }
     const std::string& errors() const { return errors_; }
@@ -51,6 +52,7 @@ private:
     void error(int line, const std::string& message);
     void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
     void checkVariables();
+    std::string prepareValue(const std::string& text, int line);
     std::vector<const Rule*> matching(const std::vector<const Node*>& path) const;
     Setter setterFor(const Declaration& d, const Variables& variables);
     static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at);
@@ -61,6 +63,7 @@ private:
     std::vector<Declaration> delayed_;
     bool animates_ = false;
     std::string errors_;
+    std::string folder_;
 };
 
 }  // namespace cx::gui

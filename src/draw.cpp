@@ -29,6 +29,14 @@ void DrawList::shadow(float x, float y, float width, float height, const Shadow&
     rects_.back().shadow = shadow;
 }
 
+void DrawList::image(float x, float y, float width, float height, ImagePtr image, const ImagePlace& place, const BoxShape& shape) {
+    if (!image) return;
+    box(x, y, width, height, Color{255, 255, 255, 255}, shape);
+    rects_.back().image = std::move(image);
+    rects_.back().place = place;
+    rects_.back().opacity = opacity_stack_.empty() ? 1 : opacity_stack_.back();
+}
+
 void DrawList::pushOpacity(float opacity) { opacity_stack_.push_back((opacity_stack_.empty() ? 1 : opacity_stack_.back()) * std::clamp(opacity, 0.f, 1.f)); }
 
 void DrawList::popOpacity() {

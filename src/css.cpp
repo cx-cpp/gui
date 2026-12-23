@@ -9,6 +9,7 @@
 
 #include "color.hpp"
 #include "cx/gui/ui.hpp"
+#include "image.hpp"
 #include "motion.hpp"
 #include "style.hpp"
 
@@ -184,7 +185,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 
@@ -367,6 +368,117 @@ bool parsePixels(const std::string& s, float& out, bool negative) {
     return true;
 }
 
+bool parseUrl(const std::string& word, std::string& path) {
+    if (word.compare(0, 4, "url(") != 0 || word.back() != ')') return false;
+    path = trim(word.substr(4, word.size() - 5));
+    if (path.size() >= 2 && (path[0] == '"' || path[0] == '\'') && path.back() == path[0]) path = path.substr(1, path.size() - 2);
+    return !path.empty();
+}
+
+bool parsePosition(const std::vector<std::string>& parts, ImageFit& fit) {
+    if (parts.empty() || parts.size() > 2) return false;
+    auto percent = [](float v) { return Length{v, Unit::Percent}; };
+    std::optional<Length> x;
+    std::optional<Length> y;
+    bool center = false;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        const std::string& p = parts[i];
+        Length at;
+        if (p == "center") {
+            center = true;
+        } else if ((p == "left" || p == "right") && !x) {
+            x = percent(p == "left" ? 0.f : 100.f);
+        } else if ((p == "top" || p == "bottom") && !y) {
+            y = percent(p == "top" ? 0.f : 100.f);
+        } else if (parseLength(p, at, kPercent | kNegative) && at.unit != Unit::Em) {
+            if (i == 0 && !x) x = at;
+            else if (i == 1 && !y) y = at;
+            else return false;
+        } else {
+            return false;
+        }
+    }
+    if (parts.size() == 2 && !center && (!x || !y)) return false;
+    fit.x = x.value_or(percent(50));
+    fit.y = y.value_or(percent(50));
+    return true;
+}
+
+bool parseImageSize(const std::vector<std::string>& parts, ImageFit& fit) {
+    if (parts.empty() || parts.size() > 2) return false;
+    fit.width = fit.height = Length{};
+    fit.size = ImageSize::Exact;
+    if (parts.size() == 1 && (parts[0] == "cover" || parts[0] == "contain")) {
+        fit.size = parts[0] == "cover" ? ImageSize::Cover : ImageSize::Contain;
+        return true;
+    }
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        Length& side = i == 0 ? fit.width : fit.height;
+        if (parts[i] != "auto" && (!parseLength(parts[i], side, kPercent) || side.unit == Unit::Em)) return false;
+    }
+    return true;
+}
+
+bool parseRepeat(const std::string& s, ImageFit& fit) {
+    if (s != "repeat" && s != "no-repeat" && s != "repeat-x" && s != "repeat-y") return false;
+    fit.repeat_x = s == "repeat" || s == "repeat-x";
+    fit.repeat_y = s == "repeat" || s == "repeat-y";
+    return true;
+}
+
+struct ImageBackground {
+    ImagePtr image;
+    ImageFit fit;
+    Color color{0, 0, 0, 0};
+};
+
+bool parseImageBackground(const std::string& value, ImageBackground& out) {
+    std::string spaced;
+    int depth = 0;
+    for (char c : value) {
+        if (c == '(') ++depth;
+        if (c == ')') --depth;
+        if (c == '/' && depth == 0)
+            spaced += " / ";
+        else
+            spaced += c;
+    }
+    std::vector<std::string> parts = words(spaced);
+    std::vector<std::string> position;
+    bool has_url = false;
+    bool has_color = false;
+    bool has_repeat = false;
+    bool has_size = false;
+    for (std::size_t i = 0; i < parts.size(); ++i) {
+        std::string path;
+        std::string ignored;
+        if (!has_url && parseUrl(parts[i], path)) {
+            out.image = loadImage(path, ignored);
+            has_url = true;
+        } else if (!has_repeat && parseRepeat(parts[i], out.fit)) {
+            has_repeat = true;
+        } else if (!has_color && parseColor(parts[i], out.color)) {
+            has_color = true;
+        } else if (parts[i] == "/" && !position.empty() && !has_size) {
+            std::vector<std::string> size;
+            for (ImageFit trial; i + 1 < parts.size() && size.size() < 2; ++i) {
+                size.push_back(parts[i + 1]);
+                if (!parseImageSize(size, trial)) {
+                    size.pop_back();
+                    break;
+                }
+            }
+            if (!parseImageSize(size, out.fit)) return false;
+            has_size = true;
+        } else if (!has_size && (position.empty() || (i > 0 && parts[i - 1] == position.back()))) {
+            position.push_back(parts[i]);
+        } else {
+            return false;
+        }
+    }
+    return has_url && (position.empty() || parsePosition(position, out.fit));
+}
+
 GradientPtr parseGradient(const std::string& value) {
     const std::string head = "linear-gradient(";
     if (value.compare(0, head.size(), head) != 0 || value.back() != ')') return nullptr;
@@ -501,8 +613,25 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     std::vector<std::string> parts = words(value);
     Color color;
     if (name == "background" || name == "background-color") {
+        if (name == "background" && value.find("url(") != std::string::npos) {
+            ImageBackground b;
+            if (!parseImageBackground(value, b)) return nullptr;
+            return [b](Look& l, bool state) {
+                l.background = b.color;
+                l.gradient = nullptr;
+                l.image = b.image;
+                l.image_fit = b.fit;
+                l.background_state = state;
+                if (!state) {
+                    l.base_background = b.color;
+                    l.base_gradient = nullptr;
+                }
+            };
+        }
         if (GradientPtr gradient = name == "background" ? parseGradient(value) : nullptr)
             return [gradient](Look& l, bool state) {
+                l.image = nullptr;
+                l.image_fit = ImageFit{};
                 Color clear{0, 0, 0, 0};
                 l.background = clear;
                 l.gradient = gradient;
@@ -516,15 +645,69 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
             color = Color{0, 0, 0, 0};
         else if (!parseColor(value, color))
             return nullptr;
-        return [color](Look& l, bool state) {
+        bool only_color = name == "background-color";
+        return [color, only_color](Look& l, bool state) {
             l.background = color;
-            l.gradient = nullptr;
             l.background_state = state;
-            if (!state) {
-                l.base_background = color;
-                l.base_gradient = nullptr;
-            }
+            if (!state) l.base_background = color;
+            if (only_color) return;
+            l.gradient = nullptr;
+            l.image = nullptr;
+            l.image_fit = ImageFit{};
+            if (!state) l.base_gradient = nullptr;
         };
+    }
+    if (name == "background-image") {
+        std::string path;
+        ImagePtr picture;
+        GradientPtr gradient = parseGradient(value);
+        if (parseUrl(value, path)) {
+            std::string ignored;
+            picture = loadImage(path, ignored);
+        } else if (!gradient && value != "none") {
+            return nullptr;
+        }
+        return [picture, gradient](Look& l, bool state) {
+            l.image = picture;
+            l.gradient = gradient;
+            if (!state) l.base_gradient = gradient;
+        };
+    }
+    if (name == "background-size" || name == "background-position" || name == "background-repeat") {
+        ImageFit fit;
+        if (name == "background-size") {
+            if (!parseImageSize(parts, fit)) return nullptr;
+            return [fit](Look& l, bool) {
+                l.image_fit.size = fit.size;
+                l.image_fit.width = fit.width;
+                l.image_fit.height = fit.height;
+            };
+        }
+        if (name == "background-repeat") {
+            if (!parseRepeat(value, fit)) return nullptr;
+            return [fit](Look& l, bool) {
+                l.image_fit.repeat_x = fit.repeat_x;
+                l.image_fit.repeat_y = fit.repeat_y;
+            };
+        }
+        if (!parsePosition(parts, fit)) return nullptr;
+        return [fit](Look& l, bool) {
+            l.image_fit.x = fit.x;
+            l.image_fit.y = fit.y;
+        };
+    }
+    if (name == "object-position") {
+        ImageFit fit;
+        if (!parsePosition(parts, fit)) return nullptr;
+        return [fit](Look& l, bool) {
+            l.object_fit.x = fit.x;
+            l.object_fit.y = fit.y;
+        };
+    }
+    if (name == "object-fit") {
+        ImageSize size{};
+        if (!pick<ImageSize>(value, {{"fill", ImageSize::Fill}, {"cover", ImageSize::Cover}, {"contain", ImageSize::Contain}, {"none", ImageSize::Exact}, {"scale-down", ImageSize::ScaleDown}}, size)) return nullptr;
+        return [size](Look& l, bool) { l.object_fit.size = size; };
     }
     if (name == "box-shadow") {
         std::vector<Shadow> shadows;
@@ -663,6 +846,33 @@ StyleSheet::Setter StyleSheet::setterFor(const Declaration& d, const Variables& 
     bool known = false;
     if (added) found->second = makeSetter(d.name, value, known);
     return found->second;
+}
+
+std::string StyleSheet::prepareValue(const std::string& text, int line) {
+    std::string low = lower(text);
+    std::string out;
+    for (std::size_t i = 0; i < text.size();) {
+        std::size_t end = low.compare(i, 4, "url(") == 0 && (i == 0 || !isName(low[i - 1])) ? text.find(')', i) : std::string::npos;
+        if (end != std::string::npos && i + 4 < text.size() && (text[i + 4] == '"' || text[i + 4] == '\'')) {
+            std::size_t quote = text.find(text[i + 4], i + 5);
+            end = quote == std::string::npos ? quote : text.find(')', quote);
+        }
+        if (end == std::string::npos) {
+            out += low[i++];
+            continue;
+        }
+        std::string path;
+        if (parseUrl("url(" + text.substr(i + 4, end - i - 3), path)) {
+            path = findFile(folder_, path);
+            std::string why;
+            if (!loadImage(path, why)) error(line, why);
+            out += "url(\"" + path + "\")";
+        } else {
+            out += "url()";
+        }
+        i = end + 1;
+    }
+    return out;
 }
 
 void StyleSheet::error(int line, const std::string& message) {
@@ -845,7 +1055,7 @@ void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector
         return;
     }
     std::string name = lower(trim(text.substr(0, colon)));
-    std::string value = lower(trim(text.substr(colon + 1)));
+    std::string value = prepareValue(trim(text.substr(colon + 1)), line);
     Declaration d;
     std::size_t bang = value.rfind('!');
     if (bang != std::string::npos && trim(value.substr(bang + 1)) == "important") {

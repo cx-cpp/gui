@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "cx/gui/image.hpp"
+
 namespace cx::gui {
 
 class Font;
@@ -63,6 +65,8 @@ struct RectCommand {
     float opacity = 1;
     bool is_shadow = false;
     Shadow shadow{};
+    ImagePtr image{};
+    ImagePlace place{};
 };
 
 struct TextCommand {
@@ -93,6 +97,7 @@ public:
     void box(float x, float y, float width, float height, Color color, const BoxShape& shape);
     void gradient(float x, float y, float width, float height, GradientPtr gradient, const BoxShape& shape);
     void shadow(float x, float y, float width, float height, const Shadow& shadow, const BoxShape& shape);
+    void image(float x, float y, float width, float height, ImagePtr image, const ImagePlace& place, const BoxShape& shape);
     void pushOpacity(float opacity);
     void popOpacity();
     void text(const Font& font, float x, float y, std::string text, int size, Color color);

@@ -126,11 +126,11 @@ Box::Result Box::flex(float width, float height) const {
         item.margin_cross = margin(n, cross_before) + margin(n, cross_after);
         float natural = 0;
         if (row) {
-            natural = n.natural_width;
+            natural = n.fitsParent() && inner_w >= 0 ? std::min(n.natural_width, std::max(0.f, inner_w - item.margin_main)) : n.natural_width;
             item.base = n.resolve(n.layout.width, inner_w, natural);
         } else {
             bool stretch = alignOf(n) == Align::Stretch && inner_w >= 0 && !layout.wrap;
-            float fit = n.stretches() && inner_w >= 0 ? std::min(n.natural_width, inner_w - item.margin_cross) : n.natural_width;
+            float fit = (n.stretches() || n.fitsParent()) && inner_w >= 0 ? std::min(n.natural_width, inner_w - item.margin_cross) : n.natural_width;
             float w = stretch ? inner_w - item.margin_cross : n.resolve(n.layout.width, inner_w, fit);
             item.cross = limitWidth(n, std::max(0.f, w), inner_w);
             natural = n.heightFor(item.cross);
