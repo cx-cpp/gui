@@ -63,11 +63,12 @@ bool Font::load(const std::string& path) {
     return true;
 }
 
-bool Font::loadDefault() {
-    std::string path = systemFont();
+bool Font::loadDefault(bool bold) {
+    const SystemFont& system = systemFont();
+    const std::string& path = bold ? system.bold : system.regular;
     if (!path.empty()) return load(path);
     impl_->loaded = false;
-    impl_->error = "no system font was found";
+    impl_->error = bold ? "no bold system font was found" : "no system font was found";
     return false;
 }
 

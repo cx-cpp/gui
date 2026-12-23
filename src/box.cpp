@@ -91,7 +91,16 @@ void Box::measure(const TextStyle& style) {
 
 float Box::heightFor(float width) { return width == natural_width ? natural_height : flex(width, kNone).height; }
 
-Box::Result Box::flex(float width, float height) const {
+float Box::widthOf(const Node& node, Fit fit) { return fit == Fit::Natural ? node.natural_width : fit == Fit::Words ? node.narrow_width : node.broken_width; }
+
+float Box::narrowWidth(bool broken) const {
+    Fit fit = broken ? Fit::Letters : Fit::Words;
+    for (const NodePtr& child : children)
+        if (!child->layout.hidden && !child->layout.absolute && widthOf(*child, fit) < child->natural_width) return flex(kNone, kNone, fit).width;
+    return natural_width;
+}
+
+Box::Result Box::flex(float width, float height, Fit fit) const {
     Edges pad = padding();
     bool row = layout.flow == Flow::Auto ? row_ : layout.flow == Flow::Row || layout.flow == Flow::RowReverse;
     bool reverse = layout.flow == Flow::RowReverse || layout.flow == Flow::ColumnReverse;
@@ -124,24 +133,27 @@ Box::Result Box::flex(float width, float height) const {
         item.node = &n;
         item.margin_main = margin(n, before) + margin(n, after);
         item.margin_cross = margin(n, cross_before) + margin(n, cross_after);
+        float content = widthOf(n, fit);
         float natural = 0;
         if (row) {
-            natural = n.fitsParent() && inner_w >= 0 ? std::min(n.natural_width, std::max(0.f, inner_w - item.margin_main)) : n.natural_width;
+            natural = n.fitsParent() && inner_w >= 0 ? std::min(content, std::max(0.f, inner_w - item.margin_main)) : content;
             item.base = n.resolve(n.layout.width, inner_w, natural);
         } else {
             bool stretch = alignOf(n) == Align::Stretch && inner_w >= 0 && !layout.wrap;
-            float fit = (n.stretches() || n.fitsParent()) && inner_w >= 0 ? std::min(n.natural_width, inner_w - item.margin_cross) : n.natural_width;
-            float w = stretch ? inner_w - item.margin_cross : n.resolve(n.layout.width, inner_w, fit);
+            float most = (n.stretches() || n.fitsParent()) && inner_w >= 0 ? std::min(content, inner_w - item.margin_cross) : content;
+            float w = stretch ? inner_w - item.margin_cross : n.resolve(n.layout.width, inner_w, most);
             item.cross = limitWidth(n, std::max(0.f, w), inner_w);
             natural = n.heightFor(item.cross);
             item.base = n.resolve(n.layout.height, inner_h, natural);
         }
-        float floor = n.shrinks(!row) ? 0 : std::min(natural, item.base);
+        float floor = n.shrinks(!row) ? 0 : std::min(row ? std::min(natural, n.narrow_width) : natural, item.base);
+        float broken = row ? std::min(floor, n.broken_width) : floor;
         if (n.layout.basis.unit != Unit::Auto) item.base = n.resolve(n.layout.basis, room, item.base);
         const Length& low = row ? n.layout.min_width : n.layout.min_height;
         item.low = low.unit == Unit::Auto ? floor : n.resolve(low, room, 0);
         item.high = n.resolve(row ? n.layout.max_width : n.layout.max_height, room, kHuge);
         item.low = low.unit == Unit::Auto ? std::min(item.low, item.high) : item.low;
+        item.broken = low.unit == Unit::Auto ? std::min(item.low, broken) : item.low;
         item.main = clampSize(item.base, item.low, item.high);
         out.items.push_back(item);
     }
@@ -176,7 +188,24 @@ Box::Result Box::flex(float width, float height) const {
                 shrink[i] = item.node->layout.shrink;
                 used += item.main;
             }
-            flexLine(size, base, low, high, used < items_room ? grow : shrink, items_room);
+            while (true) {
+                flexLine(size, base, low, high, used < items_room ? grow : shrink, items_room);
+                used = 0;
+                for (float w : size) used += w;
+                if (used <= items_room + kSlack) break;
+                std::size_t widest = n;
+                float most = kSlack;
+                for (std::size_t i = 0; i < n; ++i) {
+                    float spare = low[i] - out.items[first + i].broken;
+                    if (spare <= most) continue;
+                    most = spare;
+                    widest = i;
+                }
+                if (widest == n) break;
+                low[widest] = out.items[first + widest].broken;
+                used = 0;
+                for (std::size_t i = 0; i < n; ++i) used += size[i] = clampSize(base[i], low[i], high[i]);
+            }
             total = room - items_room;
             for (std::size_t i = 0; i < n; ++i) {
                 out.items[first + i].main = size[i];
@@ -288,7 +317,7 @@ void Box::placeAbsolute(Node& n) const {
     float right = n.resolve(s.inset[kRight], area.width, 0) + margin(n, kRight);
     float top = n.resolve(s.inset[kTop], area.height, 0) + margin(n, kTop);
     float bottom = n.resolve(s.inset[kBottom], area.height, 0) + margin(n, kBottom);
-    float w = has(kLeft) && has(kRight) ? std::max(0.f, area.width - left - right) : n.natural_width;
+    float w = has(kLeft) && has(kRight) ? std::max(0.f, area.width - left - right) : std::max(n.broken_width, std::min(n.natural_width, area.width - left - right));
     w = limitWidth(n, n.resolve(s.width, area.width, w), area.width);
     float h = has(kTop) && has(kBottom) ? std::max(0.f, area.height - top - bottom) : n.heightFor(w);
     h = limitHeight(n, n.resolve(s.height, area.height, h), area.height);

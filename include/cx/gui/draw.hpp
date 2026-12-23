@@ -76,6 +76,7 @@ struct TextCommand {
     std::string text;
     int size = 16;
     Color color;
+    bool heavy = false;
 };
 
 struct ClipRect {
@@ -100,7 +101,7 @@ public:
     void image(float x, float y, float width, float height, ImagePtr image, const ImagePlace& place, const BoxShape& shape);
     void pushOpacity(float opacity);
     void popOpacity();
-    void text(const Font& font, float x, float y, std::string text, int size, Color color);
+    void text(const Font& font, float x, float y, std::string text, int size, Color color, bool heavy = false);
     void pushClip(float x, float y, float width, float height);
     void popClip();
     void clear();

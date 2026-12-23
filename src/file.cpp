@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <utility>
 #include <vector>
 
 namespace cx::gui {
@@ -54,9 +55,9 @@ std::ifstream openFile(const std::string& path) {
     }
 }
 
-std::string systemFont() {
+static SystemFont findSystemFont() {
     std::vector<fs::path> folders;
-    std::vector<const char*> names;
+    std::vector<std::pair<const char*, const char*>> names;
     auto variable = [](const char* name) {
         const char* value = std::getenv(name);
         return std::string(value ? value : "");
@@ -64,17 +65,23 @@ std::string systemFont() {
 #if defined(_WIN32)
     std::string windows = variable("WINDIR");
     folders.push_back(toPath(windows.empty() ? "C:/Windows" : windows) / "Fonts");
-    names = {"malgun.ttf", "segoeui.ttf", "arial.ttf"};
+    names = {{"malgun.ttf", "malgunbd.ttf"}, {"segoeui.ttf", "segoeuib.ttf"}, {"arial.ttf", "arialbd.ttf"}};
 #elif defined(__APPLE__)
     folders = {"/System/Library/Fonts", "/Library/Fonts"};
-    names = {"AppleSDGothicNeo.ttc", "AppleGothic.ttf", "Arial Unicode.ttf", "Helvetica.ttc", "Arial.ttf"};
+    names = {{"AppleSDGothicNeo.ttc", ""}, {"AppleGothic.ttf", ""}, {"Arial Unicode.ttf", ""}, {"Helvetica.ttc", ""}, {"Arial.ttf", "Arial Bold.ttf"}};
 #else
     std::string home = variable("HOME");
     if (!home.empty()) folders.push_back(toPath(home) / ".local/share/fonts");
     folders.push_back("/usr/local/share/fonts");
     folders.push_back("/usr/share/fonts");
-    names = {"NotoSansKR-Regular.ttf",  "NotoSansKR-Regular.otf", "NotoSansCJKkr-Regular.otf", "NotoSansCJK-Regular.ttc", "NanumGothic.ttf",
-             "NotoSans-Regular.ttf", "DejaVuSans.ttf",         "LiberationSans-Regular.ttf"};
+    names = {{"NotoSansKR-Regular.ttf", "NotoSansKR-Bold.ttf"},
+             {"NotoSansKR-Regular.otf", "NotoSansKR-Bold.otf"},
+             {"NotoSansCJKkr-Regular.otf", "NotoSansCJKkr-Bold.otf"},
+             {"NotoSansCJK-Regular.ttc", "NotoSansCJK-Bold.ttc"},
+             {"NanumGothic.ttf", "NanumGothicBold.ttf"},
+             {"NotoSans-Regular.ttf", "NotoSans-Bold.ttf"},
+             {"DejaVuSans.ttf", "DejaVuSans-Bold.ttf"},
+             {"LiberationSans-Regular.ttf", "LiberationSans-Bold.ttf"}};
 #endif
     std::size_t best = names.size();
     fs::path found;
@@ -84,15 +91,24 @@ std::string systemFont() {
             fs::recursive_directory_iterator it(folder, fs::directory_options::skip_permission_denied, failed);
             for (; !failed && it != fs::recursive_directory_iterator(); it.increment(failed))
                 for (std::size_t i = 0; i < best; ++i)
-                    if (it->path().filename() == names[i] && isFile(it->path())) {
+                    if (it->path().filename() == names[i].first && isFile(it->path())) {
                         best = i;
                         found = it->path();
                     }
         }
-        return toText(found);
+        if (found.empty()) return {};
+        SystemFont result{toText(found), ""};
+        fs::path bold = found.parent_path() / names[best].second;
+        if (*names[best].second && isFile(bold)) result.bold = toText(bold);
+        return result;
     } catch (const std::exception&) {
-        return "";
+        return {};
     }
+}
+
+const SystemFont& systemFont() {
+    static const SystemFont found = findSystemFont();
+    return found;
 }
 
 FileStamp stampOf(const std::string& path) {

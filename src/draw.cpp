@@ -48,9 +48,9 @@ Color DrawList::faded(Color color) const {
     return color;
 }
 
-void DrawList::text(const Font& font, float x, float y, std::string text, int size, Color color) {
+void DrawList::text(const Font& font, float x, float y, std::string text, int size, Color color, bool heavy) {
     items_.push_back({true, texts_.size(), clip()});
-    texts_.push_back({&font, x, y, std::move(text), size, faded(color)});
+    texts_.push_back({&font, x, y, std::move(text), size, faded(color), heavy});
 }
 
 int DrawList::clip() const { return clip_stack_.empty() ? -1 : clip_stack_.back(); }

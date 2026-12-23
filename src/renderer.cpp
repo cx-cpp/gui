@@ -679,6 +679,10 @@ struct Renderer::Impl {
                 SDL_SetTextureColorMod(g->texture, t.color.r, t.color.g, t.color.b);
                 SDL_SetTextureAlphaMod(g->texture, t.color.a);
                 SDL_RenderTexture(renderer, g->texture, nullptr, &dst);
+                if (t.heavy) {
+                    dst.x += std::max(1.f, std::round(static_cast<float>(t.size) / 24));
+                    SDL_RenderTexture(renderer, g->texture, nullptr, &dst);
+                }
             }
             pen += g->advance;
         }

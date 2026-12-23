@@ -42,6 +42,11 @@ struct Look {
     Length radius[4];
     Length font_size;
     std::optional<TextAlign> align;
+    std::optional<bool> bold;
+    std::optional<bool> wrap;
+    Length line_height;
+    bool line_multiple = false;
+    bool ellipsis = false;
     float opacity = 1;
     bool background_state = false;
     bool color_state = false;
