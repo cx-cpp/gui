@@ -90,7 +90,7 @@ To keep a build reproducible, set `GIT_TAG` to a commit hash instead of `main`.
 
 ## License
 
-No license has been chosen for this project yet.
+This project uses the [MIT License](LICENSE).
 
 | Dependency | License |
 |---|---|
