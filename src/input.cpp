@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <utility>
 
 #include "cx/gui/ui.hpp"
 #include "style.hpp"
@@ -70,9 +71,17 @@ std::string singleLine(const std::string& text) {
     return out;
 }
 
+bool isHangul(const std::string& text) {
+    for (std::size_t i = 0; i < text.size();) {
+        std::uint32_t c = nextCodepoint(text, i);
+        if (!((c >= 0x1100 && c <= 0x11FF) || (c >= 0x3130 && c <= 0x318F) || (c >= 0xAC00 && c <= 0xD7A3))) return false;
+    }
+    return !text.empty();
+}
+
 class Input : public Node {
 public:
-    Input(std::string hint, std::string& value) : hint_(std::move(hint)), value_(value), known_(value) {
+    Input(std::string hint, std::string& value, std::function<void()> on_enter) : hint_(std::move(hint)), value_(value), known_(value), on_enter_(std::move(on_enter)) {
         view_.cursor = view_.anchor = value.size();
         shown_ = view_;
         shown_value_ = value;
@@ -199,15 +208,18 @@ public:
         view_.compose.clear();
         std::string line = singleLine(text);
         if (!line.empty()) replace(line, Edit::Type);
+        if (std::exchange(enter_waits_, false)) on_enter_();
     }
 
     void compose(const std::string& text) override {
         refresh();
         if (!text.empty() && low() != high()) replace("", Edit::Other);
         view_.compose = text;
+        if (!text.empty()) enter_waits_ = false;
     }
 
     bool commit() override {
+        enter_waits_ = false;
         if (view_.compose.empty()) return false;
         insertText(std::string(view_.compose));
         return true;
@@ -215,10 +227,18 @@ public:
 
     bool key(const Event& e, Window& window) override {
         refresh();
-        if (!view_.compose.empty()) return true;
+        enter_waits_ = false;
+        if (!view_.compose.empty()) {
+            enter_waits_ = on_enter_ && e.key == Key::Enter && !e.repeat && !e.ctrl && !e.alt && isHangul(view_.compose);
+            return true;
+        }
         if (e.alt) return false;
         if (e.ctrl) return command(e, window);
         switch (e.key) {
+            case Key::Enter:
+                if (!on_enter_) return false;
+                if (!e.repeat) on_enter_();
+                return true;
             case Key::Left: move(low() != high() && !e.shift ? low() : prevPos(value_, view_.cursor), e.shift); return true;
             case Key::Right: move(low() != high() && !e.shift ? high() : nextPos(value_, view_.cursor), e.shift); return true;
             case Key::Home: move(0, e.shift); return true;
@@ -405,6 +425,8 @@ private:
     View view_;
     View shown_;
     TextStyle style_;
+    std::function<void()> on_enter_;
+    bool enter_waits_ = false;
     float scroll_ = 0;
     std::size_t drag_from_ = 0;
     std::size_t drag_to_ = 0;
@@ -416,6 +438,6 @@ private:
 
 }  // namespace
 
-NodePtr input(std::string hint, std::string& value) { return std::make_unique<Input>(std::move(hint), value); }
+NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter) { return std::make_unique<Input>(std::move(hint), value, std::move(on_enter)); }
 
 }  // namespace cx::gui

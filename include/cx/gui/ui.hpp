@@ -152,7 +152,7 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
-NodePtr input(std::string hint, std::string& value);
+NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);
