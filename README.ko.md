@@ -11,6 +11,8 @@
 
 ![메모 예제](docs/images/memo.png)
 
+이 창의 코드는 [예제](docs/examples.ko.md#메모)에 있습니다.
+
 ## 주요 기능
 
 | 기능 | 범위 |
@@ -71,63 +73,11 @@ cmake --build build
 
 기존 프로젝트에서 사용하는 방법은 [프로젝트에 추가](docs/usage.ko.md#프로젝트에-추가)에 있습니다.
 
-## 예제
-
-위 사진의 창을 만드는 프로그램입니다.
-
-```cpp
-#include <cstdio>
-#include <cx/gui/ui.hpp>
-#include <string>
-
-using namespace cx::gui;
-
-int main() {
-    Window window("Memo", 480, 360);
-    Renderer renderer(window);
-    if (!window.ok() || !renderer.ok()) {
-        std::printf("%s\n%s\n", window.error().c_str(), renderer.error().c_str());
-        return 1;
-    }
-
-    std::string typed;
-    std::string notes;
-    int count = 0;
-
-    auto add = [&] {
-        if (typed.empty()) return;
-        ++count;
-        notes += std::to_string(count) + ". " + typed + "\n";
-        typed.clear();
-    };
-
-    Ui ui(window, renderer);
-    ui.add(column(
-        style("title", label("Notes: ", count)),
-        row(input("Write a note and press Enter", typed, add), button("Add", add)),
-        style("notes", scroll(180, label(notes)))));
-
-    if (!ui.loadStyle("assets/style.css"))
-        std::printf("%s\n", ui.styleError().c_str());
-
-    ui.run();
-}
-```
-
-| 단계 | 코드 |
-|---|---|
-| 창 생성 | `Window`, `Renderer` |
-| 오류 확인 | `ok()`, `error()` |
-| 위젯 선언 | `ui.add(...)` |
-| 스타일 읽기 | `ui.loadStyle(...)` |
-| 창이 닫힐 때까지 실행 | `ui.run()` |
-
-스타일 파일은 [examples/memo/assets/style.css](examples/memo/assets/style.css)입니다.
-
 ## 문서
 
 | 문서 | 내용 |
 |---|---|
+| [예제](docs/examples.ko.md) | 전체 코드와 화면 사진이 있는 프로그램 |
 | [사용 방법](docs/usage.ko.md) | 설정, 위젯, 메뉴, 파일, 문제 해결, 제한 사항 |
 | [스타일](docs/style.ko.md) | 선택자, 속성, 값 |
 | [기여 방법](CONTRIBUTING.ko.md) | 빌드, 테스트, 프로젝트 구조, Pull Request |
