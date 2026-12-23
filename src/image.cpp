@@ -45,9 +45,8 @@ ImagePtr decode(const std::string& path, std::string& error) {
     }
     std::unique_ptr<unsigned char, void (*)(void*)> owner(pixels, stbi_image_free);
 
-    static unsigned next_id = 0;
     auto image = std::make_shared<Image>();
-    image->id = ++next_id;
+    image->id = nextImageId();
     image->width = width;
     image->height = height;
     image->pixels.assign(pixels, pixels + static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4);
@@ -63,6 +62,11 @@ float lengthOf(const Length& length, float parent, float fallback) {
 }
 
 }  // namespace
+
+unsigned nextImageId() {
+    static unsigned next_id = 0;
+    return ++next_id;
+}
 
 ImagePtr loadImage(const std::string& path, std::string& error) {
     static std::map<std::string, std::weak_ptr<const Image>> loaded;

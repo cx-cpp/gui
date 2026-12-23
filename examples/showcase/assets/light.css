@@ -1,0 +1,56 @@
+:root {
+  --page: #f3f5f9;
+  --side: #ffffff;
+  --card: #ffffff;
+  --field: #eef1f6;
+  --line: #d5dbe5;
+  --text: #1f2937;
+  --dim: #6b7688;
+  --main: #2563eb;
+  --strong: #1d4ed8;
+  --shadow: rgba(30, 50, 90, 0.10);
+}
+
+window { padding: 0; gap: 0; background: var(--page); color: var(--text); font-size: 15px; scrollbar-color: var(--line) var(--field); accent-color: var(--main); }
+window > row { gap: 0; align-items: stretch; flex-grow: 1; }
+column { gap: 10px; }
+row { gap: 10px; align-items: center; }
+
+menubar { background: var(--card); color: var(--text); }
+menu { background: var(--card); color: var(--text); border: 1px solid var(--line); }
+menu:hover, item:hover { background: var(--main); color: white; }
+
+.sidebar { width: 180px; padding: 20px 14px; gap: 6px; align-items: stretch; background: var(--side); }
+.brand { font-size: 22px; font-weight: bold; margin-bottom: 14px; color: var(--main); }
+.spacer { flex-grow: 1; }
+.hint { color: var(--dim); font-size: 13px; }
+
+.main { flex: 1; padding: 20px; gap: 16px; align-items: stretch; }
+.heading { font-size: 26px; font-weight: bold; flex-grow: 1; }
+.top input { flex: none; width: 220px; }
+
+.cards { gap: 16px; align-items: stretch; }
+.card { flex: 1; padding: 16px; align-items: stretch; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 6px 18px var(--shadow); }
+.card label { line-height: 1.4; }
+.subtitle { font-size: 17px; font-weight: bold; }
+.actions { margin-top: auto; }
+.hero image { height: 118px; object-fit: cover; border-radius: 10px; }
+
+.tag { padding: 3px 12px; border-radius: 12px; font-size: 13px; color: white; }
+.blue { background: #2f7de1; }
+.green { background: #1f9d6b; }
+.pink { background: #d6457f; }
+
+.banner { color: white; border-width: 0; background: linear-gradient(120deg, #4f46e5, #c026d3); }
+.big { font-size: 30px; font-weight: bold; }
+
+input { flex-grow: 1; padding: 7px 11px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; }
+input:focus { border-color: var(--main); }
+button { padding: 7px 14px; background: var(--field); border: 1px solid var(--line); border-radius: 8px; transition: background 0.15s; }
+button:hover { background: var(--line); }
+button:disabled, item:disabled { opacity: 0.45; }
+.primary { background: var(--main); border-color: var(--main); color: white; font-weight: bold; }
+.primary:hover { background: var(--strong); }
+.nav { background: transparent; border-width: 0; text-align: left; }
+.nav:hover { background: var(--field); }
+checkbox { background: var(--field); border: 1px solid var(--line); border-radius: 5px; }

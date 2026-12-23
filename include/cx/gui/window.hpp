@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -32,6 +33,11 @@ public:
     bool ok() const;
     const std::string& error() const;
     Size size() const;
+    std::string title() const;
+    bool resizable() const;
+    bool maximized() const;
+    void minimize();
+    void toggleMaximize();
     void waitClose();
     bool waitEvent(Event& e);
     bool waitEvent(Event& e, int timeout_ms);
@@ -47,6 +53,18 @@ public:
 
 private:
     friend class Renderer;
+    friend class Ui;
+    friend struct FrameProbe;
+    enum class FramePart { Content, Title, TopLeft, Top, TopRight, Right, BottomRight, Bottom, BottomLeft, Left };
+    using FrameTest = std::function<FramePart(float x, float y)>;
+    void setFrame(FrameTest test);
+    enum class Corners { System, Square, Small, Round };
+    struct FrameLook {
+        Corners corners = Corners::System;
+        bool shadow = false;
+        bool operator==(const FrameLook&) const = default;
+    };
+    void setFrameLook(const FrameLook& look);
     void* nativeHandle() const;
     struct Impl;
     std::unique_ptr<Impl> impl_;

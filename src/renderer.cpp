@@ -273,6 +273,16 @@ std::vector<Corner> cutPolygon(const std::vector<Corner>& in, float limit, bool 
     return out;
 }
 
+float areaOf(const std::vector<Corner>& shape) {
+    float sum = 0;
+    for (std::size_t i = 0; i < shape.size(); ++i) {
+        const Corner& a = shape[i];
+        const Corner& b = shape[(i + 1) % shape.size()];
+        sum += (a.x - shape[0].x) * (b.y - shape[0].y) - (b.x - shape[0].x) * (a.y - shape[0].y);
+    }
+    return std::abs(sum) / 2;
+}
+
 }  // namespace
 
 struct Renderer::Impl {
@@ -302,7 +312,7 @@ struct Renderer::Impl {
         for (Corner& c : area) c.t = line->at(c.x, c.y);
         for (const Band& band : line->bands) {
             std::vector<Corner> part = cutPolygon(cutPolygon(area, band.from, true), band.to, false);
-            if (part.size() < 3) continue;
+            if (part.size() < 3 || areaOf(part) < 0.001f) continue;
             std::vector<SDL_Vertex> points;
             std::vector<int> order;
             for (const Corner& c : part) {
