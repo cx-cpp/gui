@@ -130,7 +130,8 @@ Box::Result Box::flex(float width, float height) const {
             item.base = n.resolve(n.layout.width, inner_w, natural);
         } else {
             bool stretch = alignOf(n) == Align::Stretch && inner_w >= 0 && !layout.wrap;
-            float w = stretch ? inner_w - item.margin_cross : n.resolve(n.layout.width, inner_w, n.natural_width);
+            float fit = n.stretches() && inner_w >= 0 ? std::min(n.natural_width, inner_w - item.margin_cross) : n.natural_width;
+            float w = stretch ? inner_w - item.margin_cross : n.resolve(n.layout.width, inner_w, fit);
             item.cross = limitWidth(n, std::max(0.f, w), inner_w);
             natural = n.heightFor(item.cross);
             item.base = n.resolve(n.layout.height, inner_h, natural);
@@ -280,26 +281,28 @@ void Box::place(float x, float y) {
 
 void Box::placeAbsolute(Node& n) const {
     const Layout& s = n.layout;
+    Edges frame = border();
+    Rect area{rect.x + frame.left, rect.y + frame.top, std::max(0.f, rect.width - frame.left - frame.right), std::max(0.f, rect.height - frame.top - frame.bottom)};
     auto has = [&](int side) { return s.inset[side].unit != Unit::Auto; };
-    float left = n.resolve(s.inset[kLeft], rect.width, 0) + margin(n, kLeft);
-    float right = n.resolve(s.inset[kRight], rect.width, 0) + margin(n, kRight);
-    float top = n.resolve(s.inset[kTop], rect.height, 0) + margin(n, kTop);
-    float bottom = n.resolve(s.inset[kBottom], rect.height, 0) + margin(n, kBottom);
-    float w = has(kLeft) && has(kRight) ? std::max(0.f, rect.width - left - right) : n.natural_width;
-    w = limitWidth(n, n.resolve(s.width, rect.width, w), rect.width);
-    float h = has(kTop) && has(kBottom) ? std::max(0.f, rect.height - top - bottom) : n.heightFor(w);
-    h = limitHeight(n, n.resolve(s.height, rect.height, h), rect.height);
+    float left = n.resolve(s.inset[kLeft], area.width, 0) + margin(n, kLeft);
+    float right = n.resolve(s.inset[kRight], area.width, 0) + margin(n, kRight);
+    float top = n.resolve(s.inset[kTop], area.height, 0) + margin(n, kTop);
+    float bottom = n.resolve(s.inset[kBottom], area.height, 0) + margin(n, kBottom);
+    float w = has(kLeft) && has(kRight) ? std::max(0.f, area.width - left - right) : n.natural_width;
+    w = limitWidth(n, n.resolve(s.width, area.width, w), area.width);
+    float h = has(kTop) && has(kBottom) ? std::max(0.f, area.height - top - bottom) : n.heightFor(w);
+    h = limitHeight(n, n.resolve(s.height, area.height, h), area.height);
     n.rect.width = w;
     n.rect.height = h;
-    float x = !has(kLeft) && has(kRight) ? rect.width - right - w : left;
-    float y = !has(kTop) && has(kBottom) ? rect.height - bottom - h : top;
-    n.place(std::round(rect.x + x), std::round(rect.y + y));
+    float x = !has(kLeft) && has(kRight) ? area.width - right - w : left;
+    float y = !has(kTop) && has(kBottom) ? area.height - bottom - h : top;
+    n.place(std::round(area.x + x), std::round(area.y + y));
 }
 
 void Box::paint(DrawList& list, const TextStyle& style) const {
     for (bool absolute : {false, true})
         for (const NodePtr& child : children)
-            if (!child->layout.hidden && child->layout.absolute == absolute) child->paint(list, style);
+            if (child->layout.absolute == absolute) child->draw(list, style);
 }
 
 Node* Box::hit(float x, float y) {

@@ -2,11 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
 
+#include "color.hpp"
 #include "cx/gui/ui.hpp"
+#include "motion.hpp"
 #include "style.hpp"
 
 namespace cx::gui {
@@ -49,15 +52,69 @@ std::vector<std::string> split(const std::string& s, char separator) {
 std::vector<std::string> words(const std::string& s) {
     std::vector<std::string> out;
     std::string word;
+    int depth = 0;
     for (char c : s + " ") {
-        if (!isSpace(c)) {
+        if (c == '(') ++depth;
+        if (c == ')') --depth;
+        if (!isSpace(c) || depth > 0) {
             word += c;
         } else if (!word.empty()) {
             out.push_back(word);
             word.clear();
         }
     }
+    if (!word.empty()) out.push_back(word);
     return out;
+}
+
+std::vector<std::string> splitTop(const std::string& s) {
+    std::vector<std::string> out(1);
+    int depth = 0;
+    for (char c : s) {
+        if (c == '(') ++depth;
+        if (c == ')') --depth;
+        if (c == ',' && depth == 0)
+            out.emplace_back();
+        else
+            out.back() += c;
+    }
+    for (std::string& part : out) part = trim(part);
+    return out;
+}
+
+constexpr std::size_t kMaxValue = 4096;
+
+bool usesVariable(const std::string& s) { return s.find("var(") != std::string::npos; }
+
+bool substitute(const std::string& s, const std::map<std::string, std::string>& variables, std::string& out, std::string& missing, int depth = 0) {
+    if (depth > 16) return false;
+    for (std::size_t i = 0; i < s.size();) {
+        if (s.compare(i, 4, "var(") != 0 || (i > 0 && isName(s[i - 1]))) {
+            out += s[i++];
+            if (out.size() > kMaxValue) return false;
+            continue;
+        }
+        std::size_t end = i + 4;
+        for (int open = 1; end < s.size(); ++end) {
+            if (s[end] == '(') ++open;
+            if (s[end] == ')' && --open == 0) break;
+        }
+        if (end >= s.size()) return false;
+        std::string inside = s.substr(i + 4, end - i - 4);
+        std::size_t comma = inside.find(',');
+        std::string name = trim(inside.substr(0, comma));
+        auto found = variables.find(name);
+        if (found != variables.end()) {
+            if (!substitute(found->second, variables, out, missing, depth + 1)) return false;
+        } else if (comma != std::string::npos) {
+            if (!substitute(trim(inside.substr(comma + 1)), variables, out, missing, depth + 1)) return false;
+        } else {
+            missing = name;
+            return false;
+        }
+        i = end + 1;
+    }
+    return out.size() <= kMaxValue;
 }
 
 bool parseNumber(const std::string& s, float& value, std::string& rest) {
@@ -127,8 +184,8 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll"};
-const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 
 template <std::size_t N>
@@ -268,7 +325,345 @@ std::function<void(Layout&)> parseProperty(const std::string& name, const std::s
     return nullptr;
 }
 
+using LookSetter = std::function<void(Look&, bool)>;
+
+template <class T>
+bool fourValues(std::vector<T>& v) {
+    if (v.empty() || v.size() > 4) return false;
+    if (v.size() == 1) v.push_back(v[0]);
+    if (v.size() == 2) v.push_back(v[0]);
+    if (v.size() == 3) v.push_back(v[1]);
+    return true;
+}
+
+bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& width, std::optional<Color>& color) {
+    if (parts.empty() || parts.size() > 3) return false;
+    bool style = false;
+    for (const std::string& part : parts) {
+        Length length;
+        Color c;
+        if (!style && (part == "solid" || part == "none")) {
+            style = true;
+            if (part == "none") {
+                if (parts.size() > 1) return false;
+                width = Length{0, Unit::Px};
+            }
+        } else if (!width && parseLength(part, length, 0)) {
+            width = length;
+        } else if (!color && parseColor(part, c)) {
+            color = c;
+        } else {
+            return false;
+        }
+    }
+    if (!width) width = Length{1, Unit::Px};
+    return true;
+}
+
+bool parsePixels(const std::string& s, float& out, bool negative) {
+    Length l;
+    if (!parseLength(s, l, negative ? kNegative : 0) || l.unit != Unit::Px) return false;
+    out = l.value;
+    return true;
+}
+
+GradientPtr parseGradient(const std::string& value) {
+    const std::string head = "linear-gradient(";
+    if (value.compare(0, head.size(), head) != 0 || value.back() != ')') return nullptr;
+    std::vector<std::string> parts = splitTop(value.substr(head.size(), value.size() - head.size() - 1));
+    Gradient g;
+    std::size_t first = 0;
+    std::vector<std::string> way = words(parts[0]);
+    std::string unit;
+    float number = 0;
+    if (way.size() >= 2 && way[0] == "to") {
+        g.x = g.y = 0;
+        for (std::size_t i = 1; i < way.size(); ++i) {
+            if (way[i] == "left" && g.x == 0) g.x = -1;
+            else if (way[i] == "right" && g.x == 0) g.x = 1;
+            else if (way[i] == "top" && g.y == 0) g.y = -1;
+            else if (way[i] == "bottom" && g.y == 0) g.y = 1;
+            else return nullptr;
+        }
+        g.corner = g.x != 0 && g.y != 0;
+        first = 1;
+    } else if (way.size() == 1 && parseNumber(way[0], number, unit)) {
+        float radians = 0;
+        if (unit == "deg" || (unit.empty() && number == 0)) radians = number * 3.14159265f / 180;
+        else if (unit == "turn") radians = number * 2 * 3.14159265f;
+        else if (unit == "rad") radians = number;
+        else return nullptr;
+        g.x = std::sin(radians);
+        g.y = -std::cos(radians);
+        first = 1;
+    }
+    for (std::size_t i = first; i < parts.size(); ++i) {
+        std::vector<std::string> stop = words(parts[i]);
+        GradientStop s;
+        if (stop.empty() || stop.size() > 3 || !parseColor(stop[0], s.color)) return nullptr;
+        if (stop.size() == 1) g.stops.push_back(s);
+        for (std::size_t k = 1; k < stop.size(); ++k) {
+            Length at;
+            if (!parseLength(stop[k], at, kPercent | kNegative) || at.unit == Unit::Em) return nullptr;
+            s.placed = true;
+            s.pixels = at.unit == Unit::Px;
+            s.at = s.pixels ? at.value : at.value / 100;
+            g.stops.push_back(s);
+        }
+    }
+    if (parts.size() - first < 2) return nullptr;
+    return std::make_shared<const Gradient>(std::move(g));
+}
+
+bool parseShadows(const std::string& value, std::vector<Shadow>& out) {
+    if (value == "none") return true;
+    for (const std::string& part : splitTop(value)) {
+        Shadow s;
+        bool has_color = false;
+        std::vector<float> numbers;
+        bool closed = false;
+        for (const std::string& word : words(part)) {
+            float v = 0;
+            if (!closed && numbers.size() < 4 && parsePixels(word, v, numbers.size() != 2)) {
+                numbers.push_back(v);
+            } else if (!has_color && parseColor(word, s.color)) {
+                has_color = true;
+                closed = !numbers.empty();
+            } else {
+                return false;
+            }
+        }
+        if (!has_color || numbers.size() < 2) return false;
+        numbers.resize(4);
+        s.x = numbers[0];
+        s.y = numbers[1];
+        s.blur = numbers[2];
+        s.spread = numbers[3];
+        out.push_back(s);
+    }
+    return out.size() <= 4;
+}
+
+bool parseTime(const std::string& s, float& out) {
+    std::string unit;
+    if (!parseNumber(s, out, unit) || (unit != "s" && unit != "ms")) return false;
+    if (unit == "s") out *= 1000;
+    return true;
+}
+
+bool parseCurve(const std::string& s, float (&out)[4]) {
+    const struct {
+        const char* name;
+        float curve[4];
+    } known[] = {{"ease", {0.25f, 0.1f, 0.25f, 1}}, {"linear", {0, 0, 1, 1}}, {"ease-in", {0.42f, 0, 1, 1}}, {"ease-out", {0, 0, 0.58f, 1}}, {"ease-in-out", {0.42f, 0, 0.58f, 1}}};
+    for (const auto& k : known)
+        if (s == k.name) {
+            std::copy(k.curve, k.curve + 4, out);
+            return true;
+        }
+    const std::string head = "cubic-bezier(";
+    if (s.compare(0, head.size(), head) != 0 || s.back() != ')') return false;
+    std::vector<std::string> parts = splitTop(s.substr(head.size(), s.size() - head.size() - 1));
+    if (parts.size() != 4) return false;
+    for (std::size_t i = 0; i < 4; ++i)
+        if (!parsePlain(parts[i], out[i]) || (i % 2 == 0 && (out[i] < 0 || out[i] > 1))) return false;
+    return true;
+}
+
+bool parseTransitions(const std::string& value, std::vector<Transition>& out) {
+    if (value == "none") return true;
+    for (const std::string& part : splitTop(value)) {
+        Transition t;
+        int times = 0;
+        bool curve = false;
+        for (const std::string& word : words(part)) {
+            float ms = 0;
+            if (times < 2 && parseTime(word, ms)) {
+                if (times == 0 && ms < 0) return false;
+                (times++ == 0 ? t.duration : t.delay) = ms;
+            } else if (!curve && parseCurve(word, t.curve)) {
+                curve = true;
+            } else if (t.property.empty() && (word == "all" || animatable(word))) {
+                t.property = word;
+            } else {
+                return false;
+            }
+        }
+        if (times == 0) return false;
+        if (t.property.empty()) t.property = "all";
+        out.push_back(t);
+    }
+    return true;
+}
+
+LookSetter parseLook(const std::string& name, const std::string& value, bool& known) {
+    known = true;
+    std::vector<std::string> parts = words(value);
+    Color color;
+    if (name == "background" || name == "background-color") {
+        if (GradientPtr gradient = name == "background" ? parseGradient(value) : nullptr)
+            return [gradient](Look& l, bool state) {
+                Color clear{0, 0, 0, 0};
+                l.background = clear;
+                l.gradient = gradient;
+                l.background_state = state;
+                if (!state) {
+                    l.base_background = clear;
+                    l.base_gradient = gradient;
+                }
+            };
+        if (name == "background" && value == "none")
+            color = Color{0, 0, 0, 0};
+        else if (!parseColor(value, color))
+            return nullptr;
+        return [color](Look& l, bool state) {
+            l.background = color;
+            l.gradient = nullptr;
+            l.background_state = state;
+            if (!state) {
+                l.base_background = color;
+                l.base_gradient = nullptr;
+            }
+        };
+    }
+    if (name == "box-shadow") {
+        std::vector<Shadow> shadows;
+        if (!parseShadows(value, shadows)) return nullptr;
+        return [shadows](Look& l, bool) { l.shadows = shadows; };
+    }
+    if (name == "transition") {
+        std::vector<Transition> transitions;
+        if (!parseTransitions(value, transitions)) return nullptr;
+        return [transitions](Look& l, bool) { l.transitions = transitions; };
+    }
+    if (name == "accent-color") {
+        if (value == "auto") return [](Look& l, bool) { l.accent.reset(); };
+        if (!parseColor(value, color)) return nullptr;
+        return [color](Look& l, bool) { l.accent = color; };
+    }
+    if (name == "scrollbar-color") {
+        if (value == "auto") return [](Look& l, bool) { l.scrollbar.reset(); };
+        ScrollColors c;
+        if (parts.size() != 2 || !parseColor(parts[0], c.thumb) || !parseColor(parts[1], c.track)) return nullptr;
+        return [c](Look& l, bool) { l.scrollbar = c; };
+    }
+    if (name == "cursor") {
+        if (value == "auto") return [](Look& l, bool) { l.cursor.reset(); };
+        Cursor c{};
+        if (!pick<Cursor>(value,
+                          {{"default", Cursor::Default}, {"none", Cursor::None}, {"pointer", Cursor::Pointer}, {"text", Cursor::Text}, {"move", Cursor::Move}, {"crosshair", Cursor::Crosshair},
+                           {"wait", Cursor::Wait}, {"progress", Cursor::Progress}, {"not-allowed", Cursor::NotAllowed}, {"ew-resize", Cursor::ResizeX}, {"ns-resize", Cursor::ResizeY},
+                           {"nwse-resize", Cursor::ResizeNwse}, {"nesw-resize", Cursor::ResizeNesw}},
+                          c))
+            return nullptr;
+        return [c](Look& l, bool) { l.cursor = c; };
+    }
+    if (name == "color") {
+        if (!parseColor(value, color)) return nullptr;
+        return [color](Look& l, bool state) {
+            l.color = color;
+            l.color_state = state;
+        };
+    }
+    if (name == "opacity") {
+        std::string unit;
+        float v = 0;
+        if (!parseNumber(value, v, unit) || (!unit.empty() && unit != "%")) return nullptr;
+        if (unit == "%") v /= 100;
+        return [v = std::clamp(v, 0.f, 1.f)](Look& l, bool) { l.opacity = v; };
+    }
+    if (name == "font-size") {
+        Length size;
+        if (!parseLength(value, size, kPercent) || size.value <= 0) return nullptr;
+        return [size](Look& l, bool) { l.font_size = size; };
+    }
+    if (name == "text-align") {
+        TextAlign align{};
+        if (!pick<TextAlign>(value, {{"left", TextAlign::Left}, {"start", TextAlign::Left}, {"center", TextAlign::Center}, {"right", TextAlign::Right}, {"end", TextAlign::Right}}, align))
+            return nullptr;
+        return [align](Look& l, bool) { l.align = align; };
+    }
+    if (name == "border-radius") {
+        std::vector<Length> v(parts.size());
+        for (std::size_t i = 0; i < parts.size(); ++i)
+            if (!parseLength(parts[i], v[i], kPercent)) return nullptr;
+        if (!fourValues(v)) return nullptr;
+        return [v](Look& l, bool) { std::copy(v.begin(), v.end(), l.radius); };
+    }
+    const char* const corners[] = {"border-top-left-radius", "border-top-right-radius", "border-bottom-right-radius", "border-bottom-left-radius"};
+    for (int i = 0; i < 4; ++i) {
+        Length v;
+        if (name != corners[i]) continue;
+        if (!parseLength(value, v, kPercent)) return nullptr;
+        return [i, v](Look& l, bool) { l.radius[i] = v; };
+    }
+    if (name == "border-width") {
+        std::vector<Length> v(parts.size());
+        for (std::size_t i = 0; i < parts.size(); ++i)
+            if (!parseLength(parts[i], v[i], 0)) return nullptr;
+        if (!fourValues(v)) return nullptr;
+        return [v](Look& l, bool) { std::copy(v.begin(), v.end(), l.border_width); };
+    }
+    if (name == "border-color") {
+        std::vector<Color> v(parts.size());
+        for (std::size_t i = 0; i < parts.size(); ++i)
+            if (!parseColor(parts[i], v[i])) return nullptr;
+        if (!fourValues(v)) return nullptr;
+        return [v](Look& l, bool) { std::copy(v.begin(), v.end(), l.border_color); };
+    }
+    if (name == "border-style") {
+        if (value == "solid") return [](Look&, bool) {};
+        if (value != "none") return nullptr;
+        return [](Look& l, bool) { std::fill(l.border_width, l.border_width + 4, Length{0, Unit::Px}); };
+    }
+    for (int i = -1; i < 4; ++i) {
+        std::string side = i < 0 ? "border" : std::string("border-") + kSides[i];
+        int first = std::max(i, 0);
+        int last = i < 0 ? 3 : i;
+        if (name == side) {
+            std::optional<Length> width;
+            std::optional<Color> c;
+            if (!parseBorder(parts, width, c)) return nullptr;
+            return [=](Look& l, bool) {
+                for (int k = first; k <= last; ++k) {
+                    l.border_width[k] = *width;
+                    l.border_color[k] = c;
+                }
+            };
+        }
+        if (i >= 0 && name == side + "-width") {
+            Length v;
+            if (!parseLength(value, v, 0)) return nullptr;
+            return [i, v](Look& l, bool) { l.border_width[i] = v; };
+        }
+        if (i >= 0 && name == side + "-color") {
+            if (!parseColor(value, color)) return nullptr;
+            return [i, color](Look& l, bool) { l.border_color[i] = color; };
+        }
+    }
+    known = false;
+    return nullptr;
+}
+
+std::function<void(Layout&, Look&, bool)> makeSetter(const std::string& name, const std::string& value, bool& known) {
+    if (auto look = parseLook(name, value, known)) return [look](Layout&, Look& l, bool state) { look(l, state); };
+    if (known) return nullptr;
+    if (auto layout = parseProperty(name, value, known)) return [layout](Layout& l, Look&, bool) { layout(l); };
+    return nullptr;
+}
+
 }  // namespace
+
+StyleSheet::Setter StyleSheet::setterFor(const Declaration& d, const Variables& variables) {
+    std::string value;
+    std::string missing;
+    if (!substitute(d.value, variables, value, missing)) return nullptr;
+    value = trim(value);
+    auto [found, added] = resolved_.try_emplace(d.name + ":" + value);
+    bool known = false;
+    if (added) found->second = makeSetter(d.name, value, known);
+    return found->second;
+}
 
 void StyleSheet::error(int line, const std::string& message) {
     if (!errors_.empty()) errors_ += '\n';
@@ -278,6 +673,9 @@ void StyleSheet::error(int line, const std::string& message) {
 void StyleSheet::parse(const std::string& css) {
     rules_.clear();
     errors_.clear();
+    resolved_.clear();
+    delayed_.clear();
+    animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
 
     std::string text = css.compare(0, 3, "\xEF\xBB\xBF") == 0 ? css.substr(3) : css;
     int line = 1;
@@ -334,6 +732,23 @@ void StyleSheet::parse(const std::string& css) {
         line = body_line + static_cast<int>(std::count(body.begin(), body.end(), '\n'));
         i = close + 1;
     }
+    checkVariables();
+}
+
+void StyleSheet::checkVariables() {
+    Variables all;
+    for (const Rule& rule : rules_)
+        for (const Declaration& d : rule.declarations)
+            if (!d.set && d.name.compare(0, 2, "--") == 0) all[d.name] = d.value;
+    for (const Declaration& d : delayed_) {
+        std::string value;
+        std::string missing;
+        if (!substitute(d.value, all, value, missing))
+            error(d.line, missing.empty() ? "bad value '" + d.value + "' for " + d.name : "unknown variable '" + missing + "'");
+        else if (!setterFor(d, all))
+            error(d.line, "bad value '" + value + "' for " + d.name);
+    }
+    delayed_.clear();
 }
 
 void StyleSheet::parseRule(const std::string& selectors, const std::string& body, int selector_line, int body_line) {
@@ -402,6 +817,7 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
             rule.weight += kind == '#' ? 10000 : 100;
         }
         if (i == start) return false;
+        rule.state = std::any_of(c.states.begin(), c.states.end(), [](const std::string& state) { return state == "hover" || state == "active" || state == "disabled"; });
         rule.selector.push_back(std::move(c));
         bool space = false;
         while (i < s.size() && isSpace(s[i])) {
@@ -436,8 +852,28 @@ void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector
         d.important = true;
         value = trim(value.substr(0, bang));
     }
+    d.name = name;
+    d.value = value;
+    d.line = line;
+    if (name.compare(0, 2, "--") == 0) {
+        if (value.empty() || name.size() < 3)
+            error(line, "bad variable '" + name + "'");
+        else
+            out.push_back(std::move(d));
+        return;
+    }
     bool known = false;
-    d.set = parseProperty(name, value, known);
+    if (usesVariable(value)) {
+        makeSetter(name, "", known);
+        if (known) {
+            delayed_.push_back(d);
+            out.push_back(std::move(d));
+        } else {
+            error(line, "unknown property '" + name + "'");
+        }
+        return;
+    }
+    d.set = makeSetter(name, value, known);
     if (d.set)
         out.push_back(std::move(d));
     else if (known)
@@ -453,13 +889,14 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (std::find(node.names.begin(), node.names.end(), name) == node.names.end()) return false;
     for (const std::string& state : c.states) {
         bool on = false;
-        if (state == "hover") on = node.hovered && !node.disabled;
+        if (state == "hover") on = (node.hovered || node.open) && !node.disabled;
         if (state == "active") on = node.pressed && !node.disabled;
         if (state == "focus") on = node.focused;
         if (state == "disabled") on = node.disabled;
         if (state == "checked") on = node.checked();
-        if (at > 0 && state == "first-child") on = path[at - 1]->children.front().get() == &node;
-        if (at > 0 && state == "last-child") on = path[at - 1]->children.back().get() == &node;
+        if (state == "root") on = at == 0;
+        if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.front().get() == &node;
+        if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.back().get() == &node;
         if (!on) return false;
     }
     return true;
@@ -477,25 +914,62 @@ bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path)
     return from(rule.selector.size() - 1, path.size() - 1);
 }
 
-void StyleSheet::apply(Node& root) const {
+void StyleSheet::apply(Node& root, Node* bar, Animation& clock) {
     std::vector<const Node*> path;
-    applyTo(root, path);
+    Variables none;
+    applyTo(root, path, none, clock);
+    if (!bar) return;
+    path.push_back(&root);
+    Variables shared;
+    for (const Rule* rule : matching(path))
+        for (const Declaration& d : rule->declarations)
+            if (!d.set && d.name.compare(0, 2, "--") == 0) shared[d.name] = d.value;
+    applyTo(*bar, path, shared, clock);
 }
 
-void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path) const {
-    path.push_back(&node);
+std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path) const {
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
         if (matches(rule, path)) found.push_back(&rule);
     std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->weight < b->weight; });
+    return found;
+}
 
+void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock) {
     node.layout = Layout{};
-    for (bool important : {false, true})
-        for (const Rule* rule : found)
-            for (const Declaration& d : rule->declarations)
-                if (d.important == important) d.set(node.layout);
+    node.look = Look{};
+    if (!*node.type()) {
+        for (const NodePtr& child : node.children) applyTo(*child, path, inherited, clock);
+        return;
+    }
+    path.push_back(&node);
+    std::vector<const Rule*> found = matching(path);
+    auto each = [&](auto&& use) {
+        for (bool important : {false, true})
+            for (const Rule* rule : found)
+                for (const Declaration& d : rule->declarations)
+                    if (d.important == important) use(*rule, d);
+    };
 
-    for (const NodePtr& child : node.children) applyTo(*child, path);
+    Variables own;
+    const Variables* variables = &inherited;
+    each([&](const Rule&, const Declaration& d) {
+        if (d.set || d.name.compare(0, 2, "--") != 0) return;
+        if (variables == &inherited) {
+            own = inherited;
+            variables = &own;
+        }
+        own[d.name] = d.value;
+    });
+    each([&](const Rule& rule, const Declaration& d) {
+        if (d.set)
+            d.set(node.layout, node.look, rule.state);
+        else if (d.name.compare(0, 2, "--") != 0)
+            if (Setter set = setterFor(d, *variables)) set(node.layout, node.look, rule.state);
+    });
+    glideLayout(node, clock);
+
+    for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
     path.pop_back();
 }
 

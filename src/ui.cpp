@@ -2,12 +2,14 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <iterator>
 
 #include "box.hpp"
 #include "css.hpp"
+#include "motion.hpp"
 #include "style.hpp"
 
 namespace cx::gui {
@@ -95,6 +97,16 @@ float textTop(const Node& node, const TextStyle& style) {
     return node.rect.y + pad.top + (node.rect.height - pad.top - pad.bottom - textHeight(style)) / 2;
 }
 
+Color shaded(const Node& node, Color c) {
+    if (!node.shades() || node.look.background_state || node.disabled || c.a == 0) return c;
+    return node.pressed ? pressShade(c) : node.hovered || node.open ? hoverShade(c) : c;
+}
+
+std::optional<Color> surfaceOf(const std::optional<Color>& color, const GradientPtr& gradient) {
+    if (gradient) return gradient->stops.front().color;
+    return color && color->a > 0 ? color : std::nullopt;
+}
+
 class Button : public Node {
 public:
     Button(std::string label, std::function<void()> on_click) : label_(std::move(label)), on_click_(std::move(on_click)) {}
@@ -114,14 +126,21 @@ public:
 
     const char* type() const override { return "button"; }
 
+    bool shades() const override { return true; }
+
+    std::optional<Color> background(const TextStyle&) const override {
+        if (!look.background) return disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle;
+        return shaded(*this, *look.background);
+    }
+
     Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
 
     void paint(DrawList& list, const TextStyle& style) const override {
-        list.rect(rect.x, rect.y, rect.width, rect.height, disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle);
         if (hasFont(style) && !label_.empty()) {
             Edges pad = padding();
             float tw = textWidth(style, label_);
-            list.text(*style.font, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) / 2, textTop(*this, style), label_, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), label_,
+                      style.size, textColor(style, disabled));
         }
     }
 
@@ -157,7 +176,10 @@ public:
 
     void paint(DrawList& list, const TextStyle& style) const override {
         std::string line = text();
-        if (hasFont(style) && !line.empty()) list.text(*style.font, rect.x + padding().left, textTop(*this, style), line, style.size, disabled ? kDisabled : kText);
+        if (!hasFont(style) || line.empty()) return;
+        Edges pad = padding();
+        float spare = std::max(0.f, rect.width - pad.left - pad.right - textWidth(style, line));
+        list.text(*style.font, rect.x + pad.left + spare * alignFactor(style.align), textTop(*this, style), line, style.size, textColor(style, disabled));
     }
 
     bool changed() const override { return text() != shown_; }
@@ -181,6 +203,22 @@ public:
 
     const char* type() const override { return "checkbox"; }
 
+    bool shades() const override { return true; }
+
+    std::optional<Color> background(const TextStyle&) const override {
+        if (!look.background) return disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle;
+        return shaded(*this, *look.background);
+    }
+
+    Edges border() const override { return Edges{}; }
+
+    void paintBox(DrawList& list, const TextStyle& style) const override {
+        Rect square{rect.x + padding().left, rect.y + (rect.height - kBoxSize) / 2, kBoxSize, kBoxSize};
+        std::optional<Color> fill = background(style);
+        if (style.animation) fill = glideBackground(*this, fill, *style.animation);
+        drawBox(list, style, square, fill, gradient(), borderOr(Edges{}));
+    }
+
     bool checked() const override { return value_; }
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kBoxMargin, kTextPadY, kBoxMargin}; }
@@ -201,10 +239,12 @@ public:
     void paint(DrawList& list, const TextStyle& style) const override {
         float bx = rect.x + padding().left;
         float by = rect.y + (rect.height - kBoxSize) / 2;
-        list.rect(bx, by, kBoxSize, kBoxSize, disabled ? kIdle : pressed ? kPressed : hovered ? kHover : kIdle);
-        if (value_) list.rect(bx + 4, by + 4, kMarkSize, kMarkSize, disabled ? kDisabled : kAccent);
+        if (value_) {
+            float r = std::max(0.f, resolve(look.radius[0], kBoxSize, 0) - 4);
+            list.box(bx + 4, by + 4, kMarkSize, kMarkSize, accentColor(style, disabled), BoxShape{{r, r, r, r}, {0, 0, 0, 0}});
+        }
         if (hasFont(style) && !label_.empty())
-            list.text(*style.font, bx + kBoxSize + kBoxGap, textTop(*this, style), label_, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, bx + kBoxSize + kBoxGap, textTop(*this, style), label_, style.size, textColor(style, disabled));
     }
 
     bool clickable() const override { return true; }
@@ -234,26 +274,29 @@ public:
         Node* child = content();
         float width = child ? child->resolve(child->layout.width, -1, child->natural_width) : 0;
         content_ = child ? child->heightFor(width) : 0;
-        rect.height = std::min(view_, content_);
-        rect.width = width + (content_ > view_ ? kGap + kScrollBar : 0);
+        Edges pad = padding();
+        rect.height = std::min(view_, content_) + pad.top + pad.bottom;
+        rect.width = width + (content_ > view_ ? kGap + kScrollBar : 0) + pad.left + pad.right;
     }
 
     float heightFor(float width) override {
         Node* child = content();
         if (!child || width == natural_width) return natural_height;
-        return std::min(view_, contentHeight(*child, width, view_));
+        Edges pad = padding();
+        return std::min(view_, contentHeight(*child, width - pad.left - pad.right, view_)) + pad.top + pad.bottom;
     }
 
     void place(float x, float y) override {
         rect.x = x;
         rect.y = y;
         Node* child = content();
-        content_ = child ? contentHeight(*child, rect.width, rect.height) : 0;
+        Rect in = inner();
+        content_ = child ? contentHeight(*child, in.width, in.height) : 0;
         clampOffset();
         if (!child) return;
-        child->rect.width = childWidth(*child, rect.width - (overflows() ? kGap + kScrollBar : 0));
+        child->rect.width = childWidth(*child, in.width - (overflows() ? kGap + kScrollBar : 0));
         child->rect.height = content_;
-        child->place(x, std::round(y - offset_));
+        child->place(in.x, std::round(in.y - offset_));
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
@@ -261,19 +304,28 @@ public:
             Node::paint(list, style);
             return;
         }
-        list.pushClip(rect.x, rect.y, rect.width, rect.height);
+        Rect in = inner();
+        list.pushClip(in.x, in.y, in.width, in.height);
         Node::paint(list, style);
         Rect t = thumb();
-        list.rect(t.x, rect.y, t.width, rect.height, kBar);
-        list.rect(t.x, t.y, t.width, t.height, disabled ? kIdle : pressed ? kAccent : hovered ? kHover : kIdle);
+        Color track = kBar;
+        Color handle = disabled ? kIdle : pressed ? kAccent : hovered ? kHover : kIdle;
+        if (style.scrollbar) {
+            track = style.scrollbar->track;
+            handle = style.scrollbar->thumb;
+            if (!disabled && (pressed || hovered)) handle = pressed ? pressShade(handle) : hoverShade(handle);
+        }
+        list.rect(t.x, in.y, t.width, in.height, track);
+        list.rect(t.x, t.y, t.width, t.height, handle);
         list.popClip();
     }
 
     Node* hit(float x, float y) override {
         if (!isEnabled() || layout.hidden) return nullptr;
         if (overflows()) {
-            if (!rect.contains(x, y)) return nullptr;
-            if (x >= rect.x + rect.width - kScrollBar) return this;
+            Rect in = inner();
+            if (!in.contains(x, y)) return nullptr;
+            if (x >= in.x + in.width - kScrollBar) return this;
         }
         return Node::hit(x, y);
     }
@@ -285,6 +337,8 @@ public:
         Node::synced();
     }
 
+    bool shows(float x, float y) const override { return !overflows() || (inner().contains(x, y) && x < inner().x + inner().width - kScrollBar); }
+
     void press(float, float y, int, bool) override {
         Rect t = thumb();
         grab_ = y >= t.y && y < t.y + t.height ? y - t.y : t.height / 2;
@@ -292,14 +346,14 @@ public:
     }
 
     void drag(float, float y) override {
-        float room = rect.height - thumb().height;
+        float room = inner().height - thumb().height;
         if (room <= 0) return;
-        offset_ = (y - grab_ - rect.y) / room * maxOffset();
+        offset_ = (y - grab_ - inner().y) / room * maxOffset();
         clampOffset();
     }
 
     bool wheel(float x, float y, float amount) override {
-        if (overflows() && !rect.contains(x, y)) return false;
+        if (overflows() && !inner().contains(x, y)) return false;
         if (Node::wheel(x, y, amount)) return true;
         return moveTo(offset_ + amount);
     }
@@ -310,12 +364,18 @@ public:
         for (const NodePtr& child : children) inside = inside || owns(*child, target);
         if (!inside) return false;
         const Rect& r = target->rect;
-        if (r.y < rect.y + margin_ || r.height + 2 * margin_ > rect.height) return moveTo(offset_ + r.y - rect.y - margin_);
-        if (r.y + r.height > rect.y + rect.height - margin_) return moveTo(offset_ + r.y + r.height - rect.y - rect.height + margin_);
+        Rect in = inner();
+        if (r.y < in.y + margin_ || r.height + 2 * margin_ > in.height) return moveTo(offset_ + r.y - in.y - margin_);
+        if (r.y + r.height > in.y + in.height - margin_) return moveTo(offset_ + r.y + r.height - in.y - in.height + margin_);
         return false;
     }
 
 protected:
+    Rect inner() const {
+        Edges pad = padding();
+        return Rect{rect.x + pad.left, rect.y + pad.top, std::max(0.f, rect.width - pad.left - pad.right), std::max(0.f, rect.height - pad.top - pad.bottom)};
+    }
+
     Node* content() const { return children.empty() || children.front()->layout.hidden ? nullptr : children.front().get(); }
 
     static float childWidth(const Node& child, float room) {
@@ -328,9 +388,9 @@ protected:
         return height > limit ? child.heightFor(childWidth(child, width - kGap - kScrollBar)) : height;
     }
 
-    bool overflows() const { return content_ > rect.height + 0.01f; }
+    bool overflows() const { return content_ > inner().height + 0.01f; }
 
-    float maxOffset() const { return overflows() ? content_ - rect.height : 0; }
+    float maxOffset() const { return overflows() ? content_ - inner().height : 0; }
 
     void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
 
@@ -348,10 +408,11 @@ private:
     }
 
     Rect thumb() const {
-        float height = std::min(rect.height, std::max(kScrollThumb, rect.height * rect.height / content_));
-        float room = rect.height - height;
+        Rect in = inner();
+        float height = std::min(in.height, std::max(kScrollThumb, in.height * in.height / content_));
+        float room = in.height - height;
         float at = maxOffset() > 0 ? offset_ / maxOffset() : 0;
-        return Rect{rect.x + rect.width - kScrollBar, rect.y + room * at, kScrollBar, height};
+        return Rect{in.x + in.width - kScrollBar, in.y + room * at, kScrollBar, height};
     }
 
     float shown_offset_ = 0;
@@ -363,6 +424,8 @@ public:
     Root() : Box("window", false) {}
 
     Edges defaultPadding() const override { return Edges{kPadding, kPadding, kPadding, kPadding}; }
+
+    void paintBox(DrawList& list, const TextStyle& style) const override { drawBox(list, style, rect, std::nullopt, nullptr, border()); }
 };
 
 class Page : public Scroll {
@@ -400,22 +463,38 @@ public:
 
     virtual void setWidth(float width) { rect.width = width; }
 
+    const char* type() const override { return "item"; }
+
+    bool shades() const override { return true; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
+
+    std::optional<Color> background(const TextStyle& style) const override {
+        return look.background ? shaded(*this, *look.background) : highlight(style, kHover);
+    }
+
 protected:
+    std::optional<Color> highlight(const TextStyle& style, Color plain) const {
+        if (disabled || !(pressed || open || hovered)) return std::nullopt;
+        if (style.surface) return pressed ? pressShade(*style.surface) : hoverShade(*style.surface);
+        return pressed ? kPressed : plain;
+    }
+
     void paintRow(DrawList& list, const TextStyle& style, const std::string& label, const std::string& right) const {
-        if (!disabled && (pressed || open || hovered))
-            list.rect(rect.x, rect.y, rect.width, rect.height, pressed ? kPressed : kHover);
         if (!hasFont(style)) return;
-        float y = rect.y + kTextPadY;
-        if (!label.empty()) list.text(*style.font, rect.x + kTextPadX + indent, y, label, style.size, disabled ? kDisabled : kText);
+        Edges pad = padding();
+        float y = textTop(*this, style);
+        if (!label.empty()) list.text(*style.font, rect.x + pad.left + indent, y, label, style.size, textColor(style, disabled));
         if (!right.empty())
-            list.text(*style.font, rect.x + rect.width - kTextPadX - textWidth(style, right), y, right, style.size, disabled ? kDisabled : kDim);
+            list.text(*style.font, rect.x + rect.width - pad.right - textWidth(style, right), y, right, style.size, dimColor(style, disabled));
     }
 
     void measureRow(const TextStyle& style, const std::string& label, const std::string& right) {
         if (hasFont(style)) {
-            rect.width = 2 * kTextPadX + indent + textWidth(style, label);
+            Edges pad = padding();
+            rect.width = pad.left + pad.right + indent + textWidth(style, label);
             if (!right.empty()) rect.width += kShortcutGap + textWidth(style, right);
-            rect.height = textHeight(style) + 2 * kTextPadY;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -459,8 +538,10 @@ public:
 
     void paint(DrawList& list, const TextStyle& style) const override {
         paintRow(list, style, label_, shortcut_);
-        if (value_) list.rect(rect.x + kTextPadX, rect.y + (rect.height - kMarkSize) / 2, kMarkSize, kMarkSize, disabled ? kDisabled : kAccent);
+        if (value_) list.rect(rect.x + padding().left, rect.y + (rect.height - kMarkSize) / 2, kMarkSize, kMarkSize, accentColor(style, disabled));
     }
+
+    bool checked() const override { return value_; }
 
     bool clickable() const override { return true; }
 
@@ -482,6 +563,10 @@ class ItemList : public Entry {
 public:
     ItemList(std::vector<std::string>& list, std::function<void(const std::string&)> on_click) : list_(list), on_click_(std::move(on_click)) {}
 
+    const char* type() const override { return ""; }
+
+    std::optional<Color> background(const TextStyle&) const override { return std::nullopt; }
+
     void rebuild() {
         children.clear();
         for (const std::string& text : list_)
@@ -495,7 +580,8 @@ public:
         rect.height = 0;
         for (const NodePtr& child : children) {
             static_cast<Entry&>(*child).indent = indent;
-            child->measure(style);
+            child->prepare(style);
+            if (child->layout.hidden) continue;
             rect.width = std::max(rect.width, child->rect.width);
             rect.height += child->rect.height;
         }
@@ -505,6 +591,7 @@ public:
         rect.x = x;
         rect.y = y;
         for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
             child->place(x, y);
             y += child->rect.height;
         }
@@ -547,8 +634,9 @@ public:
         if (nested_) {
             measureRow(style, title_, ">");
         } else if (hasFont(style)) {
-            rect.width = textWidth(style, title_) + 2 * kTextPadX;
-            rect.height = textHeight(style) + 2 * kTextPadY;
+            Edges pad = padding();
+            rect.width = textWidth(style, title_) + pad.left + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kTitleWidth;
             rect.height = kWidgetHeight;
@@ -565,15 +653,30 @@ public:
             paintRow(list, style, title_, ">");
             return;
         }
-        if (!disabled && (pressed || open || hovered))
-            list.rect(rect.x, rect.y, rect.width, rect.height, pressed ? kPressed : open ? kIdle : kHover);
         if (hasFont(style) && !title_.empty()) {
             float tw = textWidth(style, title_);
-            list.text(*style.font, rect.x + (rect.width - tw) / 2, rect.y + kTextPadY, title_, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, style.size, textColor(style, disabled));
         }
     }
 
-    Node* hit(float x, float y) override { return isEnabled() && rect.contains(x, y) ? this : nullptr; }
+    const char* type() const override { return "menu"; }
+
+    std::optional<Color> background(const TextStyle& style) const override {
+        return look.background && look.background_state ? look.background : highlight(style, open && !nested_ ? kIdle : kHover);
+    }
+
+    Edges border() const override { return Edges{}; }
+
+    Color defaultBorderColor(const TextStyle&) const override { return kBorder; }
+
+    void paintBox(DrawList& list, const TextStyle& style) const override {
+        std::optional<Color> fill = background(style);
+        if (style.animation) fill = glideBackground(*this, fill, *style.animation);
+        if (fill) list.rect(rect.x, rect.y, rect.width, rect.height, *fill);
+        if (look.background_state && look.gradient) list.gradient(rect.x, rect.y, rect.width, rect.height, look.gradient, BoxShape{});
+    }
+
+    Node* hit(float x, float y) override { return isEnabled() && !layout.hidden && rect.contains(x, y) ? this : nullptr; }
 
     bool clickable() const override { return true; }
 
@@ -617,19 +720,22 @@ public:
         float width = nested_ ? kTitleWidth : rect.width;
         float height = 2 * kPanelPad;
         for (const NodePtr& entry : children) {
+            if (entry->layout.hidden) continue;
             width = std::max(width, entry->rect.width);
             height += entry->rect.height;
         }
         float view_width = static_cast<float>(viewport.width);
         float view_height = static_cast<float>(viewport.height);
-        float x = rect.x;
-        float y = rect.y + rect.height;
+        Edges b = borderOr(Edges{1, 1, 1, 1});
+        float x = std::max(rect.x, b.left - 1);
+        float y = rect.y + rect.height + std::max(0.f, b.top - 1);
         if (nested_) {
-            x = rect.x + rect.width;
+            x = rect.x + rect.width + std::max(0.f, b.left - 1);
             y = rect.y - kPanelPad;
             bool fits = x + width <= view_width;
-            if (!fits && rect.x - width >= 0) {
-                x = rect.x - width;
+            float before = rect.x - width - std::max(0.f, b.right - 1);
+            if (!fits && before >= 0) {
+                x = before;
                 fits = true;
             }
             if (!fits) {
@@ -642,6 +748,7 @@ public:
         panel_ = Rect{x, y, width, height};
         float cy = y + kPanelPad;
         for (const NodePtr& entry : children) {
+            if (entry->layout.hidden) continue;
             entry->place(x, cy);
             if (auto* e = dynamic_cast<Entry*>(entry.get()))
                 e->setWidth(width);
@@ -654,9 +761,14 @@ public:
 
     void paintOverlay(DrawList& list, const TextStyle& style) const override {
         if (!open) return;
-        list.rect(panel_.x - 1, panel_.y - 1, panel_.width + 2, panel_.height + 2, kBorder);
-        list.rect(panel_.x, panel_.y, panel_.width, panel_.height, kPanel);
-        for (const NodePtr& entry : children) entry->paint(list, style);
+        TextStyle own = styled(style);
+        own.surface = surfaceOf(look.base_background, look.base_gradient);
+        Edges b = borderOr(Edges{1, 1, 1, 1});
+        Rect outer{panel_.x - b.left, panel_.y - b.top, panel_.width + b.left + b.right, panel_.height + b.top + b.bottom};
+        list.pushOpacity(look.opacity);
+        drawBox(list, own, outer, look.base_background.value_or(kPanel), look.base_gradient, b);
+        for (const NodePtr& entry : children) entry->draw(list, own);
+        list.popOpacity();
         Node::paintOverlay(list, style);
     }
 
@@ -685,28 +797,44 @@ private:
 
 class MenuBar : public Node {
 public:
+    const char* type() const override { return "menubar"; }
+
+    Edges defaultPadding() const override { return Edges{0, kBarPad, 0, kBarPad}; }
+
+    std::optional<Color> background(const TextStyle&) const override { return look.background.value_or(kBar); }
+
     void measure(const TextStyle& style) override {
         Node::measure(style);
-        rect.height = hasFont(style) ? textHeight(style) + 2 * kTextPadY : kWidgetHeight;
+        float height = children.empty() ? (hasFont(style) ? textHeight(style) + 2 * kTextPadY : kWidgetHeight) : 0;
+        for (const NodePtr& child : children)
+            if (!child->layout.hidden) height = std::max(height, child->rect.height);
+        Edges pad = padding();
+        rect.height = height + pad.top + pad.bottom;
     }
 
     void place(float x, float y) override {
         rect.x = x;
         rect.y = y;
-        float cx = x + kBarPad;
+        Edges pad = padding();
+        float room = rect.height - pad.top - pad.bottom;
+        float cx = x + pad.left;
         for (const NodePtr& child : children) {
-            child->place(cx, y);
+            if (child->layout.hidden) continue;
+            child->place(cx, std::round(y + pad.top + (room - child->rect.height) / 2));
             cx += child->rect.width;
         }
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
-        list.rect(rect.x, rect.y, rect.width, rect.height, kBar);
-        Node::paint(list, style);
+        TextStyle own = style;
+        own.surface = surfaceOf(look.background, look.gradient);
+        Node::paint(list, own);
     }
 };
 
 }  // namespace
+
+Node::Node() = default;
 
 Node::~Node() = default;
 
@@ -721,6 +849,19 @@ bool Node::needsPaint() const { return shown_enabled != isEnabled() || changed()
 const char* Node::type() const { return ""; }
 
 bool Node::checked() const { return false; }
+
+bool Node::shades() const { return false; }
+
+Cursor Node::defaultCursor() const { return Cursor::Default; }
+
+bool Node::shows(float, float) const { return true; }
+
+GradientPtr Node::gradient() const {
+    if (!look.gradient || !shades() || look.background_state || disabled || !(pressed || hovered || open)) return look.gradient;
+    Gradient changed = *look.gradient;
+    for (GradientStop& stop : changed.stops) stop.color = shaded(*this, stop.color);
+    return std::make_shared<const Gradient>(std::move(changed));
+}
 
 bool Node::stretches() const { return false; }
 
@@ -739,10 +880,100 @@ float Node::resolve(const Length& length, float parent, float fallback) const {
     }
 }
 
+Edges Node::defaultBorder() const { return Edges{}; }
+
+Color Node::defaultBorderColor(const TextStyle& style) const { return textColor(style, disabled); }
+
+std::optional<Color> Node::background(const TextStyle&) const { return look.background; }
+
+Edges Node::borderOr(const Edges& fallback) const {
+    auto side = [&](int i, float other) {
+        float v = resolve(look.border_width[i], -1, other);
+        return v > 0 ? std::max(1.f, std::round(v)) : 0;
+    };
+    return Edges{side(0, fallback.top), side(1, fallback.right), side(2, fallback.bottom), side(3, fallback.left)};
+}
+
+Edges Node::border() const { return borderOr(defaultBorder()); }
+
 Edges Node::padding() const {
     Edges d = defaultPadding();
-    return Edges{resolve(layout.padding[0], -1, d.top), resolve(layout.padding[1], -1, d.right), resolve(layout.padding[2], -1, d.bottom),
-                 resolve(layout.padding[3], -1, d.left)};
+    Edges own = defaultBorder();
+    Edges b = border();
+    auto side = [&](int i, float fallback, float width, float included) {
+        if (layout.padding[i].unit == Length::Unit::Auto) return fallback + std::max(0.f, width - included);
+        return resolve(layout.padding[i], -1, fallback) + width;
+    };
+    return Edges{side(0, d.top, b.top, own.top), side(1, d.right, b.right, own.right), side(2, d.bottom, b.bottom, own.bottom), side(3, d.left, b.left, own.left)};
+}
+
+TextStyle Node::styled(const TextStyle& parent) const {
+    TextStyle s = parent;
+    float size = static_cast<float>(parent.size);
+    if (look.font_size.unit == Length::Unit::Px) size = look.font_size.value;
+    if (look.font_size.unit == Length::Unit::Em) size *= look.font_size.value;
+    if (look.font_size.unit == Length::Unit::Percent) size *= look.font_size.value / 100;
+    s.size = static_cast<int>(std::lround(std::clamp(size, 1.f, 512.f)));
+    if (look.color) {
+        s.color = look.color;
+        s.color_state = look.color_state;
+    }
+    if (look.align) s.align = *look.align;
+    if (look.accent) s.accent = look.accent;
+    if (look.scrollbar) s.scrollbar = look.scrollbar;
+    return s;
+}
+
+void Node::prepare(const TextStyle& parent) {
+    TextStyle own = styled(parent);
+    font_size = static_cast<float>(own.size);
+    measure(own);
+    natural_width = rect.width;
+    natural_height = rect.height;
+}
+
+void Node::draw(DrawList& list, const TextStyle& parent) const {
+    if (layout.hidden) return;
+    TextStyle own = styled(parent);
+    if (own.animation && look.color) own.color = glideText(*this, *own.color, *own.animation);
+    if (look.opacity < 1) list.pushOpacity(look.opacity);
+    paintBox(list, own);
+    paint(list, own);
+    if (look.opacity < 1) list.popOpacity();
+}
+
+void Node::paintBox(DrawList& list, const TextStyle& style) const {
+    std::optional<Color> fill = background(style);
+    if (style.animation) fill = glideBackground(*this, fill, *style.animation);
+    drawBox(list, style, rect, fill, gradient(), border());
+}
+
+void Node::drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths) const {
+    BoxShape shape;
+    float side = std::min(area.width, area.height);
+    for (int i = 0; i < 4; ++i) shape.radius[i] = resolve(look.radius[i], side, 0);
+    for (auto it = look.shadows.rbegin(); it != look.shadows.rend(); ++it) list.shadow(area.x, area.y, area.width, area.height, *it, shape);
+    if (fill && fill->a > 0) list.box(area.x, area.y, area.width, area.height, *fill, shape);
+    if (gradient) list.gradient(area.x, area.y, area.width, area.height, gradient, shape);
+
+    const float width[4] = {widths.top, widths.right, widths.bottom, widths.left};
+    Color color[4];
+    bool left[4];
+    for (int i = 0; i < 4; ++i) {
+        color[i] = look.border_color[i] ? *look.border_color[i] : defaultBorderColor(style);
+        if (style.animation) color[i] = glideBorder(*this, i, color[i], *style.animation);
+        left[i] = width[i] > 0 && color[i].a > 0;
+    }
+    for (int i = 0; i < 4; ++i) {
+        if (!left[i]) continue;
+        for (int k = i; k < 4; ++k) {
+            bool same = left[k] && color[k] == color[i];
+            shape.border[k] = same ? width[k] : 0;
+            if (same) left[k] = false;
+        }
+        for (int k = 0; k < i; ++k) shape.border[k] = 0;
+        list.box(area.x, area.y, area.width, area.height, color[i], shape);
+    }
 }
 
 bool Node::focusable() const { return false; }
@@ -803,7 +1034,8 @@ void Node::layoutOverlay(const TextStyle& style, const Size& viewport) {
 }
 
 void Node::paintOverlay(DrawList& list, const TextStyle& style) const {
-    for (const NodePtr& child : children) child->paintOverlay(list, style);
+    TextStyle own = styled(style);
+    for (const NodePtr& child : children) child->paintOverlay(list, own);
 }
 
 Node* Node::hitOverlay(float x, float y) {
@@ -830,12 +1062,7 @@ void Node::closePopups() {
 
 void Node::measure(const TextStyle& style) {
     font_size = static_cast<float>(style.size);
-    for (const NodePtr& child : children) {
-        child->font_size = font_size;
-        child->measure(style);
-        child->natural_width = child->rect.width;
-        child->natural_height = child->rect.height;
-    }
+    for (const NodePtr& child : children) child->prepare(style);
 }
 
 void Node::place(float x, float y) {
@@ -845,7 +1072,7 @@ void Node::place(float x, float y) {
 }
 
 void Node::paint(DrawList& list, const TextStyle& style) const {
-    for (const NodePtr& child : children) child->paint(list, style);
+    for (const NodePtr& child : children) child->draw(list, style);
 }
 
 bool Node::clickable() const { return false; }
@@ -935,8 +1162,33 @@ NodePtr style(const std::string& names, NodePtr widget) {
     return widget;
 }
 
+namespace {
+
+constexpr double kFrameMs = 16;
+
+double steadyTime() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+void findPath(const Node& node, float x, float y, std::vector<const Node*>& path) {
+    if (node.layout.hidden) return;
+    bool inside = node.rect.contains(x, y);
+    std::size_t depth = path.size();
+    path.push_back(&node);
+    if (node.shows(x, y)) {
+        for (bool absolute : {true, false})
+            for (auto it = node.children.rbegin(); it != node.children.rend(); ++it) {
+                if ((*it)->layout.absolute != absolute) continue;
+                findPath(**it, x, y, path);
+                if (path.size() > depth + 1) return;
+            }
+    }
+    if (!inside) path.pop_back();
+}
+
+}  // namespace
+
 Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), sheet_(std::make_unique<StyleSheet>()) {
     window_.stopTextInput();
+    clock_ = steadyTime;
 }
 
 Ui::~Ui() = default;
@@ -966,6 +1218,7 @@ void Ui::setMenuBar(NodePtr bar) {
 bool Ui::setStyle(const std::string& css) {
     sheet_->parse(css);
     style_error_ = sheet_->errors();
+    animation_.enabled = sheet_->animates();
     layout();
     dirty_ = true;
     return style_error_.empty();
@@ -985,17 +1238,20 @@ const std::string& Ui::styleError() const { return style_error_; }
 void Ui::layout() {
     float top = 0;
     Size view = window_.size();
+    Node& content = *root_->children.front();
+    root_->updateEnabled(true);
+    if (bar_) bar_->updateEnabled(true);
+    animation_.now = clock_();
+    sheet_->apply(content, bar_.get(), animation_);
+    TextStyle base = content.styled(style_);
     if (bar_) {
-        bar_->updateEnabled(true);
-        bar_->measure(style_);
+        bar_->prepare(base);
         bar_->place(0, 0);
         bar_->rect.width = static_cast<float>(view.width);
         top = bar_->rect.height;
         bar_->layoutOverlay(style_, view);
     }
-    root_->updateEnabled(true);
     auto& page = static_cast<Page&>(*root_);
-    sheet_->apply(*root_->children.front());
     page.setView(static_cast<float>(view.width), static_cast<float>(view.height) - top);
     page.measure(style_);
     page.place(0, top);
@@ -1130,6 +1386,9 @@ void Ui::stopAiming() {
 
 void Ui::handle(const Event& e) {
     dropLostFocus();
+    bool pointer = e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp;
+    if (pointer) mouse_inside_ = true;
+    if (e.type == EventType::MouseLeave) mouse_inside_ = false;
     if (e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp) hover(e.x, e.y, e.type == EventType::MouseMove);
     if (e.type == EventType::MouseMove && pressed_) pressed_->drag(e.x, e.y);
     switch (e.type) {
@@ -1205,12 +1464,45 @@ void Ui::handle(const Event& e) {
         default:
             break;
     }
+    if (pointer || e.type == EventType::MouseLeave) updateCursor();
 }
 
-bool Ui::needsRedraw() const { return dirty_ || root_->needsPaint() || (bar_ && bar_->needsPaint()); }
+void Ui::updateCursor() {
+    if (pressed_) return;
+    std::vector<const Node*> path;
+    if (mouse_inside_) {
+        const Node* menu = bar_ ? bar_->hitOverlay(mouse_x_, mouse_y_) : nullptr;
+        if (menu)
+            path.push_back(menu);
+        else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
+            findPath(*bar_, mouse_x_, mouse_y_, path);
+        else if (!popupOpen())
+            findPath(*root_, mouse_x_, mouse_y_, path);
+    }
+    Cursor next = path.empty() ? Cursor::Default : path.back()->defaultCursor();
+    if (!path.empty() && path.back()->disabled) next = Cursor::Default;
+    for (auto it = path.rbegin(); it != path.rend(); ++it)
+        if ((*it)->look.cursor) {
+            next = *(*it)->look.cursor;
+            break;
+        }
+    cursor_ = next;
+    window_.setCursor(next);
+}
+
+bool Ui::changed() const { return dirty_ || root_->needsPaint() || (bar_ && bar_->needsPaint()); }
+
+bool Ui::needsRedraw() const { return animation_.active || changed(); }
+
+bool Ui::animating() const { return animation_.active; }
+
+Cursor Ui::cursor() const { return cursor_; }
+
+void Ui::setClock(std::function<double()> milliseconds) { clock_ = milliseconds ? std::move(milliseconds) : steadyTime; }
 
 void Ui::paint() {
     dropLostFocus();
+    animation_.active = false;
     layout();
     if (focused_) {
         Rect c = focused_->caret();
@@ -1220,17 +1512,32 @@ void Ui::paint() {
         }
     }
     list_.clear();
-    root_->paint(list_, style_);
-    if (bar_) {
-        bar_->paint(list_, style_);
-        bar_->paintOverlay(list_, style_);
+    const Node& content = *root_->children.front();
+    TextStyle start = style_;
+    start.animation = animation_.enabled ? &animation_ : nullptr;
+    TextStyle base = content.styled(start);
+    if (start.animation && content.look.color) base.color = glideText(content, *base.color, animation_);
+    start.scrollbar = base.scrollbar;
+    if (content.look.gradient) {
+        Size view = window_.size();
+        list_.gradient(0, 0, static_cast<float>(view.width), static_cast<float>(view.height), content.look.gradient, BoxShape{});
     }
-    renderer_.fill(kBackground.r, kBackground.g, kBackground.b, kBackground.a);
+    root_->paint(list_, start);
+    if (bar_) {
+        bar_->draw(list_, base);
+        bar_->paintOverlay(list_, base);
+    }
+    Color back = kBackground;
+    std::optional<Color> own = content.look.background;
+    if (start.animation) own = glideBackground(content, own.value_or(kBackground), animation_);
+    if (own) back = mix(back, *own, static_cast<float>(own->a) / 255);
+    renderer_.fill(back.r, back.g, back.b, back.a);
     renderer_.draw(list_);
     renderer_.show();
     root_->synced();
     if (bar_) bar_->synced();
     dirty_ = false;
+    updateCursor();
 }
 
 bool Ui::closed() const { return closed_; }
@@ -1241,18 +1548,28 @@ const DrawList& Ui::drawList() const { return list_; }
 
 void Ui::run() {
     paint();
+    double painted = steadyTime();
+    double aim_end = 0;
     Event e;
     while (!closed_) {
-        bool was_aiming = aiming_;
-        if (was_aiming ? window_.waitEvent(e, kAimDelayMs) : window_.waitEvent(e)) {
+        double now = steadyTime();
+        double wait = -1;
+        if (aiming_) wait = std::max(0.0, aim_end - now);
+        if (animation_.active) wait = std::min(aiming_ ? wait : kFrameMs, std::max(0.0, painted + kFrameMs - now));
+        if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {
             handle(e);
             while (!closed_ && window_.pollEvent(e)) handle(e);
-        } else if (was_aiming) {
-            stopAiming();
-        } else {
+            aim_end = steadyTime() + kAimDelayMs;
+        } else if (wait < 0) {
             break;
+        } else if (aiming_ && steadyTime() >= aim_end) {
+            stopAiming();
         }
-        if (!closed_ && needsRedraw()) paint();
+        if (closed_) break;
+        if (changed() || (animation_.active && steadyTime() >= painted + kFrameMs)) {
+            paint();
+            painted = steadyTime();
+        }
     }
 }
 

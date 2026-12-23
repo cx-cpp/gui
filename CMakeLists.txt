@@ -7,7 +7,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 find_package(SDL3 CONFIG REQUIRED)
 
-add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp)
+add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp src/color.cpp src/motion.cpp)
 add_library(cx::gui ALIAS cx_gui)
 target_include_directories(cx_gui PUBLIC include)
 target_include_directories(cx_gui SYSTEM PRIVATE third_party)
@@ -61,6 +61,16 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_css PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME css COMMAND cx_gui_test_css)
   set_tests_properties(css PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+  add_executable(cx_gui_test_look tests/test_look.cpp)
+  target_link_libraries(cx_gui_test_look PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME look COMMAND cx_gui_test_look)
+  set_tests_properties(look PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+  add_executable(cx_gui_test_effects tests/test_effects.cpp)
+  target_link_libraries(cx_gui_test_effects PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME effects COMMAND cx_gui_test_effects)
+  set_tests_properties(effects PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
   add_executable(cx_gui_test_draw tests/test_draw.cpp)
   target_link_libraries(cx_gui_test_draw PRIVATE cx::gui)

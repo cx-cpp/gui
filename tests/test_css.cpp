@@ -108,6 +108,14 @@ static void testWrap() {
     RECT(p.at(1), 0, 68, 160, 28);
 }
 
+static void testCenteredRowWraps() {
+    Page p(column(row(b(), b(), b())), "window{padding:0} column{align-items:center} row{flex-wrap:wrap}", 340);
+    RECT(p.at(0), 0, 0, 340, 64);
+    RECT(p.at(0)->children[2], 0, 36, 160, 28);
+    Page q(column(row(b(), b())), "window{padding:0} column{align-items:center}", 400);
+    RECT(q.at(0), 36, 0, 328, 28);
+}
+
 static void testMarginPadding() {
     Page p(column(b("a"), b("c")), "window{padding:10px 20px} column{padding:5px 6px 7px 8px; gap:0} .a{margin:1px 2px 3px 4px} .c{margin-top:-2px}");
     RECT(p.root, 20, 10, 560, 70);
@@ -309,6 +317,7 @@ int main() {
     testGrowShares();
     testShrink();
     testWrap();
+    testCenteredRowWraps();
     testMarginPadding();
     testSizes();
     testAbsolute();

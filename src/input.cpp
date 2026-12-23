@@ -87,6 +87,14 @@ public:
 
     const char* type() const override { return "input"; }
 
+    Cursor defaultCursor() const override { return Cursor::Text; }
+
+    std::optional<Color> background(const TextStyle&) const override { return look.background.value_or(kPanel); }
+
+    Edges defaultBorder() const override { return Edges{1, 1, 1, 1}; }
+
+    Color defaultBorderColor(const TextStyle&) const override { return focused ? kAccent : hovered && !disabled ? kDim : kBorder; }
+
     Edges defaultPadding() const override { return Edges{kTextPadY, kInputPadX, kTextPadY, kInputPadX}; }
 
     void place(float x, float y) override {
@@ -97,14 +105,15 @@ public:
         if (caret < scroll_) scroll_ = caret;
         if (caret + kCaretWidth > scroll_ + inner) scroll_ = caret + kCaretWidth - inner;
         scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, textWidth(style_, display()) + kCaretWidth - inner));
+        float spare = inner - textWidth(style_, display()) - kCaretWidth;
+        if (spare > 0) scroll_ = -spare * align();
     }
 
     void paint(DrawList& list, const TextStyle& style) const override {
-        list.rect(rect.x, rect.y, rect.width, rect.height, focused ? kAccent : hovered && !disabled ? kDim : kBorder);
-        list.rect(rect.x + 1, rect.y + 1, rect.width - 2, rect.height - 2, kPanel);
         if (!hasFont(style)) return;
 
         std::string text = display();
+        Color ink = textColor(style, disabled);
         float left = rect.x + padding().left;
         float x = left - scroll_;
         float y = textY();
@@ -116,16 +125,16 @@ public:
             list.rect(x + from, y - 2, to - from, height + 4, kSelection);
         }
         if (!text.empty())
-            list.text(*style.font, x, y, text, style.size, disabled ? kDisabled : kText);
+            list.text(*style.font, x, y, text, style.size, ink);
         else if (!hint_.empty())
-            list.text(*style.font, left, y, hint_, style.size, kDisabled);
+            list.text(*style.font, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, style.size, style.color ? fade(*style.color, 0.45f) : kDisabled);
         if (!view_.compose.empty()) {
             float from = textWidth(style, value_.substr(0, view_.cursor));
-            list.rect(x + from, y + height, caretOffset() - from, 1, kText);
+            list.rect(x + from, y + height, caretOffset() - from, 1, ink);
         }
         if (focused) {
             Rect c = caret();
-            list.rect(c.x, c.y, c.width, c.height, kText);
+            list.rect(c.x, c.y, c.width, c.height, ink);
         }
         list.popClip();
     }
@@ -243,6 +252,8 @@ private:
     };
 
     static constexpr float kCaretWidth = 1;
+
+    float align() const { return alignFactor(look.align.value_or(TextAlign::Left)); }
 
     float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
 
