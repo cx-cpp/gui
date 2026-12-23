@@ -43,16 +43,21 @@ static bool colorIs(Color c, int r, int g, int b) { return c.r == r && c.g == g 
 
 static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
 
-static bool has(const std::vector<RectCommand>& rects, float x, float y, float w, float h) {
-    for (const RectCommand& r : rects)
-        if (near(r.x, x) && near(r.y, y) && near(r.width, w) && near(r.height, h)) return true;
-    return false;
+static bool matches(const RectCommand& r, float x, float y, float w, float h) {
+    const float* b = r.shape.border;
+    bool outer = near(r.x, x) && near(r.y, y) && near(r.width, w) && near(r.height, h);
+    bool inner = near(r.x + b[3], x) && near(r.y + b[0], y) && near(r.width - b[1] - b[3], w) && near(r.height - b[0] - b[2], h);
+    return outer || inner;
 }
 
 static int indexOf(const std::vector<RectCommand>& rects, float x, float y, float w, float h) {
     for (std::size_t i = 0; i < rects.size(); ++i)
-        if (near(rects[i].x, x) && near(rects[i].y, y) && near(rects[i].width, w) && near(rects[i].height, h)) return static_cast<int>(i);
+        if (matches(rects[i], x, y, w, h)) return static_cast<int>(i);
     return -1;
+}
+
+static bool has(const std::vector<RectCommand>& rects, float x, float y, float w, float h) {
+    return indexOf(rects, x, y, w, h) >= 0;
 }
 
 static const Color kIdleButton{60, 64, 72, 255};
@@ -637,6 +642,8 @@ static void testAimTimeout() {
     SDL_Event s = motion(110, 92);
     CHECK(SDL_PushEvent(&s));
     SDL_AddTimer(900, quitLater, nullptr);
+    Font none;
+    f.ui.setFont(none);
     f.ui.run();
     CHECK(!f.ui.aiming());
     CHECK(!has(f.ui.drawList().rects(), 164, 56, 160, 92));
@@ -663,6 +670,8 @@ static void testRun() {
     SDL_Event quit{};
     quit.type = SDL_EVENT_QUIT;
     push(quit);
+    Font none;
+    f.ui.setFont(none);
     f.ui.run();
     CHECK(f.news == 1);
     CHECK(f.ui.closed());

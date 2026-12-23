@@ -1,11 +1,11 @@
 #include "cx/gui/font.hpp"
 
 #include <cmath>
-#include <fstream>
 #include <iterator>
 
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
+#include "file.hpp"
 #include "utf8.hpp"
 
 namespace cx::gui {
@@ -38,7 +38,7 @@ bool Font::load(const std::string& path) {
     impl_->error.clear();
     impl_->id = ++g_next_id;
 
-    std::ifstream file(path, std::ios::binary);
+    std::ifstream file = openFile(findFile("", path));
     if (!file) {
         impl_->error = "cannot open the font file: " + path;
         return false;
@@ -61,6 +61,14 @@ bool Font::load(const std::string& path) {
     }
     impl_->loaded = true;
     return true;
+}
+
+bool Font::loadDefault() {
+    std::string path = systemFont();
+    if (!path.empty()) return load(path);
+    impl_->loaded = false;
+    impl_->error = "no system font was found";
+    return false;
 }
 
 bool Font::ok() const { return impl_->loaded; }

@@ -2,6 +2,7 @@
 #include <memory>
 #include <string>
 
+#include "cx/gui/cursor.hpp"
 #include "cx/gui/event.hpp"
 
 namespace cx::gui {
@@ -41,6 +42,7 @@ public:
     void startTextInput();
     void stopTextInput();
     void clearComposition();
+    void setCursor(Cursor cursor);
     void setTextArea(float x, float y, float width, float height);
 
 private:

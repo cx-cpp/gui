@@ -120,6 +120,8 @@ struct Window::Impl {
     SDL_Window* window = nullptr;
     bool video = false;
     std::string error;
+    SDL_Cursor* cursors[13] = {};
+    Cursor cursor = Cursor::Default;
 };
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
@@ -145,6 +147,9 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o)
 }
 
 Window::~Window() {
+    if (impl_->cursor == Cursor::None) SDL_ShowCursor();
+    for (SDL_Cursor* cursor : impl_->cursors)
+        if (cursor) SDL_DestroyCursor(cursor);
     if (impl_->window) {
         SDL_StopTextInput(impl_->window);
         SDL_DestroyWindow(impl_->window);
@@ -168,6 +173,24 @@ void Window::waitClose() {
     if (!impl_->window) return;
     for (SDL_Event e; SDL_WaitEvent(&e);)
         if (e.type == SDL_EVENT_QUIT || e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return;
+}
+
+void Window::setCursor(Cursor cursor) {
+    if (!impl_->window || cursor == impl_->cursor) return;
+    if (impl_->cursor == Cursor::None) SDL_ShowCursor();
+    impl_->cursor = cursor;
+    if (cursor == Cursor::None) {
+        SDL_HideCursor();
+        return;
+    }
+    static constexpr SDL_SystemCursor kinds[13] = {
+        SDL_SYSTEM_CURSOR_DEFAULT,   SDL_SYSTEM_CURSOR_DEFAULT,   SDL_SYSTEM_CURSOR_POINTER, SDL_SYSTEM_CURSOR_TEXT,        SDL_SYSTEM_CURSOR_MOVE,
+        SDL_SYSTEM_CURSOR_CROSSHAIR, SDL_SYSTEM_CURSOR_WAIT,      SDL_SYSTEM_CURSOR_PROGRESS, SDL_SYSTEM_CURSOR_NOT_ALLOWED, SDL_SYSTEM_CURSOR_EW_RESIZE,
+        SDL_SYSTEM_CURSOR_NS_RESIZE, SDL_SYSTEM_CURSOR_NWSE_RESIZE, SDL_SYSTEM_CURSOR_NESW_RESIZE,
+    };
+    std::size_t at = static_cast<std::size_t>(cursor);
+    if (!impl_->cursors[at]) impl_->cursors[at] = SDL_CreateSystemCursor(kinds[at]);
+    if (impl_->cursors[at]) SDL_SetCursor(impl_->cursors[at]);
 }
 
 bool Window::waitEvent(Event& e) {

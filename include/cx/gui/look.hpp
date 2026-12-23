@@ -1,0 +1,50 @@
+#pragma once
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "cx/gui/cursor.hpp"
+#include "cx/gui/draw.hpp"
+#include "cx/gui/layout.hpp"
+
+namespace cx::gui {
+
+enum class TextAlign { Left, Center, Right };
+
+struct Transition {
+    std::string property;
+    float duration = 0;
+    float delay = 0;
+    float curve[4] = {0.25f, 0.1f, 0.25f, 1};
+};
+
+struct ScrollColors {
+    Color thumb;
+    Color track;
+};
+
+struct Look {
+    std::optional<Color> background;
+    std::optional<Color> base_background;
+    GradientPtr gradient;
+    GradientPtr base_gradient;
+    ImagePtr image;
+    ImageFit image_fit;
+    ImageFit object_fit{ImageSize::Fill, {}, {}, {50, Length::Unit::Percent}, {50, Length::Unit::Percent}, false, false};
+    std::vector<Shadow> shadows;
+    std::vector<Transition> transitions;
+    std::optional<Cursor> cursor;
+    std::optional<Color> accent;
+    std::optional<ScrollColors> scrollbar;
+    std::optional<Color> color;
+    std::optional<Color> border_color[4];
+    Length border_width[4];
+    Length radius[4];
+    Length font_size;
+    std::optional<TextAlign> align;
+    float opacity = 1;
+    bool background_state = false;
+    bool color_state = false;
+};
+
+}  // namespace cx::gui

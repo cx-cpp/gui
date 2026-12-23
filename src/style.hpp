@@ -1,6 +1,7 @@
 #pragma once
 #include <string>
 
+#include "color.hpp"
 #include "cx/gui/ui.hpp"
 
 namespace cx::gui {
@@ -45,5 +46,22 @@ inline bool hasFont(const TextStyle& s) { return s.font && s.font->ok(); }
 inline float textWidth(const TextStyle& s, const std::string& text) { return hasFont(s) ? s.font->measure(text, s.size) : 0; }
 
 inline float textHeight(const TextStyle& s) { return hasFont(s) ? s.font->lineHeight(s.size) : 0; }
+
+inline Color textColor(const TextStyle& s, bool disabled) {
+    if (!s.color) return disabled ? kDisabled : kText;
+    return disabled && !s.color_state ? fade(*s.color, 0.5f) : *s.color;
+}
+
+inline Color dimColor(const TextStyle& s, bool disabled) {
+    if (!s.color) return disabled ? kDisabled : kDim;
+    return fade(*s.color, disabled ? 0.4f : 0.65f);
+}
+
+inline Color accentColor(const TextStyle& s, bool disabled) {
+    if (!s.accent) return disabled ? kDisabled : kAccent;
+    return disabled ? fade(*s.accent, 0.5f) : *s.accent;
+}
+
+inline float alignFactor(TextAlign align) { return align == TextAlign::Left ? 0.f : align == TextAlign::Center ? 0.5f : 1.f; }
 
 }  // namespace cx::gui

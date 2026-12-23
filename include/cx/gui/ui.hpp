@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -11,6 +12,7 @@
 #include "cx/gui/event.hpp"
 #include "cx/gui/font.hpp"
 #include "cx/gui/layout.hpp"
+#include "cx/gui/look.hpp"
 #include "cx/gui/renderer.hpp"
 #include "cx/gui/window.hpp"
 
@@ -25,16 +27,31 @@ struct Rect {
     bool contains(float px, float py) const { return px >= x && py >= y && px < x + width && py < y + height; }
 };
 
+struct Animation {
+    double now = 0;
+    bool enabled = false;
+    bool active = false;
+};
+
 struct TextStyle {
     const Font* font = nullptr;
     int size = 16;
+    std::optional<Color> color{};
+    std::optional<Color> surface{};
+    std::optional<Color> accent{};
+    std::optional<ScrollColors> scrollbar{};
+    Animation* animation = nullptr;
+    TextAlign align = TextAlign::Left;
+    bool color_state = false;
 };
 
 class Node;
+class Motion;
 using NodePtr = std::unique_ptr<Node>;
 
 class Node {
 public:
+    Node();
     virtual ~Node();
 
     Rect rect;
@@ -48,16 +65,36 @@ public:
     std::vector<NodePtr> children;
     std::vector<std::string> names;
     Layout layout;
+    Look look;
+    mutable std::unique_ptr<Motion> motion;
     float natural_width = 0;
     float natural_height = 0;
     float font_size = 16;
 
     virtual const char* type() const;
     virtual bool checked() const;
+    virtual bool shades() const;
+    virtual Cursor defaultCursor() const;
+    virtual bool shows(float x, float y) const;
+    GradientPtr gradient() const;
     virtual bool stretches() const;
     virtual bool shrinks(bool vertical) const;
+    virtual bool fitsParent() const;
     virtual Edges defaultPadding() const;
     virtual float heightFor(float width);
+    virtual Edges defaultBorder() const;
+    virtual Color defaultBorderColor(const TextStyle& style) const;
+    virtual std::optional<Color> background(const TextStyle& style) const;
+    virtual Edges border() const;
+    virtual void paintBox(DrawList& list, const TextStyle& style) const;
+    void drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image = true) const;
+    void drawFill(DrawList& list, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const;
+    void drawBorder(DrawList& list, const TextStyle& style, const Rect& area, const Edges& widths) const;
+    BoxShape shapeOf(const Rect& area) const;
+    void draw(DrawList& list, const TextStyle& parent) const;
+    void prepare(const TextStyle& parent);
+    TextStyle styled(const TextStyle& parent) const;
+    Edges borderOr(const Edges& fallback) const;
     Edges padding() const;
     float resolve(const Length& length, float parent, float fallback) const;
 
@@ -100,6 +137,7 @@ public:
 };
 
 class StyleSheet;
+struct StyleWatch;
 
 NodePtr makeColumn();
 NodePtr makeRow();
@@ -108,6 +146,8 @@ NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value);
 NodePtr scroll(float height, NodePtr content);
+NodePtr image(const std::string& path);
+NodePtr image(std::string& path);
 
 using LabelPart = std::function<std::string()>;
 
@@ -204,6 +244,8 @@ public:
     void setMenuBar(NodePtr bar);
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
+    bool watchStyle(const std::string& path);
+    bool checkStyle();
     const std::string& styleError() const;
     void run();
 
@@ -215,6 +257,9 @@ public:
     bool closed() const;
     void close();
     const DrawList& drawList() const;
+    bool animating() const;
+    Cursor cursor() const;
+    void setClock(std::function<double()> milliseconds);
 
 private:
     void layout();
@@ -223,6 +268,8 @@ private:
     void dropLostFocus();
     bool focusNext(bool backwards);
     void revealFocus();
+    void updateCursor();
+    bool changed() const;
     bool popupOpen() const;
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);
@@ -235,6 +282,7 @@ private:
     NodePtr root_;
     NodePtr bar_;
     DrawList list_;
+    Font default_font_;
     TextStyle style_;
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
@@ -243,7 +291,12 @@ private:
     float mouse_x_ = 0;
     float mouse_y_ = 0;
     bool aiming_ = false;
+    bool mouse_inside_ = false;
+    Cursor cursor_ = Cursor::Default;
+    Animation animation_;
+    std::function<double()> clock_;
     std::unique_ptr<StyleSheet> sheet_;
+    std::unique_ptr<StyleWatch> watch_;
     std::string style_error_;
     bool dirty_ = true;
     bool closed_ = false;

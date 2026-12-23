@@ -1,22 +1,28 @@
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "cx/gui/layout.hpp"
+#include "cx/gui/look.hpp"
 
 namespace cx::gui {
 
 class Node;
+struct Animation;
 
 class StyleSheet {
 public:
     void parse(const std::string& css);
-    void apply(Node& root) const;
+    void setFolder(const std::string& folder) { folder_ = folder; }
+    void apply(Node& root, Node* bar, Animation& clock);
+    bool animates() const { return animates_; }
     const std::string& errors() const { return errors_; }
 
 private:
-    using Setter = std::function<void(Layout&)>;
+    using Variables = std::map<std::string, std::string>;
+    using Setter = std::function<void(Layout&, Look&, bool state)>;
 
     struct Compound {
         char combinator = 0;
@@ -27,12 +33,16 @@ private:
 
     struct Declaration {
         Setter set;
+        std::string name;
+        std::string value;
+        int line = 0;
         bool important = false;
     };
 
     struct Rule {
         std::vector<Compound> selector;
         int weight = 0;
+        bool state = false;
         std::vector<Declaration> declarations;
     };
 
@@ -40,12 +50,20 @@ private:
     bool parseSelector(const std::string& text, Rule& rule, std::string& why) const;
     void parseDeclaration(const std::string& text, int line, std::vector<Declaration>& out);
     void error(int line, const std::string& message);
-    void applyTo(Node& node, std::vector<const Node*>& path) const;
+    void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
+    void checkVariables();
+    std::string prepareValue(const std::string& text, int line);
+    std::vector<const Rule*> matching(const std::vector<const Node*>& path) const;
+    Setter setterFor(const Declaration& d, const Variables& variables);
     static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at);
     static bool matches(const Rule& rule, const std::vector<const Node*>& path);
 
     std::vector<Rule> rules_;
+    std::map<std::string, Setter> resolved_;
+    std::vector<Declaration> delayed_;
+    bool animates_ = false;
     std::string errors_;
+    std::string folder_;
 };
 
 }  // namespace cx::gui
