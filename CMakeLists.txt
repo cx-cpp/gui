@@ -31,6 +31,17 @@ target_compile_options(cx_gui PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wext
 target_compile_options(cx_gui PUBLIC $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_features(cx_gui PUBLIC cxx_std_20)
 
+option(CX_GUI_BUILD_EXAMPLES "Build the examples" ${PROJECT_IS_TOP_LEVEL})
+if(CX_GUI_BUILD_EXAMPLES)
+  add_executable(cx_gui_example_window examples/window.cpp)
+  target_link_libraries(cx_gui_example_window PRIVATE cx::gui)
+
+  add_executable(cx_gui_example_memo examples/memo/main.cpp)
+  target_link_libraries(cx_gui_example_memo PRIVATE cx::gui)
+  add_custom_command(TARGET cx_gui_example_memo POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/examples/memo/assets $<TARGET_FILE_DIR:cx_gui_example_memo>/assets)
+endif()
+
 option(CX_GUI_BUILD_TESTS "Build the tests" ${PROJECT_IS_TOP_LEVEL})
 if(CX_GUI_BUILD_TESTS)
   enable_testing()
