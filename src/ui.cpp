@@ -97,7 +97,7 @@ bool tabStop(const Node& node, bool bar) {
 
 void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
     if (!node.isEnabled() || node.layout.hidden) return;
-    if (tabStop(node, bar)) out.push_back(&node);
+    if (tabStop(node, bar) && !(std::string_view(node.type()) == "tabbutton" && !node.checked())) out.push_back(&node);
     for (const NodePtr& child : node.children) collectFocusable(*child, out, bar);
 }
 
@@ -643,6 +643,222 @@ private:
     std::function<void()> on_change_;
     bool shown_;
 };
+
+class Tabs;
+
+class TabPage : public Box {
+public:
+    TabPage(std::vector<LabelPart> parts, NodePtr content) : Box("tabpage", false), parts_(std::move(parts)) {
+        if (content) addChild(*this, std::move(content));
+    }
+
+    std::vector<LabelPart> takeParts() { return std::move(parts_); }
+
+private:
+    std::vector<LabelPart> parts_;
+};
+
+class TabButton : public Node {
+public:
+    TabButton(Tabs& owner, int index, std::vector<LabelPart> parts) : owner_(owner), index_(index), parts_(std::move(parts)), shown_(text()) {}
+
+    const char* type() const override { return "tabbutton"; }
+
+    bool checked() const override;
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
+
+    void measure(const TextStyle& style) override {
+        text_ = text();
+        Edges pad = padding();
+        if (hasFont(style)) {
+            rect.width = textWidth(style, text_) + pad.left + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
+        } else {
+            rect.width = kWidgetWidth;
+            rect.height = kWidgetHeight;
+        }
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (!hasFont(style) || text_.empty()) return;
+        Edges pad = padding();
+        float tw = textWidth(style, text_);
+        drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), text_, textColor(style, disabled));
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void click() override;
+
+    bool key(const Event& e, Window&) override;
+
+    Node* focusTarget() override { return std::exchange(target_, nullptr); }
+
+    bool changed() const override { return text() != shown_ || checked() != shown_checked_; }
+
+    void synced() override {
+        shown_ = text();
+        shown_checked_ = checked();
+    }
+
+private:
+    std::string text() const {
+        std::string line;
+        for (const LabelPart& part : parts_) line += part();
+        return line;
+    }
+
+    Tabs& owner_;
+    int index_;
+    std::vector<LabelPart> parts_;
+    std::string shown_;
+    bool shown_checked_ = false;
+    std::string text_;
+    Node* target_ = nullptr;
+};
+
+class Tabs : public Node {
+public:
+    Tabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) : value_(value), on_change_(std::move(on_change)) {
+        children.push_back(std::make_unique<Box>("tabbar", true));
+        bar_ = children.front().get();
+        for (NodePtr& page : pages) {
+            if (!page) continue;
+            if (!dynamic_cast<TabPage*>(page.get())) page = std::make_unique<TabPage>(std::vector<LabelPart>{}, std::move(page));
+            auto button = std::make_unique<TabButton>(*this, count(), static_cast<TabPage&>(*page).takeParts());
+            button->enabled_flag = page->enabled_flag;
+            addChild(*bar_, std::move(button));
+            children.push_back(std::move(page));
+        }
+        shown_ = current();
+    }
+
+    const char* type() const override { return "tabs"; }
+
+    bool stretches() const override { return true; }
+
+    int count() const { return static_cast<int>(children.size()) - 1; }
+
+    int current() const { return value_ >= 0 && value_ < count() ? value_ : 0; }
+
+    bool selectable(int i) const { return i >= 0 && i < count() && children[static_cast<std::size_t>(i) + 1]->isEnabled(); }
+
+    Node* button(int i) const { return bar_->children[static_cast<std::size_t>(i)].get(); }
+
+    void choose(int i) {
+        if (!selectable(i)) return;
+        int before = current();
+        value_ = i;
+        if (before != i && on_change_) on_change_();
+    }
+
+    int step(int from, int direction) const {
+        for (int k = 1; k <= count(); ++k) {
+            int i = ((from + direction * k) % count() + count()) % count();
+            if (selectable(i)) return i;
+        }
+        return -1;
+    }
+
+    Node* move(int from, int direction) {
+        int i = step(from, direction);
+        if (i < 0 || i == from) return nullptr;
+        choose(i);
+        return button(i);
+    }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        int shown = current();
+        hidden_.assign(static_cast<std::size_t>(count()), false);
+        Edges pad = padding();
+        float width = bar_->natural_width;
+        page_height_ = 0;
+        for (int i = 0; i < count(); ++i) {
+            Node& page = *children[static_cast<std::size_t>(i) + 1];
+            hidden_[static_cast<std::size_t>(i)] = page.layout.hidden;
+            if (!page.layout.hidden) {
+                width = std::max(width, page.natural_width);
+                page_height_ = std::max(page_height_, page.natural_height);
+            }
+            page.layout.hidden = page.layout.hidden || i != shown;
+        }
+        rect.width = width + pad.left + pad.right;
+        rect.height = bar_->natural_height + gap() + page_height_ + pad.top + pad.bottom;
+    }
+
+    float heightFor(float width) override {
+        if (width == natural_width) return natural_height;
+        Edges pad = padding();
+        float inner = std::max(0.f, width - pad.left - pad.right);
+        float tallest = 0;
+        for (int i = 0; i < count(); ++i)
+            if (!hidden_[static_cast<std::size_t>(i)]) tallest = std::max(tallest, children[static_cast<std::size_t>(i) + 1]->heightFor(inner));
+        return (bar_->layout.hidden ? 0 : bar_->heightFor(inner) + gap()) + tallest + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Edges pad = padding();
+        float inner = std::max(0.f, rect.width - pad.left - pad.right);
+        float top = y + pad.top;
+        if (!bar_->layout.hidden) {
+            bar_->rect.width = inner;
+            bar_->rect.height = bar_->heightFor(inner);
+            bar_->place(x + pad.left, top);
+            top += bar_->rect.height + gap();
+        }
+        float height = std::max(0.f, rect.y + rect.height - pad.bottom - top);
+        for (int i = 0; i < count(); ++i) {
+            Node& page = *children[static_cast<std::size_t>(i) + 1];
+            page.rect.width = inner;
+            page.rect.height = height;
+            page.place(x + pad.left, std::round(top));
+        }
+    }
+
+    bool changed() const override { return current() != shown_ || Node::changed(); }
+
+    void synced() override {
+        shown_ = current();
+        Node::synced();
+    }
+
+private:
+    float gap() const { return std::max(0.f, resolve(layout.row_gap, -1, 0)); }
+
+    int& value_;
+    std::function<void()> on_change_;
+    Node* bar_ = nullptr;
+    int shown_ = 0;
+    float page_height_ = 0;
+    std::vector<bool> hidden_;
+};
+
+bool TabButton::checked() const { return owner_.current() == index_; }
+
+void TabButton::click() { owner_.choose(index_); }
+
+bool TabButton::key(const Event& e, Window&) {
+    if (disabled || e.ctrl || e.alt) return false;
+    if (e.key == Key::Space || e.key == Key::Enter) {
+        if (!e.repeat) click();
+        return true;
+    }
+    if (e.key != Key::Left && e.key != Key::Right) return false;
+    target_ = owner_.move(index_, e.key == Key::Left ? -1 : 1);
+    return true;
+}
+
+void collectTabs(Node& node, std::vector<Tabs*>& out) {
+    if (!node.isEnabled() || node.layout.hidden) return;
+    if (auto* tabs = dynamic_cast<Tabs*>(&node)) out.push_back(tabs);
+    for (const NodePtr& child : node.children) collectTabs(*child, out);
+}
 
 class Scroll : public Node {
 public:
@@ -1979,6 +2195,8 @@ bool Node::commit() { return false; }
 
 bool Node::key(const Event&, Window&) { return false; }
 
+Node* Node::focusTarget() { return nullptr; }
+
 bool Node::opensPopup() const { return false; }
 
 void Node::openPopup() {}
@@ -2102,6 +2320,10 @@ NodePtr makeSlider(std::function<double()> get, std::function<void(double)> set,
 NodePtr makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
     return std::make_unique<Progress>(std::move(get), std::move(min), std::move(max));
 }
+
+NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(parts), std::move(content)); }
+
+NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
 
 NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
 
@@ -2470,6 +2692,22 @@ bool Ui::focusNext(bool backwards) {
     return true;
 }
 
+bool Ui::switchTabs(bool backwards) {
+    std::vector<Tabs*> all;
+    collectTabs(*root_, all);
+    if (all.empty()) return false;
+    Tabs* tabs = all.front();
+    for (Tabs* each : all)
+        if (focused_ && owns(*each, focused_)) tabs = each;
+    bool inside = focused_ && owns(*tabs, focused_);
+    Node* next = tabs->move(tabs->current(), backwards ? -1 : 1);
+    if (!next) return true;
+    if (inside) setFocus(next);
+    layout();
+    dirty_ = true;
+    return true;
+}
+
 void Ui::revealFocus() {
     if (!focused_) return;
     layout();
@@ -2575,7 +2813,10 @@ void Ui::handle(const Event& e) {
                 closePopups();
                 aiming_ = false;
                 dirty_ = true;
+            } else if (e.key == Key::Tab && e.ctrl && !e.alt && !popupOpen() && switchTabs(e.shift)) {
+                break;
             } else if (focused_ && (listOpen() ? focused_ == popup_ : !popupOpen()) && focused_->key(e, window_)) {
+                if (Node* next = focused_->focusTarget()) setFocus(next);
                 if (focused_->opensPopup() && focused_->open) popup_ = focused_;
                 revealFocus();
             } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {

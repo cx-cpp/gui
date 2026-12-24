@@ -140,6 +140,7 @@ public:
     virtual void compose(const std::string& text);
     virtual bool commit();
     virtual bool key(const Event& e, Window& window);
+    virtual Node* focusTarget();
 
     virtual bool opensPopup() const;
     virtual void openPopup();
@@ -266,6 +267,38 @@ NodePtr button(Args&&... args) {
     return makeButton(std::move(list), std::function<void()>(std::get<count>(std::move(all))));
 }
 
+NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content);
+NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+NodePtr tab(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args) - 1;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
+    return makeTab(std::move(list), std::move(std::get<count>(all)));
+}
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr tabs(int& value, Args&&... args) {
+    using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
+    constexpr bool callback = !std::is_same_v<Last, NodePtr>;
+    constexpr std::size_t count = sizeof...(Args) - (callback ? 1 : 0);
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<NodePtr> pages;
+    pages.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        static_assert((std::is_same_v<std::remove_cvref_t<std::tuple_element_t<I, std::tuple<Args...>>>, NodePtr> && ...), "tabs() takes tab() widgets and an optional function");
+        (pages.push_back(std::move(std::get<I>(all))), ...);
+    }(std::make_index_sequence<count>{});
+    std::function<void()> on_change;
+    if constexpr (callback) on_change = std::function<void()>(std::get<count>(std::move(all)));
+    return makeTabs(value, std::move(pages), std::move(on_change));
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
@@ -363,6 +396,7 @@ private:
     void setFocus(Node* node);
     void dropLostFocus();
     bool focusNext(bool backwards);
+    bool switchTabs(bool backwards);
     void revealFocus();
     void updateCursor();
     bool changed() const;
