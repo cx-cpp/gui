@@ -124,6 +124,7 @@ public:
     virtual bool focusable() const;
     virtual Rect outlineRect() const;
     virtual bool takesText() const;
+    virtual bool hasHint() const;
     virtual Rect caret() const;
     virtual void press(float x, float y, int clicks, bool shift);
     virtual void drag(float x, float y);
@@ -156,6 +157,7 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
+NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);

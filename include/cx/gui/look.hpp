@@ -38,6 +38,7 @@ struct Look {
     std::optional<Color> accent;
     std::optional<ScrollColors> scrollbar;
     std::optional<Color> color;
+    std::optional<Color> hint;
     std::optional<Color> border_color[4];
     Length border_width[4];
     Length radius[4];

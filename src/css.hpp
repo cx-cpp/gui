@@ -44,6 +44,7 @@ private:
         std::vector<Compound> selector;
         int weight = 0;
         bool state = false;
+        bool hint = false;
         std::vector<Declaration> declarations;
     };
 
@@ -54,10 +55,10 @@ private:
     void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
     void checkVariables();
     std::string prepareValue(const std::string& text, int line);
-    std::vector<const Rule*> matching(const std::vector<const Node*>& path) const;
+    std::vector<const Rule*> matching(const std::vector<const Node*>& path, bool hint = false) const;
     Setter setterFor(const Declaration& d, const Variables& variables);
-    static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at);
-    static bool matches(const Rule& rule, const std::vector<const Node*>& path);
+    static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at, bool hint);
+    static bool matches(const Rule& rule, const std::vector<const Node*>& path, bool hint);
 
     std::vector<Rule> rules_;
     std::map<std::string, Setter> resolved_;

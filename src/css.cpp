@@ -186,8 +186,8 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option"};
-const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 
 template <std::size_t N>
@@ -1093,6 +1093,7 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
         }
         if (i == start) return false;
         rule.state = std::any_of(c.states.begin(), c.states.end(), [](const std::string& state) { return state == "hover" || state == "active" || state == "disabled"; });
+        rule.hint = std::find(c.states.begin(), c.states.end(), "placeholder") != c.states.end();
         rule.selector.push_back(std::move(c));
         bool space = false;
         while (i < s.size() && isSpace(s[i])) {
@@ -1158,7 +1159,7 @@ void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector
         error(line, "unknown property '" + name + "'");
 }
 
-bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at) {
+bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at, bool hint) {
     const Node& node = *path[at];
     if (!c.type.empty() && c.type != node.type()) return false;
     for (const std::string& name : c.names)
@@ -1171,6 +1172,7 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "disabled") on = node.disabled;
         if (state == "checked") on = node.checked();
         if (state == "root") on = at == 0;
+        if (state == "placeholder") on = hint && at + 1 == path.size();
         if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.front().get() == &node;
         if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.back().get() == &node;
         if (!on) return false;
@@ -1178,9 +1180,9 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
     return true;
 }
 
-bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path) {
+bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path, bool hint) {
     std::function<bool(std::size_t, std::size_t)> from = [&](std::size_t part, std::size_t at) {
-        if (!matches(rule.selector[part], path, at)) return false;
+        if (!matches(rule.selector[part], path, at, hint)) return false;
         if (part == 0) return true;
         if (rule.selector[part].combinator == '>') return at > 0 && from(part - 1, at - 1);
         for (std::size_t up = at; up-- > 0;)
@@ -1203,10 +1205,10 @@ void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& cl
     for (Node* bar : bars) applyTo(*bar, path, shared, clock);
 }
 
-std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path) const {
+std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path, bool hint) const {
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
-        if (matches(rule, path)) found.push_back(&rule);
+        if (rule.hint == hint && matches(rule, path, hint)) found.push_back(&rule);
     std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->weight < b->weight; });
     return found;
 }
@@ -1244,6 +1246,18 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
             if (Setter set = setterFor(d, *variables)) set(node.layout, node.look, rule.state);
     });
     glideLayout(node, clock);
+    if (node.hasHint()) {
+        found = matching(path, true);
+        Layout layout;
+        Look look;
+        each([&](const Rule& rule, const Declaration& d) {
+            if (d.set)
+                d.set(layout, look, rule.state);
+            else if (d.name.compare(0, 2, "--") != 0)
+                if (Setter set = setterFor(d, *variables)) set(layout, look, rule.state);
+        });
+        node.look.hint = look.color;
+    }
 
     for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
     path.pop_back();

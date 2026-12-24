@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 #include "cx/gui/ui.hpp"
@@ -10,7 +11,11 @@ namespace cx::gui {
 namespace {
 
 constexpr float kInputWidth = 200;
+constexpr float kAreaWidth = 300;
 constexpr float kInputPadX = 8;
+constexpr float kCaretWidth = 1;
+constexpr float kSlack = 0.01f;
+constexpr float kAreaBar = 4;
 constexpr std::size_t kMaxUndo = 200;
 
 std::size_t nextPos(const std::string& s, std::size_t i) {
@@ -37,6 +42,7 @@ std::size_t snap(const std::string& s, std::size_t pos) {
 int charClass(const std::string& s, std::size_t i) {
     unsigned char c = static_cast<unsigned char>(s[i]);
     if (c == ' ') return 0;
+    if (c == '\n') return 3;
     bool word = c >= 0x80 || c == '_' || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
     return word ? 1 : 2;
 }
@@ -71,6 +77,21 @@ std::string singleLine(const std::string& text) {
     return out;
 }
 
+std::string multiLine(const std::string& text) {
+    std::string out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        if (c == '\r' && i + 1 < text.size() && text[i + 1] == '\n') continue;
+        if (c == '\n' || c == '\r')
+            out += '\n';
+        else if (c == '\t')
+            out += "    ";
+        else if (c >= 0x20 && c != 0x7F)
+            out += text[i];
+    }
+    return out;
+}
+
 bool isHangul(const std::string& text) {
     for (std::size_t i = 0; i < text.size();) {
         std::uint32_t c = nextCodepoint(text, i);
@@ -79,22 +100,13 @@ bool isHangul(const std::string& text) {
     return !text.empty();
 }
 
-class Input : public Node {
+class TextBox : public Node {
 public:
-    Input(std::string hint, std::string& value, std::function<void()> on_enter) : hint_(std::move(hint)), value_(value), known_(value), on_enter_(std::move(on_enter)) {
+    TextBox(std::string hint, std::string& value, std::function<void()> on_change) : hint_(std::move(hint)), value_(value), known_(value), on_change_(std::move(on_change)) {
         view_.cursor = view_.anchor = value.size();
         shown_ = view_;
         shown_value_ = value;
     }
-
-    void measure(const TextStyle& style) override {
-        refresh();
-        style_ = style;
-        rect.width = hasFont(style) ? kInputWidth : kWidgetWidth;
-        rect.height = hasFont(style) ? textHeight(style) + padding().top + padding().bottom : kWidgetHeight;
-    }
-
-    const char* type() const override { return "input"; }
 
     Cursor defaultCursor() const override { return Cursor::Text; }
 
@@ -105,6 +117,288 @@ public:
     Color defaultBorderColor(const TextStyle&) const override { return focused ? kAccent : hovered && !disabled ? kDim : kBorder; }
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kInputPadX, kTextPadY, kInputPadX}; }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    bool takesText() const override { return true; }
+
+    bool hasHint() const override { return true; }
+
+    bool changed() const override { return value_ != shown_value_ || !(view_ == shown_); }
+
+    void synced() override {
+        shown_ = view_;
+        shown_value_ = value_;
+    }
+
+    void press(float x, float y, int clicks, bool shift) override {
+        refresh();
+        std::size_t pos = indexAt(x, y);
+        last_edit_ = Edit::None;
+        drag_from_ = drag_to_ = pos;
+        by_word_ = clicks == 2;
+        if (clicks >= 3) {
+            auto [from, to] = lineRange(pos);
+            drag_from_ = from;
+            drag_to_ = to;
+            select(from, to);
+        } else if (clicks == 2) {
+            pos = charAt(x, y);
+            drag_from_ = wordStart(pos);
+            drag_to_ = wordEnd(pos);
+            select(drag_from_, drag_to_);
+        } else if (shift) {
+            view_.cursor = pos;
+            drag_from_ = drag_to_ = view_.anchor;
+        } else {
+            select(pos, pos);
+        }
+    }
+
+    void drag(float x, float y) override {
+        refresh();
+        std::size_t pos = indexAt(x, y);
+        if (by_word_ && pos > drag_to_) pos = wordEnd(prevPos(value_, pos));
+        if (by_word_ && pos < drag_from_) pos = wordStart(pos);
+        if (pos < drag_from_)
+            select(drag_to_, pos);
+        else
+            select(drag_from_, std::max(pos, drag_to_));
+    }
+
+    void selectAll() override {
+        refresh();
+        last_edit_ = Edit::None;
+        select(0, value_.size());
+    }
+
+    void compose(const std::string& text) override {
+        refresh();
+        if (!text.empty() && low() != high()) replace("", Edit::Other);
+        view_.compose = text;
+        if (!text.empty()) enter_waits_ = false;
+        notify();
+    }
+
+    bool commit() override {
+        enter_waits_ = false;
+        if (view_.compose.empty()) return false;
+        insertText(std::string(view_.compose));
+        return true;
+    }
+
+protected:
+    enum class Edit { None, Type, Erase, Other };
+
+    struct View {
+        std::size_t cursor = 0;
+        std::size_t anchor = 0;
+        std::string compose;
+        bool operator==(const View&) const = default;
+    };
+
+    struct State {
+        std::string value;
+        std::size_t cursor = 0;
+        std::size_t anchor = 0;
+    };
+
+    virtual std::size_t indexAt(float x, float y) = 0;
+    virtual std::size_t charAt(float x, float y) = 0;
+    virtual std::pair<std::size_t, std::size_t> lineRange(std::size_t) const { return {0, value_.size()}; }
+    virtual std::string clean(const std::string& text) const = 0;
+
+    float align() const { return alignFactor(look.align.value_or(TextAlign::Left)); }
+
+    float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
+
+    float innerHeight() const { return std::max(0.f, rect.height - padding().top - padding().bottom); }
+
+    Color hintColor(const TextStyle& style) const {
+        if (look.hint) return *look.hint;
+        return style.color ? fade(*style.color, 0.45f) : kDisabled;
+    }
+
+    bool editKey(const Event& e, Window& window) {
+        if (e.ctrl) return command(e, window);
+        switch (e.key) {
+            case Key::Left: move(low() != high() && !e.shift ? low() : prevPos(value_, view_.cursor), e.shift); return true;
+            case Key::Right: move(low() != high() && !e.shift ? high() : nextPos(value_, view_.cursor), e.shift); return true;
+            case Key::Home: move(0, e.shift); return true;
+            case Key::End: move(value_.size(), e.shift); return true;
+            case Key::Backspace: erase(prevPos(value_, view_.cursor)); return true;
+            case Key::Delete: erase(nextPos(value_, view_.cursor)); return true;
+            case Key::Space:
+            case Key::Minus:
+            case Key::Equal:
+            case Key::Comma:
+            case Key::Period:
+            case Key::Slash: return true;
+            default: return (e.key >= Key::A && e.key <= Key::Z) || (e.key >= Key::Num0 && e.key <= Key::Num9);
+        }
+    }
+
+    bool command(const Event& e, Window& window) {
+        switch (e.key) {
+            case Key::A: selectAll(); return true;
+            case Key::C:
+            case Key::X:
+                if (low() != high()) {
+                    window.setClipboard(value_.substr(low(), high() - low()));
+                    if (e.key == Key::X) replace("", Edit::Other);
+                }
+                return true;
+            case Key::V: {
+                std::string text = clean(window.clipboard());
+                if (!text.empty()) replace(text, Edit::Other);
+                return true;
+            }
+            case Key::Z: e.shift ? restore(redo_, undo_) : restore(undo_, redo_); return true;
+            case Key::Y: restore(redo_, undo_); return true;
+            case Key::Left: move(wordLeft(value_, view_.cursor), e.shift); return true;
+            case Key::Right: move(wordRight(value_, view_.cursor), e.shift); return true;
+            case Key::Home: move(0, e.shift); return true;
+            case Key::End: move(value_.size(), e.shift); return true;
+            case Key::Backspace: erase(wordLeft(value_, view_.cursor)); return true;
+            case Key::Delete: erase(wordRight(value_, view_.cursor)); return true;
+            default: return false;
+        }
+    }
+
+    void refresh() {
+        if (value_ == known_) return;
+        bool at_end = view_.cursor == known_.size();
+        known_ = value_;
+        ++edits_;
+        undo_.clear();
+        redo_.clear();
+        last_edit_ = Edit::None;
+        view_.cursor = at_end ? value_.size() : snap(value_, view_.cursor);
+        view_.anchor = view_.cursor;
+        drag_from_ = drag_to_ = view_.cursor;
+    }
+
+    void notify() {
+        if (std::exchange(edited_, false) && on_change_) on_change_();
+    }
+
+    void select(std::size_t anchor, std::size_t cursor) {
+        view_.anchor = anchor;
+        view_.cursor = cursor;
+    }
+
+    void move(std::size_t pos, bool keep_anchor) {
+        last_edit_ = Edit::None;
+        view_.cursor = pos;
+        if (!keep_anchor) view_.anchor = pos;
+    }
+
+    void erase(std::size_t to) {
+        if (low() == high()) {
+            if (to == view_.cursor) return;
+            std::size_t from = view_.cursor;
+            save(Edit::Erase);
+            select(from, to);
+            cut("");
+        } else {
+            replace("", Edit::Other);
+        }
+    }
+
+    void replace(const std::string& text, Edit kind) {
+        bool new_word = low() > 0 && (value_[low() - 1] == ' ' || value_[low() - 1] == '\n') && text != " ";
+        if (low() != high() || (kind == Edit::Type && new_word)) last_edit_ = Edit::None;
+        save(kind);
+        cut(text);
+    }
+
+    void cut(const std::string& text) {
+        std::size_t at = low();
+        value_.replace(at, high() - at, text);
+        known_ = value_;
+        ++edits_;
+        edited_ = true;
+        select(at + text.size(), at + text.size());
+    }
+
+    void save(Edit kind) {
+        redo_.clear();
+        if (kind == Edit::Other || kind != last_edit_) {
+            undo_.push_back({value_, view_.cursor, view_.anchor});
+            if (undo_.size() > kMaxUndo) undo_.erase(undo_.begin());
+        }
+        last_edit_ = kind;
+    }
+
+    void restore(std::vector<State>& from, std::vector<State>& to) {
+        if (from.empty()) return;
+        to.push_back({value_, view_.cursor, view_.anchor});
+        State s = std::move(from.back());
+        from.pop_back();
+        value_ = known_ = s.value;
+        ++edits_;
+        edited_ = true;
+        select(s.anchor, s.cursor);
+        last_edit_ = Edit::None;
+    }
+
+    std::size_t low() const { return std::min({view_.cursor, view_.anchor, value_.size()}); }
+
+    std::size_t high() const { return std::min(std::max(view_.cursor, view_.anchor), value_.size()); }
+
+    std::size_t wordStart(std::size_t pos) const {
+        if (value_.empty()) return 0;
+        if (pos >= value_.size()) pos = prevPos(value_, value_.size());
+        int kind = charClass(value_, pos);
+        while (pos > 0 && charClass(value_, prevPos(value_, pos)) == kind) pos = prevPos(value_, pos);
+        return pos;
+    }
+
+    std::size_t wordEnd(std::size_t pos) const {
+        if (pos >= value_.size()) return value_.size();
+        int kind = charClass(value_, pos);
+        while (pos < value_.size() && charClass(value_, pos) == kind) pos = nextPos(value_, pos);
+        return pos;
+    }
+
+    std::string display() const {
+        std::size_t at = std::min(view_.cursor, value_.size());
+        return value_.substr(0, at) + view_.compose + value_.substr(at);
+    }
+
+    std::string hint_;
+    std::string& value_;
+    std::string known_;
+    std::string shown_value_;
+    View view_;
+    View shown_;
+    TextStyle style_;
+    std::function<void()> on_change_;
+    bool enter_waits_ = false;
+    bool edited_ = false;
+    std::size_t edits_ = 0;
+    std::size_t drag_from_ = 0;
+    std::size_t drag_to_ = 0;
+    bool by_word_ = false;
+    Edit last_edit_ = Edit::None;
+    std::vector<State> undo_;
+    std::vector<State> redo_;
+};
+
+class Input : public TextBox {
+public:
+    Input(std::string hint, std::string& value, std::function<void()> on_enter) : TextBox(std::move(hint), value, nullptr), on_enter_(std::move(on_enter)) {}
+
+    void measure(const TextStyle& style) override {
+        refresh();
+        style_ = style;
+        rect.width = hasFont(style) ? kInputWidth : kWidgetWidth;
+        rect.height = hasFont(style) ? textHeight(style) + padding().top + padding().bottom : kWidgetHeight;
+    }
+
+    const char* type() const override { return "input"; }
 
     void place(float x, float y) override {
         rect.x = x;
@@ -136,7 +430,7 @@ public:
         if (!text.empty())
             drawText(list, style, x, y, text, ink);
         else if (!hint_.empty())
-            drawText(list, style, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, style.color ? fade(*style.color, 0.45f) : kDisabled);
+            drawText(list, style, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, hintColor(style));
         if (!view_.compose.empty()) {
             float from = textWidth(style, value_.substr(0, view_.cursor));
             list.rect(x + from, y + height, caretOffset() - from, 1, ink);
@@ -148,60 +442,8 @@ public:
         list.popClip();
     }
 
-    bool clickable() const override { return true; }
-
-    bool focusable() const override { return true; }
-    bool takesText() const override { return true; }
-
-    bool changed() const override { return value_ != shown_value_ || !(view_ == shown_); }
-
-    void synced() override {
-        shown_ = view_;
-        shown_value_ = value_;
-    }
-
     Rect caret() const override {
         return Rect{rect.x + padding().left - scroll_ + caretOffset(), textY() - 1, kCaretWidth, textHeight(style_) + 2};
-    }
-
-    void press(float x, float, int clicks, bool shift) override {
-        refresh();
-        std::size_t pos = indexAt(x);
-        last_edit_ = Edit::None;
-        drag_from_ = drag_to_ = pos;
-        by_word_ = clicks == 2;
-        if (clicks >= 3) {
-            drag_from_ = 0;
-            drag_to_ = value_.size();
-            select(0, value_.size());
-        } else if (clicks == 2) {
-            if (pos > 0 && (pos == value_.size() || xOf(pos) > x)) pos = prevPos(value_, pos);
-            drag_from_ = wordStart(pos);
-            drag_to_ = wordEnd(pos);
-            select(drag_from_, drag_to_);
-        } else if (shift) {
-            view_.cursor = pos;
-            drag_from_ = drag_to_ = view_.anchor;
-        } else {
-            select(pos, pos);
-        }
-    }
-
-    void drag(float x, float) override {
-        refresh();
-        std::size_t pos = indexAt(x);
-        if (by_word_ && pos > drag_to_) pos = wordEnd(prevPos(value_, pos));
-        if (by_word_ && pos < drag_from_) pos = wordStart(pos);
-        if (pos < drag_from_)
-            select(drag_to_, pos);
-        else
-            select(drag_from_, std::max(pos, drag_to_));
-    }
-
-    void selectAll() override {
-        refresh();
-        last_edit_ = Edit::None;
-        select(0, value_.size());
     }
 
     void insertText(const std::string& text) override {
@@ -212,20 +454,6 @@ public:
         if (std::exchange(enter_waits_, false)) on_enter_();
     }
 
-    void compose(const std::string& text) override {
-        refresh();
-        if (!text.empty() && low() != high()) replace("", Edit::Other);
-        view_.compose = text;
-        if (!text.empty()) enter_waits_ = false;
-    }
-
-    bool commit() override {
-        enter_waits_ = false;
-        if (view_.compose.empty()) return false;
-        insertText(std::string(view_.compose));
-        return true;
-    }
-
     bool key(const Event& e, Window& window) override {
         refresh();
         enter_waits_ = false;
@@ -234,179 +462,16 @@ public:
             return true;
         }
         if (e.alt) return false;
-        if (e.ctrl) return command(e, window);
-        switch (e.key) {
-            case Key::Enter:
-                if (!on_enter_) return false;
-                if (!e.repeat) on_enter_();
-                return true;
-            case Key::Left: move(low() != high() && !e.shift ? low() : prevPos(value_, view_.cursor), e.shift); return true;
-            case Key::Right: move(low() != high() && !e.shift ? high() : nextPos(value_, view_.cursor), e.shift); return true;
-            case Key::Home: move(0, e.shift); return true;
-            case Key::End: move(value_.size(), e.shift); return true;
-            case Key::Backspace: erase(prevPos(value_, view_.cursor)); return true;
-            case Key::Delete: erase(nextPos(value_, view_.cursor)); return true;
-            case Key::Space:
-            case Key::Minus:
-            case Key::Equal:
-            case Key::Comma:
-            case Key::Period:
-            case Key::Slash: return true;
-            default: return (e.key >= Key::A && e.key <= Key::Z) || (e.key >= Key::Num0 && e.key <= Key::Num9);
+        if (e.key == Key::Enter && !e.ctrl) {
+            if (!on_enter_) return false;
+            if (!e.repeat) on_enter_();
+            return true;
         }
+        return editKey(e, window);
     }
 
 private:
-    enum class Edit { None, Type, Erase, Other };
-
-    struct View {
-        std::size_t cursor = 0;
-        std::size_t anchor = 0;
-        std::string compose;
-        bool operator==(const View&) const = default;
-    };
-
-    struct State {
-        std::string value;
-        std::size_t cursor = 0;
-        std::size_t anchor = 0;
-    };
-
-    static constexpr float kCaretWidth = 1;
-
-    float align() const { return alignFactor(look.align.value_or(TextAlign::Left)); }
-
-    float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
-
-    float textY() const {
-        Edges pad = padding();
-        return rect.y + pad.top + (rect.height - pad.top - pad.bottom - textHeight(style_)) / 2;
-    }
-
-    bool command(const Event& e, Window& window) {
-        switch (e.key) {
-            case Key::A: selectAll(); return true;
-            case Key::C:
-            case Key::X:
-                if (low() != high()) {
-                    window.setClipboard(value_.substr(low(), high() - low()));
-                    if (e.key == Key::X) replace("", Edit::Other);
-                }
-                return true;
-            case Key::V: {
-                std::string text = singleLine(window.clipboard());
-                if (!text.empty()) replace(text, Edit::Other);
-                return true;
-            }
-            case Key::Z: e.shift ? restore(redo_, undo_) : restore(undo_, redo_); return true;
-            case Key::Y: restore(redo_, undo_); return true;
-            case Key::Left: move(wordLeft(value_, view_.cursor), e.shift); return true;
-            case Key::Right: move(wordRight(value_, view_.cursor), e.shift); return true;
-            case Key::Home: move(0, e.shift); return true;
-            case Key::End: move(value_.size(), e.shift); return true;
-            case Key::Backspace: erase(wordLeft(value_, view_.cursor)); return true;
-            case Key::Delete: erase(wordRight(value_, view_.cursor)); return true;
-            default: return false;
-        }
-    }
-
-    void refresh() {
-        if (value_ == known_) return;
-        bool at_end = view_.cursor == known_.size();
-        known_ = value_;
-        undo_.clear();
-        redo_.clear();
-        last_edit_ = Edit::None;
-        view_.cursor = at_end ? value_.size() : snap(value_, view_.cursor);
-        view_.anchor = view_.cursor;
-        drag_from_ = drag_to_ = view_.cursor;
-    }
-
-    void select(std::size_t anchor, std::size_t cursor) {
-        view_.anchor = anchor;
-        view_.cursor = cursor;
-    }
-
-    void move(std::size_t pos, bool keep_anchor) {
-        last_edit_ = Edit::None;
-        view_.cursor = pos;
-        if (!keep_anchor) view_.anchor = pos;
-    }
-
-    void erase(std::size_t to) {
-        if (low() == high()) {
-            if (to == view_.cursor) return;
-            std::size_t from = view_.cursor;
-            save(Edit::Erase);
-            select(from, to);
-            cut("");
-        } else {
-            replace("", Edit::Other);
-        }
-    }
-
-    void replace(const std::string& text, Edit kind) {
-        bool new_word = low() > 0 && value_[low() - 1] == ' ' && text != " ";
-        if (low() != high() || (kind == Edit::Type && new_word)) last_edit_ = Edit::None;
-        save(kind);
-        cut(text);
-    }
-
-    void cut(const std::string& text) {
-        std::size_t at = low();
-        value_.replace(at, high() - at, text);
-        known_ = value_;
-        select(at + text.size(), at + text.size());
-    }
-
-    void save(Edit kind) {
-        redo_.clear();
-        if (kind == Edit::Other || kind != last_edit_) {
-            undo_.push_back({value_, view_.cursor, view_.anchor});
-            if (undo_.size() > kMaxUndo) undo_.erase(undo_.begin());
-        }
-        last_edit_ = kind;
-    }
-
-    void restore(std::vector<State>& from, std::vector<State>& to) {
-        if (from.empty()) return;
-        to.push_back({value_, view_.cursor, view_.anchor});
-        State s = std::move(from.back());
-        from.pop_back();
-        value_ = known_ = s.value;
-        select(s.anchor, s.cursor);
-        last_edit_ = Edit::None;
-    }
-
-    std::size_t low() const { return std::min({view_.cursor, view_.anchor, value_.size()}); }
-
-    std::size_t high() const { return std::min(std::max(view_.cursor, view_.anchor), value_.size()); }
-
-    std::size_t wordStart(std::size_t pos) const {
-        if (value_.empty()) return 0;
-        if (pos >= value_.size()) pos = prevPos(value_, value_.size());
-        int kind = charClass(value_, pos);
-        while (pos > 0 && charClass(value_, prevPos(value_, pos)) == kind) pos = prevPos(value_, pos);
-        return pos;
-    }
-
-    std::size_t wordEnd(std::size_t pos) const {
-        if (pos >= value_.size()) return value_.size();
-        int kind = charClass(value_, pos);
-        while (pos < value_.size() && charClass(value_, pos) == kind) pos = nextPos(value_, pos);
-        return pos;
-    }
-
-    std::string display() const {
-        std::size_t at = std::min(view_.cursor, value_.size());
-        return value_.substr(0, at) + view_.compose + value_.substr(at);
-    }
-
-    float caretOffset() const { return textWidth(style_, value_.substr(0, view_.cursor) + view_.compose); }
-
-    float xOf(std::size_t pos) const { return rect.x + padding().left - scroll_ + textWidth(style_, value_.substr(0, pos)); }
-
-    std::size_t indexAt(float x) const {
+    std::size_t indexAt(float x, float) override {
         if (!hasFont(style_)) return value_.size();
         float left = xOf(0);
         for (std::size_t i = 0; i < value_.size();) {
@@ -419,26 +484,378 @@ private:
         return value_.size();
     }
 
-    std::string hint_;
-    std::string& value_;
-    std::string known_;
-    std::string shown_value_;
-    View view_;
-    View shown_;
-    TextStyle style_;
+    std::size_t charAt(float x, float y) override {
+        std::size_t pos = indexAt(x, y);
+        if (pos > 0 && (pos == value_.size() || xOf(pos) > x)) pos = prevPos(value_, pos);
+        return pos;
+    }
+
+    std::string clean(const std::string& text) const override { return singleLine(text); }
+
+    float textY() const {
+        Edges pad = padding();
+        return rect.y + pad.top + (rect.height - pad.top - pad.bottom - textHeight(style_)) / 2;
+    }
+
+    float caretOffset() const { return textWidth(style_, value_.substr(0, view_.cursor) + view_.compose); }
+
+    float xOf(std::size_t pos) const { return rect.x + padding().left - scroll_ + textWidth(style_, value_.substr(0, pos)); }
+
     std::function<void()> on_enter_;
-    bool enter_waits_ = false;
     float scroll_ = 0;
-    std::size_t drag_from_ = 0;
-    std::size_t drag_to_ = 0;
-    bool by_word_ = false;
-    Edit last_edit_ = Edit::None;
-    std::vector<State> undo_;
-    std::vector<State> redo_;
+};
+
+class TextArea : public TextBox {
+public:
+    TextArea(std::string hint, std::string& value, int rows, std::function<void()> on_change) : TextBox(std::move(hint), value, std::move(on_change)), rows_(std::max(1, rows)) {}
+
+    void measure(const TextStyle& style) override {
+        refresh();
+        style_ = style;
+        Edges pad = padding();
+        rect.width = hasFont(style) ? kAreaWidth : kWidgetWidth;
+        rect.height = hasFont(style) ? std::ceil(lineStep(style) * static_cast<float>(rows_)) + pad.top + pad.bottom : kWidgetHeight * static_cast<float>(rows_);
+    }
+
+    const char* type() const override { return "textarea"; }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        wrap();
+        float step = lineStep(style_);
+        if (edits_ != placed_edits_ || !(view_ == placed_view_)) {
+            float top = static_cast<float>(lineOf(caretPos(), upstream())) * step;
+            if (top < scroll_) scroll_ = top;
+            if (top + step > scroll_ + innerHeight()) scroll_ = top + step - innerHeight();
+        }
+        scroll_ = std::clamp(scroll_, 0.f, maxScroll());
+        placed_edits_ = edits_;
+        placed_view_ = view_;
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (!hasFont(style)) return;
+
+        Color ink = textColor(style, disabled);
+        float left = rect.x + padding().left;
+        float top = rect.y + padding().top;
+        float step = lineStep(style);
+        float height = textHeight(style);
+        list.pushClip(left, top, innerWidth(), innerHeight());
+        std::size_t first = static_cast<std::size_t>(std::max(0.f, std::floor(scroll_ / step)));
+        std::size_t lo = toShown(low());
+        std::size_t hi = toShown(high());
+        std::size_t mark = toShown(view_.cursor);
+        std::size_t mark_end = mark + view_.compose.size();
+        for (std::size_t k = first; k < lines_.size(); ++k) {
+            float y = rowY(k);
+            if (y - (step - height) / 2 > top + innerHeight()) break;
+            const Line& line = lines_[k];
+            if (focused && lo != hi && lo <= line.end && hi > line.start) {
+                std::size_t from = std::max(lo, line.start);
+                std::size_t to = std::min(hi, line.end);
+                float x1 = xIn(k, from);
+                float x2 = xIn(k, to);
+                if (hi > line.end && line.hard) x2 += std::max(4.f, textWidth(style, " "));
+                if (x2 > x1) list.rect(x1, y - (step - height) / 2, x2 - x1, step, kSelection);
+            }
+            if (line.end > line.start) drawText(list, style, lineX(k), y, laid_.substr(line.start, line.end - line.start), ink);
+            if (mark_end > mark && mark < line.end && mark_end > line.start) {
+                std::size_t from = std::max(mark, line.start);
+                std::size_t to = std::min(mark_end, line.end);
+                list.rect(xIn(k, from), y + height, xIn(k, to) - xIn(k, from), 1, ink);
+            }
+        }
+        if (laid_.empty() && !hint_.empty()) {
+            float x = left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align();
+            drawText(list, style, x, rowY(0), hint_, hintColor(style));
+        }
+        if (focused) {
+            Rect c = caret();
+            list.rect(c.x, c.y, c.width, c.height, ink);
+        }
+        list.popClip();
+        float total = contentHeight();
+        if (total > innerHeight() + kSlack) {
+            float track = innerHeight();
+            float size = std::max(kScrollThumb, track * track / total);
+            float at = maxScroll() > 0 ? scroll_ / maxScroll() : 0;
+            Color thumb = style.scrollbar ? style.scrollbar->thumb : kIdle;
+            float bar_x = rect.x + rect.width - (border().right + padding().right + kAreaBar) / 2;
+            list.rect(std::round(bar_x), top + (track - size) * at, kAreaBar, size, thumb);
+        }
+    }
+
+    Rect caret() const override {
+        std::size_t pos = caretPos();
+        std::size_t k = lineOf(pos, upstream());
+        float x = std::min(xIn(k, pos), rect.x + padding().left + innerWidth() - kCaretWidth);
+        return Rect{x, rowY(k) - 1, kCaretWidth, textHeight(style_) + 2};
+    }
+
+    bool changed() const override { return scroll_ != shown_scroll_ || TextBox::changed(); }
+
+    void synced() override {
+        shown_scroll_ = scroll_;
+        TextBox::synced();
+    }
+
+    bool wheel(float x, float y, float amount) override {
+        if (!rect.contains(x, y)) return false;
+        float before = scroll_;
+        scroll_ = std::clamp(scroll_ + amount, 0.f, maxScroll());
+        return scroll_ != before;
+    }
+
+    void press(float x, float y, int clicks, bool shift) override {
+        wrap();
+        TextBox::press(x, y, clicks, shift);
+        side(hit_upstream_ && view_.cursor == hit_pos_);
+    }
+
+    void drag(float x, float y) override {
+        wrap();
+        TextBox::drag(x, y);
+        side(hit_upstream_ && view_.cursor == hit_pos_);
+    }
+
+    void insertText(const std::string& text) override {
+        refresh();
+        view_.compose.clear();
+        std::string lines = multiLine(text);
+        if (!lines.empty()) replace(lines, Edit::Type);
+        if (std::exchange(enter_waits_, false)) replace("\n", Edit::Type);
+        notify();
+    }
+
+    bool key(const Event& e, Window& window) override {
+        refresh();
+        wrap();
+        bool used = handleKey(e, window);
+        notify();
+        return used;
+    }
+
+private:
+    struct Line {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        float width = 0;
+        bool hard = true;
+    };
+
+    bool handleKey(const Event& e, Window& window) {
+        enter_waits_ = false;
+        if (!view_.compose.empty()) {
+            enter_waits_ = e.key == Key::Enter && !e.repeat && !e.ctrl && !e.alt && isHangul(view_.compose);
+            return true;
+        }
+        if (e.alt) return false;
+        bool plain = !e.ctrl;
+        switch (e.key) {
+            case Key::Enter:
+                if (!plain) return false;
+                replace("\n", Edit::Type);
+                return true;
+            case Key::Up:
+            case Key::Down:
+                if (!plain) return false;
+                vertical(e.key == Key::Up ? -1 : 1, e.shift);
+                return true;
+            case Key::PageUp:
+            case Key::PageDown:
+                if (!plain) return false;
+                vertical((e.key == Key::PageUp ? -1 : 1) * std::max(1, static_cast<int>(innerHeight() / lineStep(style_))), e.shift);
+                return true;
+            case Key::Home:
+            case Key::End:
+                if (!plain) break;
+                {
+                    std::size_t k = lineOf(view_.cursor, upstream());
+                    bool home = e.key == Key::Home;
+                    move(fromShown(home ? lines_[k].start : lines_[k].end), e.shift);
+                    side(!home && !lines_[k].hard);
+                }
+                return true;
+            default: break;
+        }
+        return editKey(e, window);
+    }
+
+    void vertical(int delta, bool shift) {
+        std::size_t k = lineOf(view_.cursor, upstream());
+        float left = rect.x + padding().left;
+        if (!(goal_set_ && goal_at_ == view_.cursor && goal_edits_ == edits_)) goal_ = xIn(k, view_.cursor) - left;
+        long target = static_cast<long>(k) + delta;
+        bool soft = false;
+        std::size_t pos = 0;
+        if (target < 0)
+            pos = 0;
+        else if (target >= static_cast<long>(lines_.size()))
+            pos = value_.size();
+        else
+            pos = fromShown(nearest(static_cast<std::size_t>(target), left + goal_, soft));
+        move(pos, shift);
+        side(soft);
+        goal_set_ = true;
+        goal_at_ = view_.cursor;
+        goal_edits_ = edits_;
+    }
+
+    void side(bool upstream) {
+        upstream_ = upstream;
+        side_at_ = view_.cursor;
+        side_edits_ = edits_;
+    }
+
+    bool upstream() const { return upstream_ && side_at_ == view_.cursor && side_edits_ == edits_ && view_.compose.empty(); }
+
+    std::size_t indexAt(float x, float y) override {
+        wrap();
+        float step = lineStep(style_);
+        float row = step > 0 ? std::floor((y - rect.y - padding().top + scroll_) / step) : 0;
+        std::size_t k = static_cast<std::size_t>(std::clamp(row, 0.f, static_cast<float>(lines_.size() - 1)));
+        hit_pos_ = fromShown(nearest(k, x, hit_upstream_));
+        return hit_pos_;
+    }
+
+    std::size_t charAt(float x, float y) override {
+        std::size_t pos = indexAt(x, y);
+        std::size_t k = lineOf(pos, hit_upstream_);
+        if (pos > lines_[k].start && (pos >= lines_[k].end || xIn(k, pos) > x)) pos = prevPos(value_, pos);
+        return pos;
+    }
+
+    std::pair<std::size_t, std::size_t> lineRange(std::size_t pos) const override {
+        std::size_t from = pos == 0 ? std::string::npos : value_.rfind('\n', pos - 1);
+        from = from == std::string::npos ? 0 : from + 1;
+        std::size_t to = value_.find('\n', pos);
+        return {from, to == std::string::npos ? value_.size() : to};
+    }
+
+    std::string clean(const std::string& text) const override { return multiLine(text); }
+
+    std::size_t nearest(std::size_t k, float x, bool& soft_end) const {
+        const Line& line = lines_[k];
+        soft_end = false;
+        float left = lineX(k);
+        for (std::size_t i = line.start; i < line.end;) {
+            std::size_t next = nextPos(laid_, i);
+            float right = left + textWidth(style_, laid_.substr(i, next - i));
+            if (x < (left + right) / 2) return i;
+            left = right;
+            i = next;
+        }
+        soft_end = !line.hard && line.end > line.start;
+        return line.end;
+    }
+
+    std::size_t toShown(std::size_t pos) const { return pos > view_.cursor ? pos + view_.compose.size() : pos; }
+
+    std::size_t fromShown(std::size_t pos) const {
+        std::size_t size = view_.compose.size();
+        if (pos <= view_.cursor) return pos;
+        return pos < view_.cursor + size ? view_.cursor : pos - size;
+    }
+
+    std::size_t caretPos() const { return toShown(view_.cursor) + view_.compose.size(); }
+
+    std::size_t lineOf(std::size_t pos, bool upstream) const {
+        auto it = std::upper_bound(lines_.begin(), lines_.end(), pos, [](std::size_t p, const Line& line) { return p < line.start; });
+        std::size_t k = it == lines_.begin() ? 0 : static_cast<std::size_t>(it - lines_.begin()) - 1;
+        if (upstream && k > 0 && lines_[k].start == pos && !lines_[k - 1].hard) --k;
+        return k;
+    }
+
+    float lineX(std::size_t k) const { return rect.x + padding().left + std::max(0.f, innerWidth() - lines_[k].width) * align(); }
+
+    float xIn(std::size_t k, std::size_t pos) const {
+        const Line& line = lines_[k];
+        pos = std::clamp(pos, line.start, line.end);
+        return lineX(k) + textWidth(style_, laid_.substr(line.start, pos - line.start));
+    }
+
+    float rowY(std::size_t k) const {
+        float step = lineStep(style_);
+        return rect.y + padding().top + static_cast<float>(k) * step - scroll_ + (step - textHeight(style_)) / 2;
+    }
+
+    float contentHeight() const { return static_cast<float>(lines_.size()) * lineStep(style_); }
+
+    float maxScroll() const { return std::max(0.f, contentHeight() - innerHeight()); }
+
+    void wrap() {
+        std::string text = display();
+        float width = innerWidth();
+        if (!lines_.empty() && text == laid_ && width == laid_width_ && style_.font == laid_font_ && style_.size == laid_size_ && style_.bold == laid_bold_) return;
+        laid_ = std::move(text);
+        laid_width_ = width;
+        laid_font_ = style_.font;
+        laid_size_ = style_.size;
+        laid_bold_ = style_.bold;
+        lines_.clear();
+        for (std::size_t from = 0;;) {
+            std::size_t end = std::min(laid_.find('\n', from), laid_.size());
+            breakLine(from, end, width);
+            if (end == laid_.size()) break;
+            from = end + 1;
+        }
+    }
+
+    void breakLine(std::size_t from, std::size_t to, float width) {
+        std::size_t start = from;
+        std::size_t cut = from;
+        float x = 0;
+        float cut_x = 0;
+        for (std::size_t i = from; i < to;) {
+            std::size_t next = nextPos(laid_, i);
+            float advance = textWidth(style_, laid_.substr(i, next - i));
+            if (laid_[i] != ' ') {
+                while (x + advance > width + kSlack && i > start) {
+                    std::size_t at = cut > start ? cut : i;
+                    lines_.push_back({start, at, textWidth(style_, laid_.substr(start, at - start)), false});
+                    x -= cut > start ? cut_x : x;
+                    start = cut = at;
+                    cut_x = 0;
+                }
+            }
+            x += advance;
+            i = next;
+            if (laid_[i - 1] == ' ') {
+                cut = i;
+                cut_x = x;
+            }
+        }
+        lines_.push_back({start, to, textWidth(style_, laid_.substr(start, to - start)), true});
+    }
+
+    int rows_;
+    std::vector<Line> lines_;
+    std::string laid_;
+    float laid_width_ = -1;
+    const Font* laid_font_ = nullptr;
+    int laid_size_ = 0;
+    bool laid_bold_ = false;
+    float scroll_ = 0;
+    float shown_scroll_ = 0;
+    std::size_t placed_edits_ = 0;
+    View placed_view_ = view_;
+    float goal_ = 0;
+    bool goal_set_ = false;
+    std::size_t goal_at_ = 0;
+    std::size_t goal_edits_ = 0;
+    bool upstream_ = false;
+    std::size_t side_at_ = 0;
+    std::size_t side_edits_ = 0;
+    bool hit_upstream_ = false;
+    std::size_t hit_pos_ = 0;
 };
 
 }  // namespace
 
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter) { return std::make_unique<Input>(std::move(hint), value, std::move(on_enter)); }
+
+NodePtr textarea(std::string hint, std::string& value, int lines, std::function<void()> on_change) { return std::make_unique<TextArea>(std::move(hint), value, lines, std::move(on_change)); }
 
 }  // namespace cx::gui

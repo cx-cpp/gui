@@ -1742,6 +1742,8 @@ Rect Node::outlineRect() const { return rect; }
 
 bool Node::takesText() const { return false; }
 
+bool Node::hasHint() const { return false; }
+
 Rect Node::caret() const { return Rect{}; }
 
 void Node::press(float, float, int, bool) {}
