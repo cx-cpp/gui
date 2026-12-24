@@ -155,6 +155,9 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
+NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
+NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
+NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);
@@ -355,6 +358,8 @@ private:
     void updateCursor();
     bool changed() const;
     bool popupOpen() const;
+    bool listOpen() const;
+    void closePopups();
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);
     Node* pick(float x, float y);
@@ -376,6 +381,7 @@ private:
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
     Node* focused_ = nullptr;
+    Node* popup_ = nullptr;
     Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;

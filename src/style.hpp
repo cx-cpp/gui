@@ -44,6 +44,7 @@ inline constexpr float kTitleHeight = 34;
 inline constexpr float kSliderWidth = 140;
 inline constexpr float kSliderHeight = 6;
 inline constexpr float kSliderExtra = 8;
+inline constexpr float kArrowSize = 9;
 inline constexpr float kSmallCorner = 4;
 inline constexpr float kFrameEdge = 5;
 inline constexpr float kFrameCorner = 12;
