@@ -89,10 +89,15 @@ bool reachable(const Node& node, const Node* target) {
     return false;
 }
 
-void collectFocusable(Node& node, std::vector<Node*>& out) {
+bool tabStop(const Node& node, bool bar) {
+    std::string_view kind = node.type();
+    return node.focusable() && !(bar && (kind == "button" || kind == "checkbox"));
+}
+
+void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
     if (!node.isEnabled() || node.layout.hidden) return;
-    if (node.focusable()) out.push_back(&node);
-    for (const NodePtr& child : node.children) collectFocusable(*child, out);
+    if (tabStop(node, bar)) out.push_back(&node);
+    for (const NodePtr& child : node.children) collectFocusable(*child, out, bar);
 }
 
 float textTop(const Node& node, const TextStyle& style) {
@@ -137,6 +142,8 @@ public:
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
 
+    Color defaultBorderColor(const TextStyle& style) const override { return focused && !disabled ? kAccent : Node::defaultBorderColor(style); }
+
     void paint(DrawList& list, const TextStyle& style) const override {
         if (hasFont(style) && !text_.empty()) {
             Edges pad = padding();
@@ -146,6 +153,14 @@ public:
     }
 
     bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt || (e.key != Key::Space && e.key != Key::Enter)) return false;
+        if (!e.repeat) click();
+        return true;
+    }
 
     void click() override {
         if (on_click_) on_click_();
@@ -478,11 +493,14 @@ public:
     Edges border() const override { return Edges{}; }
 
     void paintBox(DrawList& list, const TextStyle& style) const override {
-        Rect square{rect.x + padding().left, rect.y + (rect.height - kBoxSize) / 2, kBoxSize, kBoxSize};
         std::optional<Color> fill = background(style);
         if (style.animation) fill = glideBackground(*this, fill, *style.animation);
-        drawBox(list, style, square, fill, gradient(), borderOr(Edges{}));
+        drawBox(list, style, outlineRect(), fill, gradient(), borderOr(Edges{}));
     }
+
+    Rect outlineRect() const override { return Rect{rect.x + padding().left, rect.y + (rect.height - kBoxSize) / 2, kBoxSize, kBoxSize}; }
+
+    Color defaultBorderColor(const TextStyle& style) const override { return focused && !disabled ? kAccent : Node::defaultBorderColor(style); }
 
     bool checked() const override { return value_; }
 
@@ -513,6 +531,14 @@ public:
     }
 
     bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt || e.key != Key::Space) return false;
+        if (!e.repeat) click();
+        return true;
+    }
 
     void click() override { value_ = !value_; }
 
@@ -1264,7 +1290,7 @@ public:
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
 
-    Color defaultBorderColor(const TextStyle&) const override { return kBorder; }
+    Color defaultBorderColor(const TextStyle&) const override { return focused && !open && !disabled ? kAccent : kBorder; }
 
     bool shows(float, float) const override { return false; }
 
@@ -1643,6 +1669,19 @@ void Node::draw(DrawList& list, const TextStyle& parent) const {
     if (look.opacity < 1) list.pushOpacity(look.opacity);
     paintBox(list, own);
     paint(list, own);
+    float width = resolve(look.outline_width, -1, 0);
+    if (width > 0) {
+        width = std::max(1.f, std::round(width));
+        Rect area = outlineRect();
+        float grow = std::round(resolve(look.outline_offset, -1, 0)) + width;
+        BoxShape shape = shapeOf(area);
+        for (int i = 0; i < 4; ++i) {
+            if (shape.radius[i] > 0) shape.radius[i] = std::max(0.f, shape.radius[i] + grow);
+            shape.border[i] = width;
+        }
+        if (area.width + 2 * grow > 0 && area.height + 2 * grow > 0)
+            list.box(area.x - grow, area.y - grow, area.width + 2 * grow, area.height + 2 * grow, look.outline_color.value_or(textColor(own, disabled)), shape);
+    }
     if (look.opacity < 1) list.popOpacity();
 }
 
@@ -1698,6 +1737,8 @@ void Node::drawBorder(DrawList& list, const TextStyle& style, const Rect& area, 
 }
 
 bool Node::focusable() const { return false; }
+
+Rect Node::outlineRect() const { return rect; }
 
 bool Node::takesText() const { return false; }
 
@@ -2202,8 +2243,8 @@ void Ui::dropLostFocus() {
 
 bool Ui::focusNext(bool backwards) {
     std::vector<Node*> nodes;
-    if (title_) collectFocusable(*title_, nodes);
-    collectFocusable(*root_, nodes);
+    if (title_) collectFocusable(*title_, nodes, true);
+    collectFocusable(*root_, nodes, false);
     if (nodes.empty()) return false;
     std::size_t count = nodes.size();
     std::size_t at = static_cast<std::size_t>(std::find(nodes.begin(), nodes.end(), focused_) - nodes.begin());
@@ -2301,7 +2342,7 @@ void Ui::handle(const Event& e) {
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
                     if (owns(*root_, node) || (title_ && owns(*title_, node))) {
-                        if (!dynamic_cast<Scroll*>(node) && !listOpen()) setFocus(node->focusable() ? node : nullptr);
+                        if (!dynamic_cast<Scroll*>(node) && !listOpen()) setFocus(tabStop(*node, title_ && owns(*title_, node)) ? node : nullptr);
                         node->press(e.x, e.y, e.clicks, e.shift);
                     }
                     node->pressed = true;

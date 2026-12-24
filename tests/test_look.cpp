@@ -257,6 +257,7 @@ static bool testText() {
     e.type = EventType::KeyDown;
     e.key = Key::Tab;
     p.ui.handle(e);
+    p.ui.handle(e);
     e.type = EventType::Text;
     e.text = "abc";
     p.ui.handle(e);
