@@ -14,9 +14,10 @@ struct Animation;
 
 class StyleSheet {
 public:
+    StyleSheet();
     void parse(const std::string& css);
     void setFolder(const std::string& folder) { folder_ = folder; }
-    void apply(Node& root, const std::vector<Node*>& bars, Animation& clock);
+    void apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page = nullptr);
     bool animates() const { return animates_; }
     bool bold() const { return bold_; }
     const std::string& errors() const { return errors_; }
@@ -45,6 +46,8 @@ private:
         int weight = 0;
         bool state = false;
         bool hint = false;
+        bool base = false;
+        std::string part;
         std::vector<Declaration> declarations;
     };
 
@@ -52,10 +55,13 @@ private:
     bool parseSelector(const std::string& text, Rule& rule, std::string& why) const;
     void parseDeclaration(const std::string& text, int line, std::vector<Declaration>& out);
     void error(int line, const std::string& message);
+    void parseText(const std::string& css);
     void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
+    void applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock);
+    void cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables);
     void checkVariables();
     std::string prepareValue(const std::string& text, int line);
-    std::vector<const Rule*> matching(const std::vector<const Node*>& path, bool hint = false) const;
+    std::vector<const Rule*> matching(const std::vector<const Node*>& path, bool hint = false, const std::string& part = {}) const;
     Setter setterFor(const Declaration& d, const Variables& variables);
     static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at, bool hint);
     static bool matches(const Rule& rule, const std::vector<const Node*>& path, bool hint);
@@ -63,6 +69,7 @@ private:
     std::vector<Rule> rules_;
     std::map<std::string, Setter> resolved_;
     std::vector<Declaration> delayed_;
+    bool parsing_base_ = false;
     bool animates_ = false;
     bool bold_ = false;
     std::string errors_;

@@ -291,7 +291,7 @@ static void testCursor() {
 static void testAccentAndScrollbar() {
     bool on = true;
     Page p(column(checkbox("c", on), scroll(50, column(b(), b()))),
-           "window{padding:0; accent-color:lime; scrollbar-color:#c80000 #0000c8} checkbox{background:#102030; border:1px solid red; border-radius:4px} column{gap:0}");
+           "window{padding:0; accent-color:lime; scrollbar-color:#c80000 #0000c8} checkbox::box{background:#102030; border:1px solid red; border-radius:4px} column{gap:0}");
     PIXEL(p, 14, 14, 0, 255, 0);
     PIXEL(p, 6, 14, 16, 32, 48);
     PIXEL(p, 4, 14, 255, 0, 0);

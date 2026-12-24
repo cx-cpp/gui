@@ -186,9 +186,53 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow"};
+
+bool hasPart(const std::string& type, const std::string& part) {
+    static const std::pair<const char*, const char*> owners[] = {{"radio", " box dot label "}, {"checkbox", " box mark label "}, {"slider", " track fill thumb "},
+                                                                 {"progress", " track fill "},  {"combo", " arrow "},                {"scrollbar", " thumb "}};
+    for (const auto& [owner, list] : owners)
+        if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
+    return type.empty();
+}
+
+const char* const kBaseSheet =
+    "radio::box { width: 20px; height: 20px; border: 2px solid currentcolor; border-radius: 50%; }"
+    "radio:hover::box { background: #4b505a; }"
+    "radio:active::box { background: #282c34; }"
+    "radio:focus::box { border-color: accentcolor; }"
+    "radio::dot { width: 10px; height: 10px; border-radius: 50%; }"
+    "radio:checked::dot { background: currentcolor; }"
+    "checkbox::box { width: 20px; height: 20px; background: #3c4048; }"
+    "checkbox:hover::box { background: #4b505a; }"
+    "checkbox:active::box { background: #282c34; }"
+    "checkbox:focus::box { border-color: accentcolor; }"
+    "checkbox::mark { width: 12px; height: 12px; }"
+    "checkbox:checked::mark { background: accentcolor; }"
+    "slider::track, progress::track { background: #3c4048; border-radius: 999px; }"
+    "slider::fill, progress::fill { background: accentcolor; border-radius: 999px; }"
+    "slider::thumb { width: 14px; height: 14px; border-radius: 50%; background: accentcolor; }"
+    "slider:focus::thumb { box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.4); }"
+    "combo::arrow { width: 9px; height: 5px; }"
+    "scrollbar { width: 10px; margin-left: 8px; background: #181a20; }"
+    "scrollbar::thumb { min-height: 20px; background: #3c4048; }"
+    "scrollbar:hover::thumb { background: #4b505a; }"
+    "scrollbar:active::thumb { background: #5b8cff; }"
+    "window > scrollbar, combo > scrollbar { margin-left: 0; }"
+    "combo > scrollbar { background: transparent; }"
+    "textarea > scrollbar { width: 4px; margin-left: 0; background: transparent; }";
+
+char colorRef(const std::string& s) { return s == "currentcolor" ? 'c' : s == "accentcolor" ? 'a' : 0; }
+
+bool parseColorOrRef(const std::string& s, Color& out, char& ref) {
+    ref = colorRef(s);
+    if (!ref) return parseColor(s, out);
+    out = Color{0, 0, 0, 0};
+    return true;
+}
 
 template <std::size_t N>
 bool oneOf(const std::string& s, const char* const (&list)[N]) {
@@ -338,7 +382,7 @@ bool fourValues(std::vector<T>& v) {
     return true;
 }
 
-bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& width, std::optional<Color>& color) {
+bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& width, std::optional<Color>& color, char& ref) {
     if (parts.empty() || parts.size() > 3) return false;
     bool style = false;
     for (const std::string& part : parts) {
@@ -352,7 +396,7 @@ bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& w
             }
         } else if (!width && parseLength(part, length, 0)) {
             width = length;
-        } else if (!color && parseColor(part, c)) {
+        } else if (!color && parseColorOrRef(part, c, ref)) {
             color = c;
         } else {
             return false;
@@ -619,12 +663,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
             if (!parseImageBackground(value, b)) return nullptr;
             return [b](Look& l, bool state) {
                 l.background = b.color;
+                l.background_ref = 0;
                 l.gradient = nullptr;
                 l.image = b.image;
                 l.image_fit = b.fit;
                 l.background_state = state;
                 if (!state) {
                     l.base_background = b.color;
+                    l.base_background_ref = 0;
                     l.base_gradient = nullptr;
                 }
             };
@@ -635,22 +681,29 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
                 l.image_fit = ImageFit{};
                 Color clear{0, 0, 0, 0};
                 l.background = clear;
+                l.background_ref = 0;
                 l.gradient = gradient;
                 l.background_state = state;
                 if (!state) {
                     l.base_background = clear;
+                    l.base_background_ref = 0;
                     l.base_gradient = gradient;
                 }
             };
+        char ref = 0;
         if (name == "background" && value == "none")
             color = Color{0, 0, 0, 0};
-        else if (!parseColor(value, color))
+        else if (!parseColorOrRef(value, color, ref))
             return nullptr;
         bool only_color = name == "background-color";
-        return [color, only_color](Look& l, bool state) {
+        return [color, only_color, ref](Look& l, bool state) {
             l.background = color;
+            l.background_ref = ref;
             l.background_state = state;
-            if (!state) l.base_background = color;
+            if (!state) {
+                l.base_background = color;
+                l.base_background_ref = ref;
+            }
             if (only_color) return;
             l.gradient = nullptr;
             l.image = nullptr;
@@ -746,9 +799,16 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         return [c](Look& l, bool) { l.cursor = c; };
     }
     if (name == "color") {
-        if (!parseColor(value, color)) return nullptr;
-        return [color](Look& l, bool state) {
+        char ref = 0;
+        if (!parseColorOrRef(value, color, ref)) return nullptr;
+        if (ref == 'c')
+            return [](Look& l, bool) {
+                l.color.reset();
+                l.color_ref = 0;
+            };
+        return [color, ref](Look& l, bool state) {
             l.color = color;
+            l.color_ref = ref;
             l.color_state = state;
         };
     }
@@ -821,10 +881,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     }
     if (name == "border-color") {
         std::vector<Color> v(parts.size());
+        std::vector<char> refs(parts.size());
         for (std::size_t i = 0; i < parts.size(); ++i)
-            if (!parseColor(parts[i], v[i])) return nullptr;
-        if (!fourValues(v)) return nullptr;
-        return [v](Look& l, bool) { std::copy(v.begin(), v.end(), l.border_color); };
+            if (!parseColorOrRef(parts[i], v[i], refs[i])) return nullptr;
+        if (!fourValues(v) || !fourValues(refs)) return nullptr;
+        return [v, refs](Look& l, bool) {
+            std::copy(v.begin(), v.end(), l.border_color);
+            std::copy(refs.begin(), refs.end(), l.border_ref);
+        };
     }
     if (name == "border-style") {
         if (value == "solid") return [](Look&, bool) {};
@@ -834,10 +898,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     if (name == "outline") {
         std::optional<Length> width;
         std::optional<Color> c;
-        if (!parseBorder(parts, width, c)) return nullptr;
+        char ref = 0;
+        if (!parseBorder(parts, width, c, ref)) return nullptr;
         return [=](Look& l, bool) {
             l.outline_width = *width;
             l.outline_color = c;
+            l.outline_ref = ref;
         };
     }
     if (name == "outline-width") {
@@ -846,8 +912,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         return [v](Look& l, bool) { l.outline_width = v; };
     }
     if (name == "outline-color") {
-        if (!parseColor(value, color)) return nullptr;
-        return [color](Look& l, bool) { l.outline_color = color; };
+        char ref = 0;
+        if (!parseColorOrRef(value, color, ref)) return nullptr;
+        return [color, ref](Look& l, bool) {
+            l.outline_color = color;
+            l.outline_ref = ref;
+        };
     }
     if (name == "outline-style") {
         if (value != "solid" && value != "none") return nullptr;
@@ -870,11 +940,13 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (name == side) {
             std::optional<Length> width;
             std::optional<Color> c;
-            if (!parseBorder(parts, width, c)) return nullptr;
+            char ref = 0;
+            if (!parseBorder(parts, width, c, ref)) return nullptr;
             return [=](Look& l, bool) {
                 for (int k = first; k <= last; ++k) {
                     l.border_width[k] = *width;
                     l.border_color[k] = c;
+                    l.border_ref[k] = ref;
                 }
             };
         }
@@ -884,8 +956,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
             return [i, v](Look& l, bool) { l.border_width[i] = v; };
         }
         if (i >= 0 && name == side + "-color") {
-            if (!parseColor(value, color)) return nullptr;
-            return [i, color](Look& l, bool) { l.border_color[i] = color; };
+            char ref = 0;
+            if (!parseColorOrRef(value, color, ref)) return nullptr;
+            return [i, color, ref](Look& l, bool) {
+                l.border_color[i] = color;
+                l.border_ref[i] = ref;
+            };
         }
     }
     known = false;
@@ -893,6 +969,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
 }
 
 std::function<void(Layout&, Look&, bool)> makeSetter(const std::string& name, const std::string& value, bool& known) {
+    if (name == "all") {
+        known = true;
+        if (value != "unset" && value != "initial" && value != "revert") return nullptr;
+        return [](Layout& s, Look& l, bool) {
+            s = Layout{};
+            l = Look{};
+        };
+    }
     if (auto look = parseLook(name, value, known)) return [look](Layout&, Look& l, bool state) { look(l, state); };
     if (known) return nullptr;
     if (auto layout = parseProperty(name, value, known)) return [layout](Layout& l, Look&, bool) { layout(l); };
@@ -944,14 +1028,24 @@ void StyleSheet::error(int line, const std::string& message) {
     errors_ += "line " + std::to_string(line) + ": " + message;
 }
 
+StyleSheet::StyleSheet() {
+    parsing_base_ = true;
+    parseText(kBaseSheet);
+    parsing_base_ = false;
+    errors_.clear();
+}
+
 void StyleSheet::parse(const std::string& css) {
-    rules_.clear();
+    rules_.erase(std::remove_if(rules_.begin(), rules_.end(), [](const Rule& rule) { return !rule.base; }), rules_.end());
     errors_.clear();
     resolved_.clear();
     delayed_.clear();
     bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
+    parseText(css);
+}
 
+void StyleSheet::parseText(const std::string& css) {
     std::string text = css.compare(0, 3, "\xEF\xBB\xBF") == 0 ? css.substr(3) : css;
     int line = 1;
     for (std::size_t i = 0; i < text.size();) {
@@ -1045,6 +1139,7 @@ void StyleSheet::parseRule(const std::string& selectors, const std::string& body
             return;
         }
         rule.declarations = declarations;
+        rule.base = parsing_base_;
         parsed.push_back(std::move(rule));
     }
     rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
@@ -1076,6 +1171,27 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
             rule.weight += 1;
         }
         while (i < s.size() && (s[i] == '.' || s[i] == '#' || s[i] == ':')) {
+            if (s.compare(i, 2, "::") == 0) {
+                i += 2;
+                std::string part = lower(name());
+                if (!oneOf(part, kParts)) {
+                    why = "unknown part '::" + part + "'";
+                    return false;
+                }
+                if (!hasPart(c.type, part)) {
+                    why = "'" + c.type + "' has no part '::" + part + "'";
+                    return false;
+                }
+                std::size_t rest = i;
+                while (rest < s.size() && isSpace(s[rest])) ++rest;
+                if (rest < s.size()) {
+                    why = "'::" + part + "' must come last in '" + s + "'";
+                    return false;
+                }
+                rule.part = part;
+                rule.weight += 1;
+                break;
+            }
             char kind = s[i++];
             std::string n = name();
             if (n.empty()) return false;
@@ -1192,25 +1308,62 @@ bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path,
     return from(rule.selector.size() - 1, path.size() - 1);
 }
 
-void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& clock) {
+void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page) {
     std::vector<const Node*> path;
     Variables none;
     applyTo(root, path, none, clock);
-    if (bars.empty()) return;
+    if (bars.empty() && !page) return;
     path.push_back(&root);
     Variables shared;
     for (const Rule* rule : matching(path))
         for (const Declaration& d : rule->declarations)
             if (!d.set && d.name.compare(0, 2, "--") == 0) shared[d.name] = d.value;
     for (Node* bar : bars) applyTo(*bar, path, shared, clock);
+    if (page) applyParts(*page, path, shared, clock);
 }
 
-std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path, bool hint) const {
+std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path, bool hint, const std::string& part) const {
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
-        if (rule.hint == hint && matches(rule, path, hint)) found.push_back(&rule);
-    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->weight < b->weight; });
+        if (rule.hint == hint && rule.part == part && matches(rule, path, hint)) found.push_back(&rule);
+    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
     return found;
+}
+
+void StyleSheet::cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables) {
+    for (bool important : {false, true})
+        for (const Rule* rule : found)
+            for (const Declaration& d : rule->declarations) {
+                if (d.important != important) continue;
+                if (d.set)
+                    d.set(layout, look, rule->state);
+                else if (d.name.compare(0, 2, "--") != 0)
+                    if (Setter set = setterFor(d, variables)) set(layout, look, rule->state);
+            }
+}
+
+void StyleSheet::applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock) {
+    for (Node* part : node.parts) {
+        part->disabled = node.disabled;
+        part->hovered = node.hovered;
+        part->pressed = node.pressed;
+        part->focused = node.focused;
+        part->open = node.open;
+    }
+    node.syncParts();
+    for (Node* part : node.parts) {
+        part->layout = Layout{};
+        part->look = Look{};
+        bool named = part->part_name != nullptr;
+        if (!named) path.push_back(part);
+        std::vector<const Rule*> found = matching(path, false, named ? part->part_name : "");
+        part->authored = std::any_of(found.begin(), found.end(), [](const Rule* rule) { return !rule->base; });
+        cascade(found, part->layout, part->look, variables);
+        glideLayout(*part, clock);
+        if (named) continue;
+        applyParts(*part, path, variables, clock);
+        path.pop_back();
+    }
 }
 
 void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock) {
@@ -1239,25 +1392,15 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         }
         own[d.name] = d.value;
     });
-    each([&](const Rule& rule, const Declaration& d) {
-        if (d.set)
-            d.set(node.layout, node.look, rule.state);
-        else if (d.name.compare(0, 2, "--") != 0)
-            if (Setter set = setterFor(d, *variables)) set(node.layout, node.look, rule.state);
-    });
+    cascade(found, node.layout, node.look, *variables);
     glideLayout(node, clock);
     if (node.hasHint()) {
-        found = matching(path, true);
         Layout layout;
         Look look;
-        each([&](const Rule& rule, const Declaration& d) {
-            if (d.set)
-                d.set(layout, look, rule.state);
-            else if (d.name.compare(0, 2, "--") != 0)
-                if (Setter set = setterFor(d, *variables)) set(layout, look, rule.state);
-        });
+        cascade(matching(path, true), layout, look, *variables);
         node.look.hint = look.color;
     }
+    applyParts(node, path, *variables, clock);
 
     for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
     path.pop_back();

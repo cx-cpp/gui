@@ -94,7 +94,7 @@ static void testStates() {
     CHECK(!p.ui.needsRedraw());
 
     bool on = false;
-    Page d(column(enabled(on, b()), checkbox("c", on)), "window{padding:0} button{background:#646464} button:disabled{background:#050505} checkbox:checked{background:#00ff00}");
+    Page d(column(enabled(on, b()), checkbox("c", on)), "window{padding:0} button{background:#646464} button:disabled{background:#050505} checkbox:checked::box{background:#00ff00}");
     PIXEL(d, 5, 5, 5, 5, 5);
     on = true;
     CHECK(d.ui.needsRedraw());

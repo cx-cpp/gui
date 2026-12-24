@@ -116,7 +116,7 @@ static void testCodeChange() {
 
 static void testKeys() {
     Fixture f;
-    CHECK(f.ui.setStyle("radio:focus{outline:2px solid #ff0000}"));
+    CHECK(f.ui.setStyle("radio:focus::box{outline:2px solid #ff0000}"));
     key(f.ui, Key::Tab);
     const RectCommand* o = find(f.ui, 10, 10, 24, 24);
     CHECK(o && o->color == (Color{255, 0, 0, 255}) && o->shape.border[0] == 2 && o->shape.radius[0] == 12 && o->shape.radius[3] == 12);
@@ -160,7 +160,7 @@ static void testDisabled() {
     f.theme = 1;
     const RectCommand* d = find(f.ui, 185, 125, 10, 10);
     CHECK(d && d->color == (Color{105, 109, 118, 255}));
-    CHECK(f.ui.setStyle("radio:focus{outline:2px solid #ff0000}"));
+    CHECK(f.ui.setStyle("radio:focus::box{outline:2px solid #ff0000}"));
     for (int i = 0; i < 4; ++i) {
         key(f.ui, Key::Tab);
         CHECK(!find(f.ui, 178, 118, 24, 24));
@@ -172,7 +172,7 @@ static void testDisabled() {
 
 static void testCss() {
     Fixture f;
-    CHECK(f.ui.setStyle("radio{color:#0000ff} radio:checked{color:#ff0000} radio:disabled{color:#00ff00} radio:hover{background:#101010}"));
+    CHECK(f.ui.setStyle("radio{color:#0000ff} radio:checked{color:#ff0000} radio:disabled{color:#00ff00} radio:hover::box{background:#101010}"));
     const RectCommand* r = ring(f.ui, 12);
     CHECK(r && r->color == (Color{0, 0, 255, 255}));
     r = ring(f.ui, 48);
@@ -186,9 +186,9 @@ static void testCss() {
     const RectCommand* fill = find(f.ui, 12, 12, 20, 20);
     CHECK(fill && !fill->shape.outlined() && fill->color == (Color{16, 16, 16, 255}) && fill->shape.radius[0] == 10);
 
-    CHECK(f.ui.setStyle("radio{border:none}"));
+    CHECK(f.ui.setStyle("radio::box{border:none}"));
     CHECK(!ring(f.ui, 12));
-    CHECK(f.ui.setStyle("radio{border:3px solid #123456}"));
+    CHECK(f.ui.setStyle("radio::box{border:3px solid #123456}"));
     r = ring(f.ui, 12);
     CHECK(r && r->shape.border[1] == 3 && r->color == (Color{0x12, 0x34, 0x56, 255}));
 }

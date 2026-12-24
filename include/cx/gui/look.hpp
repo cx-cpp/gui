@@ -55,6 +55,11 @@ struct Look {
     float opacity = 1;
     bool background_state = false;
     bool color_state = false;
+    char background_ref = 0;
+    char base_background_ref = 0;
+    char border_ref[4] = {0, 0, 0, 0};
+    char outline_ref = 0;
+    char color_ref = 0;
 };
 
 }  // namespace cx::gui

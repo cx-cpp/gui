@@ -70,6 +70,9 @@ public:
     const bool* enabled_flag = nullptr;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
+    std::vector<Node*> parts;
+    const char* part_name = nullptr;
+    bool authored = false;
     std::vector<std::string> names;
     Layout layout;
     Look look;
@@ -81,6 +84,7 @@ public:
     float font_size = 16;
 
     virtual const char* type() const;
+    virtual void syncParts();
     virtual bool checked() const;
     virtual bool shades() const;
     virtual Cursor defaultCursor() const;

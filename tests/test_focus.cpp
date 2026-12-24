@@ -239,7 +239,7 @@ static void testShapes() {
     Ui ui(window, renderer);
     bool on = false;
     ui.add(column(checkbox("c", on), button("b", nullptr)));
-    CHECK(ui.setStyle("checkbox:focus{outline:2px solid #ff0000} button{border:1px solid}"));
+    CHECK(ui.setStyle("checkbox:focus::box{outline:2px solid #ff0000} button{border:1px solid}"));
     const RectCommand* edge = box(ui, 8, 44, 160, 28, true);
     CHECK(edge && edge->shape.border[0] == 1 && edge->color != (Color{91, 140, 255, 255}));
     key(ui, Key::Tab);

@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "cx/gui/ui.hpp"
+#include "part.hpp"
 #include "style.hpp"
 #include "utf8.hpp"
 
@@ -15,7 +16,6 @@ constexpr float kAreaWidth = 300;
 constexpr float kInputPadX = 8;
 constexpr float kCaretWidth = 1;
 constexpr float kSlack = 0.01f;
-constexpr float kAreaBar = 4;
 constexpr std::size_t kMaxUndo = 200;
 
 std::size_t nextPos(const std::string& s, std::size_t i) {
@@ -507,11 +507,19 @@ private:
 
 class TextArea : public TextBox {
 public:
-    TextArea(std::string hint, std::string& value, int rows, std::function<void()> on_change) : TextBox(std::move(hint), value, std::move(on_change)), rows_(std::max(1, rows)) {}
+    TextArea(std::string hint, std::string& value, int rows, std::function<void()> on_change) : TextBox(std::move(hint), value, std::move(on_change)), rows_(std::max(1, rows)) {
+        parts = {&bar_.node()};
+    }
+
+    void syncParts() override {
+        bar_.node().hovered = false;
+        bar_.node().pressed = false;
+    }
 
     void measure(const TextStyle& style) override {
         refresh();
         style_ = style;
+        bar_.prepare(style);
         Edges pad = padding();
         rect.width = hasFont(style) ? kAreaWidth : kWidgetWidth;
         rect.height = hasFont(style) ? std::ceil(lineStep(style) * static_cast<float>(rows_)) + pad.top + pad.bottom : kWidgetHeight * static_cast<float>(rows_);
@@ -530,6 +538,9 @@ public:
             if (top + step > scroll_ + innerHeight()) scroll_ = top + step - innerHeight();
         }
         scroll_ = std::clamp(scroll_, 0.f, maxScroll());
+        float width = bar_.width();
+        float top = rect.y + padding().top;
+        bar_.place(Rect{std::round(rect.x + rect.width - (border().right + padding().right + width) / 2), top, width, innerHeight()}, innerHeight(), contentHeight(), scroll_);
         placed_edits_ = edits_;
         placed_view_ = view_;
     }
@@ -576,15 +587,7 @@ public:
             list.rect(c.x, c.y, c.width, c.height, ink);
         }
         list.popClip();
-        float total = contentHeight();
-        if (total > innerHeight() + kSlack) {
-            float track = innerHeight();
-            float size = std::max(kScrollThumb, track * track / total);
-            float at = maxScroll() > 0 ? scroll_ / maxScroll() : 0;
-            Color thumb = style.scrollbar ? style.scrollbar->thumb : kIdle;
-            float bar_x = rect.x + rect.width - (border().right + padding().right + kAreaBar) / 2;
-            list.rect(std::round(bar_x), top + (track - size) * at, kAreaBar, size, thumb);
-        }
+        if (contentHeight() > innerHeight() + kSlack) bar_.draw(list, style, false);
     }
 
     Rect caret() const override {
@@ -831,6 +834,7 @@ private:
     }
 
     int rows_;
+    ScrollBar bar_;
     std::vector<Line> lines_;
     std::string laid_;
     float laid_width_ = -1;
