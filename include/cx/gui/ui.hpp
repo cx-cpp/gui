@@ -168,6 +168,9 @@ NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::funct
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);
+NodePtr list(int& selected, std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr list(int& selected, const std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr list(int& selected, std::vector<std::string>&& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);

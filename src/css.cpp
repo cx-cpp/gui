@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close"};
@@ -239,6 +239,14 @@ const char* const kBaseSheet =
     "tabbutton:focus { outline: 2px solid accentcolor; outline-offset: -2px; }"
     "tabbutton:disabled { color: #b6bbc4; }"
     "tabpage { padding-top: 12px; }"
+    "list { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 4px; }"
+    "list:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "list:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "list > scrollbar { margin-left: 4px; }"
+    "listitem { padding: 6px 10px; border-radius: 4px; }"
+    "listitem:hover { background: #f1f3f5; }"
+    "listitem:checked { background: accentcolor; color: #ffffff; }"
+    "listitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
     "button { background: #f6f7f9; border: 1px solid #d0d4db; border-radius: 6px; padding: 5px 11px; }"
     "button:hover { background: #eceef2; }"
     "button:active { background: #e1e4e9; }"

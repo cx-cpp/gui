@@ -1961,6 +1961,297 @@ void Option::click() { owner_.choose(index); }
 
 void Option::point() { owner_.light(index); }
 
+class ListBox;
+
+class ListItem : public Node {
+public:
+    ListItem(ListBox& owner, int index) : index(index), owner_(owner) {}
+
+    const char* type() const override { return "listitem"; }
+
+    bool checked() const override;
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, 10, kTextPadY, 10}; }
+
+    void measure(const TextStyle& style) override;
+
+    void paint(DrawList& list, const TextStyle& style) const override;
+
+    bool clickable() const override { return true; }
+
+    void press(float x, float y, int clicks, bool shift) override;
+
+    Node* focusTarget() override;
+
+    int index;
+
+private:
+    ListBox& owner_;
+};
+
+class ListBox : public Node {
+public:
+    ListBox(int& value, std::vector<std::string>* list, std::vector<std::string> own, int rows, std::function<void()> on_change, std::function<void()> on_open)
+        : value_(value), own_(std::move(own)), list_(list ? list : &own_), rows_(std::max(1, rows)), on_change_(std::move(on_change)), on_open_(std::move(on_open)), shown_(value) {
+        if (list) shown_list_ = *list;
+        parts = {&bar_.node()};
+        fit();
+    }
+
+    const char* type() const override { return "list"; }
+
+    int count() const { return static_cast<int>(list_->size()); }
+
+    int value() const { return value_; }
+
+    const std::string& item(int index) const {
+        static const std::string none;
+        return index >= 0 && index < count() ? (*list_)[static_cast<std::size_t>(index)] : none;
+    }
+
+    void choose(int index) {
+        if (index < 0 || index >= count()) return;
+        reveal_ = true;
+        if (index == value_) return;
+        value_ = index;
+        revealed_ = index;
+        if (on_change_) on_change_();
+    }
+
+    void openItem(int index) {
+        if (index >= 0 && index < count() && on_open_) on_open_();
+    }
+
+    void measure(const TextStyle& style) override {
+        fit();
+        Node::measure(style);
+        bar_.prepare(style);
+        Edges pad = padding();
+        float widest = 0;
+        content_ = 0;
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            widest = std::max(widest, child->natural_width);
+            content_ += child->natural_height;
+        }
+        row_ = children.empty() ? (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + 2 * kTextPadY : children.front()->natural_height;
+        rect.width = widest + bar_.space() + pad.left + pad.right;
+        rect.height = row_ * static_cast<float>(rows_) + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Rect in = inner();
+        if (value_ != revealed_) {
+            revealed_ = value_;
+            reveal_ = true;
+        }
+        if (reveal_ && value_ >= 0 && value_ < count()) {
+            Node& row = *children[static_cast<std::size_t>(value_)];
+            float top = rowTop(value_);
+            if (top < offset_) offset_ = top;
+            if (top + row.natural_height > offset_ + in.height) offset_ = top + row.natural_height - in.height;
+        }
+        reveal_ = false;
+        clampOffset();
+        float width = std::max(0.f, in.width - (overflows() ? bar_.space() : 0));
+        float cy = std::round(in.y - offset_);
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            child->rect.width = width;
+            child->rect.height = child->natural_height;
+            child->place(in.x, cy);
+            cy += child->rect.height;
+        }
+        bar_.place(trackRect(), in.height, content_, offset_);
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Rect in = inner();
+        list.pushClip(in.x, in.y, in.width, in.height);
+        for (const NodePtr& child : children)
+            if (!child->layout.hidden && child->rect.y < in.y + in.height && child->rect.y + child->rect.height > in.y) child->draw(list, style);
+        if (overflows()) bar_.draw(list, style, true);
+        list.popClip();
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        Rect in = inner();
+        if (!in.contains(x, y) || onBar(x)) return this;
+        for (const NodePtr& child : children)
+            if (Node* found = child->hit(x, y)) return found;
+        return this;
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void press(float x, float y, int, bool) override {
+        grabbing_ = overflows() && onBar(x) && inner().contains(x, y);
+        if (!grabbing_) return;
+        Rect t = bar_.thumbOf(trackRect(), inner().height, content_, offset_);
+        grab_ = y >= t.y && y < t.y + t.height ? y - t.y : t.height / 2;
+        drag(x, y);
+    }
+
+    void drag(float, float y) override {
+        if (!grabbing_) return;
+        Rect track = trackRect();
+        Rect top = bar_.thumbOf(track, inner().height, content_, 0);
+        float room = bar_.thumbOf(track, inner().height, content_, maxOffset()).y - top.y;
+        if (room <= 0) return;
+        offset_ = (y - grab_ - top.y) / room * maxOffset();
+        clampOffset();
+    }
+
+    bool wheel(float x, float y, float amount) override {
+        if (!rect.contains(x, y) || !overflows()) return false;
+        float before = offset_;
+        offset_ += amount;
+        clampOffset();
+        return offset_ != before;
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        int last = count() - 1;
+        if (last < 0) return false;
+        bool none = value_ < 0 || value_ > last;
+        int page = std::max(1, static_cast<int>(inner().height / std::max(1.f, row_)) - 1);
+        switch (e.key) {
+            case Key::Down: choose(none ? 0 : std::min(last, value_ + 1)); return true;
+            case Key::Up: choose(none ? last : std::max(0, value_ - 1)); return true;
+            case Key::Home: choose(0); return true;
+            case Key::End: choose(last); return true;
+            case Key::PageDown: choose(none ? 0 : std::min(last, value_ + page)); return true;
+            case Key::PageUp: choose(none ? 0 : std::max(0, value_ - page)); return true;
+            case Key::Enter:
+                if (!none && !e.repeat) openItem(value_);
+                return !none;
+            default: break;
+        }
+        char letter = 0;
+        if (e.key >= Key::A && e.key <= Key::Z) letter = static_cast<char>('a' + (static_cast<int>(e.key) - static_cast<int>(Key::A)));
+        if (e.key >= Key::Num0 && e.key <= Key::Num9) letter = static_cast<char>('0' + (static_cast<int>(e.key) - static_cast<int>(Key::Num0)));
+        if (!letter) return false;
+        for (int k = 1; k <= count(); ++k) {
+            int i = ((none ? -1 : value_) + k) % count();
+            const std::string& text = item(i);
+            if (!text.empty() && std::tolower(static_cast<unsigned char>(text[0])) == letter) {
+                choose(i);
+                break;
+            }
+        }
+        return true;
+    }
+
+    bool changed() const override { return value_ != shown_ || offset_ != shown_offset_ || (list_ != &own_ && *list_ != shown_list_) || Node::changed(); }
+
+    void synced() override {
+        shown_ = value_;
+        shown_offset_ = offset_;
+        if (list_ != &own_ && *list_ != shown_list_) shown_list_ = *list_;
+        Node::synced();
+    }
+
+private:
+    Rect inner() const {
+        Edges pad = padding();
+        return Rect{rect.x + pad.left, rect.y + pad.top, std::max(0.f, rect.width - pad.left - pad.right), std::max(0.f, rect.height - pad.top - pad.bottom)};
+    }
+
+    float barLeft() const {
+        Rect in = inner();
+        return in.x + in.width - bar_.margins().right - bar_.width();
+    }
+
+    bool onBar(float x) const { return overflows() && bar_.shown() && x >= barLeft() - bar_.margins().left; }
+
+    Rect trackRect() const {
+        Rect in = inner();
+        return Rect{barLeft(), in.y, bar_.width(), in.height};
+    }
+
+    float rowTop(int index) const {
+        float top = 0;
+        for (int i = 0; i < index; ++i)
+            if (!children[static_cast<std::size_t>(i)]->layout.hidden) top += children[static_cast<std::size_t>(i)]->natural_height;
+        return top;
+    }
+
+    bool overflows() const { return content_ > inner().height + 0.01f; }
+
+    float maxOffset() const { return overflows() ? content_ - inner().height : 0; }
+
+    void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
+
+    void fit() {
+        std::size_t want = list_->size();
+        while (children.size() > want) {
+            children.back()->hovered = false;
+            spare_.push_back(std::move(children.back()));
+            children.pop_back();
+        }
+        while (children.size() < want) {
+            NodePtr row;
+            if (spare_.empty()) {
+                row = std::make_unique<ListItem>(*this, 0);
+            } else {
+                row = std::move(spare_.back());
+                spare_.pop_back();
+            }
+            static_cast<ListItem&>(*row).index = static_cast<int>(children.size());
+            children.push_back(std::move(row));
+        }
+    }
+
+    int& value_;
+    std::vector<std::string> own_;
+    std::vector<std::string>* list_;
+    int rows_;
+    std::function<void()> on_change_;
+    std::function<void()> on_open_;
+    std::vector<std::string> shown_list_;
+    std::vector<NodePtr> spare_;
+    ScrollBar bar_;
+    float content_ = 0;
+    float offset_ = 0;
+    float shown_offset_ = 0;
+    float row_ = 0;
+    float grab_ = 0;
+    int shown_;
+    int revealed_ = -2;
+    bool reveal_ = false;
+    bool grabbing_ = false;
+};
+
+bool ListItem::checked() const { return owner_.value() == index; }
+
+void ListItem::measure(const TextStyle& style) {
+    Edges pad = padding();
+    const std::string& text = owner_.item(index);
+    rect.width = (hasFont(style) ? textWidth(style, text) : kWidgetWidth) + pad.left + pad.right;
+    rect.height = (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + pad.top + pad.bottom;
+}
+
+void ListItem::paint(DrawList& list, const TextStyle& style) const {
+    const std::string& text = owner_.item(index);
+    if (!hasFont(style) || text.empty()) return;
+    Edges pad = padding();
+    float room = rect.width - pad.left - pad.right;
+    drawText(list, style, rect.x + pad.left + std::max(0.f, room - textWidth(style, text)) * alignFactor(look.align.value_or(TextAlign::Left)), textTop(*this, style), text, textColor(style, disabled));
+}
+
+void ListItem::press(float, float, int clicks, bool) {
+    owner_.choose(index);
+    if (clicks >= 2) owner_.openItem(index);
+}
+
+Node* ListItem::focusTarget() { return &owner_; }
+
 }  // namespace
 
 Node::Node() = default;
@@ -2324,6 +2615,18 @@ NodePtr makeProgress(std::function<double()> get, std::function<double()> min, s
 NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(parts), std::move(content)); }
 
 NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
+
+NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
+}
+
+NodePtr list(int& selected, const std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<ListBox>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+}
+
+NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+}
 
 NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
 
@@ -2791,7 +3094,8 @@ void Ui::handle(const Event& e) {
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
                     if (owns(*root_, node) || (title_ && owns(*title_, node))) {
-                        if (!dynamic_cast<Scroll*>(node) && !listOpen()) setFocus(tabStop(*node, title_ && owns(*title_, node)) ? node : nullptr);
+                        Node* target = node->focusTarget();
+                        if (!dynamic_cast<Scroll*>(node) && !listOpen()) setFocus(target ? target : tabStop(*node, title_ && owns(*title_, node)) ? node : nullptr);
                         node->press(e.x, e.y, e.clicks, e.shift);
                     }
                     node->pressed = true;
