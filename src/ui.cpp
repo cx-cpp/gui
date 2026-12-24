@@ -91,7 +91,7 @@ bool reachable(const Node& node, const Node* target) {
 
 bool tabStop(const Node& node, bool bar) {
     std::string_view kind = node.type();
-    return node.focusable() && !(bar && (kind == "button" || kind == "checkbox"));
+    return node.focusable() && !(bar && (kind == "button" || kind == "checkbox" || kind == "radio"));
 }
 
 void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
@@ -549,6 +549,92 @@ public:
 private:
     std::string label_;
     bool& value_;
+    bool shown_;
+};
+
+class Radio : public Node {
+public:
+    Radio(std::string label, int& value, int number, std::function<void()> on_change)
+        : label_(std::move(label)), value_(value), number_(number), on_change_(std::move(on_change)), shown_(value == number) {}
+
+    const char* type() const override { return "radio"; }
+
+    bool shades() const override { return true; }
+
+    std::optional<Color> background(const TextStyle&) const override {
+        if (!look.background) return disabled ? std::nullopt : pressed ? std::optional<Color>(kPressed) : hovered ? std::optional<Color>(kHover) : std::nullopt;
+        return shaded(*this, *look.background);
+    }
+
+    Edges border() const override { return Edges{}; }
+
+    BoxShape shapeOf(const Rect& area) const override {
+        float r = std::min(area.width, area.height) / 2;
+        return BoxShape{{r, r, r, r}, {0, 0, 0, 0}};
+    }
+
+    void paintBox(DrawList& list, const TextStyle& style) const override {
+        std::optional<Color> fill = background(style);
+        if (style.animation) fill = glideBackground(*this, fill, *style.animation);
+        drawBox(list, style, outlineRect(), fill, gradient(), borderOr(Edges{kRingWidth, kRingWidth, kRingWidth, kRingWidth}));
+    }
+
+    Rect outlineRect() const override { return Rect{rect.x + padding().left, rect.y + (rect.height - kBoxSize) / 2, kBoxSize, kBoxSize}; }
+
+    Color defaultBorderColor(const TextStyle& style) const override { return focused && !disabled && !look.color ? kAccent : textColor(style, disabled); }
+
+    bool checked() const override { return value_ == number_; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, kBoxMargin, kTextPadY, kBoxMargin}; }
+
+    void measure(const TextStyle& style) override {
+        if (hasFont(style)) {
+            Edges pad = padding();
+            rect.width = pad.left + kBoxSize + gap() + textWidth(style, label_) + pad.right;
+            rect.height = textHeight(style) + pad.top + pad.bottom;
+        } else {
+            rect.width = kWidgetWidth;
+            rect.height = kWidgetHeight;
+        }
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Rect circle = outlineRect();
+        if (checked()) {
+            float inset = (kBoxSize - kDotSize) / 2;
+            float r = kDotSize / 2;
+            list.box(circle.x + inset, circle.y + inset, kDotSize, kDotSize, textColor(style, disabled), BoxShape{{r, r, r, r}, {0, 0, 0, 0}});
+        }
+        if (hasFont(style) && !label_.empty()) drawText(list, style, circle.x + kBoxSize + gap(), textTop(*this, style), label_, textColor(style, disabled));
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt || e.key != Key::Space) return false;
+        if (!e.repeat) click();
+        return true;
+    }
+
+    void click() override {
+        if (value_ == number_) return;
+        value_ = number_;
+        if (on_change_) on_change_();
+    }
+
+    bool changed() const override { return checked() != shown_; }
+
+    void synced() override { shown_ = checked(); }
+
+private:
+    float gap() const { return std::max(0.f, resolve(layout.column_gap, -1, kBoxGap)); }
+
+    std::string label_;
+    int& value_;
+    int number_;
+    std::function<void()> on_change_;
     bool shown_;
 };
 
@@ -1873,6 +1959,8 @@ void addChild(Node& parent, NodePtr child) {
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change) { return std::make_unique<Radio>(std::move(label), value, number, std::move(on_change)); }
 
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change) {
     return std::make_unique<Combo>(selected, &list, std::vector<std::string>(), std::move(on_change));

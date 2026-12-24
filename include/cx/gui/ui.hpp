@@ -100,7 +100,7 @@ public:
     void drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image = true) const;
     void drawFill(DrawList& list, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const;
     void drawBorder(DrawList& list, const TextStyle& style, const Rect& area, const Edges& widths) const;
-    BoxShape shapeOf(const Rect& area) const;
+    virtual BoxShape shapeOf(const Rect& area) const;
     void draw(DrawList& list, const TextStyle& parent) const;
     void prepare(const TextStyle& parent);
     TextStyle styled(const TextStyle& parent) const;
@@ -156,6 +156,7 @@ NodePtr makeColumn();
 NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
+NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
 NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
