@@ -831,6 +831,38 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (value != "none") return nullptr;
         return [](Look& l, bool) { std::fill(l.border_width, l.border_width + 4, Length{0, Unit::Px}); };
     }
+    if (name == "outline") {
+        std::optional<Length> width;
+        std::optional<Color> c;
+        if (!parseBorder(parts, width, c)) return nullptr;
+        return [=](Look& l, bool) {
+            l.outline_width = *width;
+            l.outline_color = c;
+        };
+    }
+    if (name == "outline-width") {
+        Length v;
+        if (!parseLength(value, v, 0)) return nullptr;
+        return [v](Look& l, bool) { l.outline_width = v; };
+    }
+    if (name == "outline-color") {
+        if (!parseColor(value, color)) return nullptr;
+        return [color](Look& l, bool) { l.outline_color = color; };
+    }
+    if (name == "outline-style") {
+        if (value != "solid" && value != "none") return nullptr;
+        return [none = value == "none"](Look& l, bool) {
+            if (none)
+                l.outline_width = Length{0, Unit::Px};
+            else if (l.outline_width.unit == Unit::Auto)
+                l.outline_width = Length{1, Unit::Px};
+        };
+    }
+    if (name == "outline-offset") {
+        Length v;
+        if (!parseLength(value, v, kNegative)) return nullptr;
+        return [v](Look& l, bool) { l.outline_offset = v; };
+    }
     for (int i = -1; i < 4; ++i) {
         std::string side = i < 0 ? "border" : std::string("border-") + kSides[i];
         int first = std::max(i, 0);

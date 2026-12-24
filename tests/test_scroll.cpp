@@ -177,10 +177,9 @@ static void testNestedAndReveal() {
     wheel(ui, 280, 50, 100);
     CHECK(has(ui, 8, 8, 160, 28));
 
-    tab(ui);
-    tab(ui);
+    for (int i = 0; i < 5; ++i) tab(ui);
     CHECK(has(ui, 8, 80, 160, 28));
-    tab(ui);
+    for (int i = 0; i < 3; ++i) tab(ui);
     CHECK(has(ui, 8, 114, 160, 28));
     tab(ui);
     CHECK(has(ui, 8, 8, 160, 28));

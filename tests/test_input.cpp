@@ -362,8 +362,10 @@ static void testFocus() {
     f.type("2");
     CHECK(f.name == "1" && f.other == "2");
     f.key(Key::Tab);
+    f.key(Key::Tab);
     f.type("3");
     CHECK(f.name == "3");
+    f.key(Key::Tab, false, true);
     f.key(Key::Tab, false, true);
     f.type("4");
     CHECK(f.other == "4");

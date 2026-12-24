@@ -122,6 +122,7 @@ public:
     bool needsPaint() const;
 
     virtual bool focusable() const;
+    virtual Rect outlineRect() const;
     virtual bool takesText() const;
     virtual Rect caret() const;
     virtual void press(float x, float y, int clicks, bool shift);

@@ -41,6 +41,9 @@ struct Look {
     std::optional<Color> border_color[4];
     Length border_width[4];
     Length radius[4];
+    Length outline_width;
+    std::optional<Color> outline_color;
+    Length outline_offset;
     Length font_size;
     std::optional<TextAlign> align;
     std::optional<bool> bold;
