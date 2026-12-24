@@ -1,9 +1,11 @@
 #pragma once
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -151,9 +153,11 @@ struct StyleWatch;
 NodePtr makeColumn();
 NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
-NodePtr button(std::string label, std::function<void()> on_click);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
+NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
+NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
+NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);
@@ -214,7 +218,9 @@ std::string toText(const T& value) {
 template <class T>
 LabelPart labelPart(T&& part) {
     using Value = std::remove_cvref_t<T>;
-    if constexpr (std::is_array_v<Value> || std::is_pointer_v<Value>)
+    if constexpr (std::is_same_v<Value, LabelPart>)
+        return std::forward<T>(part);
+    else if constexpr (std::is_array_v<Value> || std::is_pointer_v<Value>)
         return [text = toText<std::string_view>(part)] { return text; };
     else if constexpr (std::is_lvalue_reference_v<T>)
         return [&part] { return toText<Value>(part); };
@@ -228,6 +234,27 @@ NodePtr label(Parts&&... parts) {
     list.reserve(sizeof...(parts));
     (list.push_back(labelPart(std::forward<Parts>(parts))), ...);
     return makeLabel(std::move(list));
+}
+
+template <class Yes, class No>
+LabelPart pick(const bool& flag, Yes&& yes, No&& no) {
+    return [&flag, yes = labelPart(std::forward<Yes>(yes)), no = labelPart(std::forward<No>(no))] { return flag ? yes() : no(); };
+}
+
+template <class Yes, class No>
+LabelPart pick(const bool&& flag, Yes&& yes, No&& no) = delete;
+
+NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 2 && std::is_constructible_v<std::function<void()>, std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>)
+NodePtr button(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args) - 1;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
+    return makeButton(std::move(list), std::function<void()>(std::get<count>(std::move(all))));
 }
 
 NodePtr makeTitleBar();
@@ -331,6 +358,8 @@ private:
     void updateCursor();
     bool changed() const;
     bool popupOpen() const;
+    bool listOpen() const;
+    void closePopups();
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);
     Node* pick(float x, float y);
@@ -352,6 +381,7 @@ private:
     Node* pressed_ = nullptr;
     Node* hovered_ = nullptr;
     Node* focused_ = nullptr;
+    Node* popup_ = nullptr;
     Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;

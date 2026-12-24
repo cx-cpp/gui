@@ -118,7 +118,7 @@ int main() {
             style("center", column(
                 style("controls", row(
                     style("round", button("◀", step(tracks.size() - 1))),
-                    style("round primary", button("■", [&] { playing = !playing; })),
+                    style("round primary", button(pick(playing, "■", "▶"), [&] { playing = !playing; })),
                     style("round", button("▶", step(1))))),
                 style("seek", row(
                     style("dim", label(elapsed)),
