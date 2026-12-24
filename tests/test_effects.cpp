@@ -36,7 +36,7 @@ struct Page {
         ui.setClock([this] { return now; });
         ui.add(std::move(node));
         if (bar) ui.setMenuBar(std::move(bar));
-        if (!ui.setStyle(css)) {
+        if (!ui.setStyle("button{border:none; border-radius:0; padding:6px 12px} menubar{border:none} " + css)) {
             std::printf("FAILED style: %s\n", ui.styleError().c_str());
             ++failed;
         }
@@ -206,7 +206,7 @@ static void testTransition() {
     Page a(column(b()), kBase + "button{transition:all 0.1s linear}");
     a.mouse(EventType::MouseMove, 5, 5);
     a.at(50);
-    PIXEL(a, 5, 5, 68, 72, 81);
+    PIXEL(a, 5, 5, 241, 243, 246);
 
     Page s(column(b()), kBase + "window{background:white} button{margin:20px; transition:box-shadow 100ms linear, opacity 100ms linear} button:hover{box-shadow:0 0 0 10px red; opacity:0.5}");
     s.mouse(EventType::MouseMove, 50, 50);
@@ -221,7 +221,7 @@ static void testTransition() {
     m.mouse(EventType::MouseUp, 20, 14);
     m.mouse(EventType::MouseMove, 20, 45);
     m.at(500);
-    PIXEL(m, 20, 45, 75, 80, 90);
+    PIXEL(m, 20, 45, 59, 108, 246);
     CHECK(!m.ui.animating());
 
     for (const char* bad : {"width", "1", "colr 1s", "all 1s 2s 3s", "all -1s", "all 1s bouncy", "all 1s cubic-bezier(1,2,3)", "all 1s cubic-bezier(2,0,1,1)", "all 1s,"})
@@ -291,9 +291,8 @@ static void testCursor() {
 static void testAccentAndScrollbar() {
     bool on = true;
     Page p(column(checkbox("c", on), scroll(50, column(b(), b()))),
-           "window{padding:0; accent-color:lime; scrollbar-color:#c80000 #0000c8} checkbox::box{background:#102030; border:1px solid red; border-radius:4px} column{gap:0}");
-    PIXEL(p, 14, 14, 0, 255, 0);
-    PIXEL(p, 6, 14, 16, 32, 48);
+           "window{padding:0; accent-color:lime; scrollbar-color:#c80000 #0000c8} checkbox::box{border:1px solid red; border-radius:4px} column{gap:0}");
+    PIXEL(p, 12, 7, 0, 255, 0);
     PIXEL(p, 4, 14, 255, 0, 0);
     const Rect& s = p.child(1)->rect;
     int x = static_cast<int>(s.x + s.width) - 5;

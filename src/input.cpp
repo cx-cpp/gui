@@ -102,7 +102,9 @@ bool isHangul(const std::string& text) {
 
 class TextBox : public Node {
 public:
-    TextBox(std::string hint, std::string& value, std::function<void()> on_change) : hint_(std::move(hint)), value_(value), known_(value), on_change_(std::move(on_change)) {
+    TextBox(std::string hint, std::string& value, std::function<void()> on_change)
+        : hint_(std::move(hint)), value_(value), known_(value), on_change_(std::move(on_change)) {
+        parts = {&caret_, &select_};
         view_.cursor = view_.anchor = value.size();
         shown_ = view_;
         shown_value_ = value;
@@ -211,6 +213,27 @@ protected:
     virtual std::string clean(const std::string& text) const = 0;
 
     float align() const { return alignFactor(look.align.value_or(TextAlign::Left)); }
+
+    void prepareParts(const TextStyle& style) {
+        caret_.prepare(style);
+        select_.prepare(style);
+    }
+
+    float caretWidth() const { return caret_.layout.width.unit == Length::Unit::Auto ? kCaretWidth : caret_.outerWidth(0); }
+
+    void drawCaret(DrawList& list, const TextStyle& style, const Rect& c) const {
+        if (!caret_.shown()) return;
+        TextStyle own = caret_.styled(style);
+        Color color = caret_.look.background ? *caret_.look.background : textColor(own, disabled);
+        list.box(c.x, c.y, c.width, c.height, color, caret_.shapeOf(c));
+    }
+
+    void drawSelection(DrawList& list, float x, float y, float width, float height) const {
+        if (width > 0) list.box(x, y, width, height, select_.look.background.value_or(kSelection), select_.shapeOf(Rect{x, y, width, height}));
+    }
+
+    Part caret_{"caret"};
+    Part select_{"selection"};
 
     float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
 
@@ -394,6 +417,7 @@ public:
     void measure(const TextStyle& style) override {
         refresh();
         style_ = style;
+        prepareParts(style);
         rect.width = hasFont(style) ? kInputWidth : kWidgetWidth;
         rect.height = hasFont(style) ? textHeight(style) + padding().top + padding().bottom : kWidgetHeight;
     }
@@ -406,9 +430,9 @@ public:
         float inner = innerWidth();
         float caret = caretOffset();
         if (caret < scroll_) scroll_ = caret;
-        if (caret + kCaretWidth > scroll_ + inner) scroll_ = caret + kCaretWidth - inner;
-        scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, textWidth(style_, display()) + kCaretWidth - inner));
-        float spare = inner - textWidth(style_, display()) - kCaretWidth;
+        if (caret + caretWidth() > scroll_ + inner) scroll_ = caret + caretWidth() - inner;
+        scroll_ = std::clamp(scroll_, 0.f, std::max(0.f, textWidth(style_, display()) + caretWidth() - inner));
+        float spare = inner - textWidth(style_, display()) - caretWidth();
         if (spare > 0) scroll_ = -spare * align();
     }
 
@@ -422,12 +446,16 @@ public:
         float y = textY();
         float height = textHeight(style);
         list.pushClip(left, rect.y + 1, innerWidth(), rect.height - 2);
-        if (focused && low() != high()) {
-            float from = textWidth(style, value_.substr(0, low()));
-            float to = textWidth(style, value_.substr(0, high()));
-            list.rect(x + from, y - 2, to - from, height + 4, kSelection);
-        }
-        if (!text.empty())
+        float from = textWidth(style, value_.substr(0, low()));
+        float to = textWidth(style, value_.substr(0, high()));
+        bool selected = focused && low() != high();
+        if (selected) drawSelection(list, x + from, y - 2, to - from, height + 4);
+        if (selected && select_.look.color && !text.empty()) {
+            drawText(list, style, x, y, text, ink);
+            list.pushClip(x + from, y - 2, to - from, height + 4);
+            drawText(list, style, x, y, text, textColor(select_.styled(style), disabled));
+            list.popClip();
+        } else if (!text.empty())
             drawText(list, style, x, y, text, ink);
         else if (!hint_.empty())
             drawText(list, style, left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align(), y, hint_, hintColor(style));
@@ -435,15 +463,12 @@ public:
             float from = textWidth(style, value_.substr(0, view_.cursor));
             list.rect(x + from, y + height, caretOffset() - from, 1, ink);
         }
-        if (focused) {
-            Rect c = caret();
-            list.rect(c.x, c.y, c.width, c.height, ink);
-        }
+        if (focused) drawCaret(list, style, caret());
         list.popClip();
     }
 
     Rect caret() const override {
-        return Rect{rect.x + padding().left - scroll_ + caretOffset(), textY() - 1, kCaretWidth, textHeight(style_) + 2};
+        return Rect{rect.x + padding().left - scroll_ + caretOffset(), textY() - 1, caretWidth(), textHeight(style_) + 2};
     }
 
     void insertText(const std::string& text) override {
@@ -508,7 +533,7 @@ private:
 class TextArea : public TextBox {
 public:
     TextArea(std::string hint, std::string& value, int rows, std::function<void()> on_change) : TextBox(std::move(hint), value, std::move(on_change)), rows_(std::max(1, rows)) {
-        parts = {&bar_.node()};
+        parts.push_back(&bar_.node());
     }
 
     void syncParts() override {
@@ -519,6 +544,7 @@ public:
     void measure(const TextStyle& style) override {
         refresh();
         style_ = style;
+        prepareParts(style);
         bar_.prepare(style);
         Edges pad = padding();
         rect.width = hasFont(style) ? kAreaWidth : kWidgetWidth;
@@ -569,9 +595,16 @@ public:
                 float x1 = xIn(k, from);
                 float x2 = xIn(k, to);
                 if (hi > line.end && line.hard) x2 += std::max(4.f, textWidth(style, " "));
-                if (x2 > x1) list.rect(x1, y - (step - height) / 2, x2 - x1, step, kSelection);
+                if (x2 > x1) drawSelection(list, x1, y - (step - height) / 2, x2 - x1, step);
             }
             if (line.end > line.start) drawText(list, style, lineX(k), y, laid_.substr(line.start, line.end - line.start), ink);
+            if (focused && lo != hi && lo <= line.end && hi > line.start && select_.look.color && line.end > line.start) {
+                float x1 = xIn(k, std::max(lo, line.start));
+                float x2 = xIn(k, std::min(hi, line.end));
+                list.pushClip(x1, y - (step - height) / 2, x2 - x1, step);
+                drawText(list, style, lineX(k), y, laid_.substr(line.start, line.end - line.start), textColor(select_.styled(style), disabled));
+                list.popClip();
+            }
             if (mark_end > mark && mark < line.end && mark_end > line.start) {
                 std::size_t from = std::max(mark, line.start);
                 std::size_t to = std::min(mark_end, line.end);
@@ -582,10 +615,7 @@ public:
             float x = left + std::max(0.f, innerWidth() - textWidth(style, hint_)) * align();
             drawText(list, style, x, rowY(0), hint_, hintColor(style));
         }
-        if (focused) {
-            Rect c = caret();
-            list.rect(c.x, c.y, c.width, c.height, ink);
-        }
+        if (focused) drawCaret(list, style, caret());
         list.popClip();
         if (contentHeight() > innerHeight() + kSlack) bar_.draw(list, style, false);
     }
@@ -593,8 +623,8 @@ public:
     Rect caret() const override {
         std::size_t pos = caretPos();
         std::size_t k = lineOf(pos, upstream());
-        float x = std::min(xIn(k, pos), rect.x + padding().left + innerWidth() - kCaretWidth);
-        return Rect{x, rowY(k) - 1, kCaretWidth, textHeight(style_) + 2};
+        float x = std::min(xIn(k, pos), rect.x + padding().left + innerWidth() - caretWidth());
+        return Rect{x, rowY(k) - 1, caretWidth(), textHeight(style_) + 2};
     }
 
     bool changed() const override { return scroll_ != shown_scroll_ || TextBox::changed(); }

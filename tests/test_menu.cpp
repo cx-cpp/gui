@@ -62,6 +62,10 @@ static bool has(const std::vector<RectCommand>& rects, float x, float y, float w
 
 static const Color kIdleButton{60, 64, 72, 255};
 
+static const char* const kClassic =
+    "* { all: unset; } menu::popup, combo::popup { all: unset; background: #22252c; border: 1px solid #464b55; padding: 4px 0; } menu::popup { margin: -1px; } item:hover { background: #4b505a; }"
+    "scrollbar, scrollbar::thumb { all: unset; } scrollbar { width: 10px; } scrollbar::thumb { min-height: 20px; background: #3c4048; }";
+
 struct Fixture {
     Window window{"menu", 300, 200};
     Renderer renderer{window};
@@ -79,6 +83,7 @@ struct Fixture {
                                    item("Quit", [this] { ++quits; })),
                               menu("View", item("Zoom", [this] { ++zooms; })), menu("Help", item("About", [this] { ++abouts; }))));
         ui.add(column(row(button("A", [this] { ++a; }), button("B", [this] { ++b; }))));
+        ui.setStyle(kClassic);
         ui.paint();
     }
 
@@ -335,6 +340,7 @@ static void testEmpty() {
     Window window("menu", 300, 200);
     Renderer renderer(window);
     Ui ui(window, renderer);
+    ui.setStyle(kClassic);
     ui.setMenuBar(menuBar());
     ui.paint();
     CHECK(has(ui.drawList().rects(), 0, 0, 300, 28));
@@ -375,6 +381,7 @@ struct SubFixture {
                  enabled(can_save, item("Save", [this] { ++saves; }))),
             menu("View", check("Wrap", wrap))));
         ui.add(enabled(can_save, column(button("A", [this] { ++plain; }))));
+        ui.setStyle(kClassic);
         ui.paint();
     }
     bool panel(float x, float y, float w, float h) {
@@ -447,17 +454,17 @@ static void testItems() {
 static void testCheck() {
     SubFixture f;
     click(f.ui, 124, 14);
-    CHECK(!f.panel(96, 40, 12, 12));
+    CHECK(!f.panel(96, 42, 10, 8));
     click(f.ui, 120, 46);
     CHECK(f.wrap);
     CHECK(!f.panel(84, 28, 160, 36));
     f.wrap = false;
     CHECK(!f.ui.needsRedraw());
     click(f.ui, 124, 14);
-    CHECK(!f.panel(96, 40, 12, 12));
+    CHECK(!f.panel(96, 42, 10, 8));
     f.wrap = true;
     CHECK(f.ui.needsRedraw());
-    CHECK(f.panel(96, 40, 12, 12));
+    CHECK(f.panel(96, 42, 10, 8));
     CHECK(!f.ui.needsRedraw());
 }
 
@@ -489,6 +496,7 @@ static void testNestedEnabled() {
     Window window("menu", 300, 200);
     Renderer renderer(window);
     Ui ui(window, renderer);
+    ui.setStyle(kClassic);
     bool outer = false;
     bool inner = true;
     int n = 0;
@@ -507,6 +515,7 @@ static void testSubmenuEdges() {
     Window window("menu", 300, 120);
     Renderer renderer(window);
     Ui ui(window, renderer);
+    ui.setStyle(kClassic);
     ui.setMenuBar(menuBar(menu("A"), menu("B"), menu("C", item("1", nullptr), menu("Sub", item("x", nullptr), item("y", nullptr)))));
     ui.paint();
     click(ui, 204, 14);
@@ -519,6 +528,7 @@ static void testSubmenuEdges() {
     Window tall("menu", 300, 300);
     Renderer tall_renderer(tall);
     Ui tall_ui(tall, tall_renderer);
+    tall_ui.setStyle(kClassic);
     int x = 0;
     tall_ui.setMenuBar(menuBar(menu("A"), menu("B"), menu("C", item("1", nullptr), menu("Sub", item("x", [&] { ++x; }), item("y", nullptr)))));
     tall_ui.paint();
@@ -579,6 +589,7 @@ static void testShortcuts() {
     Window window("menu", 300, 200);
     Renderer renderer(window);
     Ui ui(window, renderer);
+    ui.setStyle(kClassic);
     int n = 0, s = 0, f5 = 0, del = 0, odd = 0, minus = 0;
     bool wrap = false, can_save = false, group = true;
     ui.setMenuBar(menuBar(

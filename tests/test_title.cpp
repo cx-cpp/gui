@@ -81,7 +81,7 @@ static void testDefault() {
     ui.setTitleBar(titleBar());
     ui.paint();
     CHECK(!realWindows() || !bordered());
-    CHECK(box(ui, 0, 0, 400, 34));
+    CHECK(box(ui, 0, 0, 400, 35));
     CHECK(FrameProbe::at(ui, 100, 17) == Part::Title);
     CHECK(FrameProbe::at(ui, 380, 17) == Part::Content);
     CHECK(FrameProbe::at(ui, 100, 60) == Part::Content);
@@ -149,11 +149,11 @@ static void testButtons() {
     mouse(ui, EventType::MouseMove, 300, 25);
     CHECK(ui.needsRedraw());
     ui.paint();
-    const RectCommand* hover = box(ui, 280, 0, 40, 50);
+    const RectCommand* hover = box(ui, 280, 0, 40, 49);
     CHECK(hover && hover->color == (Color{0, 255, 0, 255}));
     mouse(ui, EventType::MouseMove, 380, 25);
     ui.paint();
-    hover = box(ui, 360, 0, 40, 50);
+    hover = box(ui, 360, 0, 40, 49);
     CHECK(hover && hover->color == (Color{255, 0, 0, 255}));
 
     CHECK(!window.maximized());
@@ -181,10 +181,10 @@ static void testCloseIcon() {
     Ui ui(window, renderer);
     ui.setTitleBar(titleBar());
     ui.paint();
-    Color middle = renderer.pixel(377, 17);
-    Color side = renderer.pixel(377, 13);
-    CHECK(middle.r > 150);
-    CHECK(side.r < 60);
+    Color middle = renderer.pixel(380, 17);
+    Color side = renderer.pixel(380, 13);
+    CHECK(middle.r < 100);
+    CHECK(side.r > 200);
 }
 
 static void testGradientCorners() {

@@ -48,6 +48,7 @@ private:
         bool hint = false;
         bool base = false;
         std::string part;
+        std::vector<std::string> part_states;
         std::vector<Declaration> declarations;
     };
 
@@ -61,7 +62,7 @@ private:
     void cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables);
     void checkVariables();
     std::string prepareValue(const std::string& text, int line);
-    std::vector<const Rule*> matching(const std::vector<const Node*>& path, bool hint = false, const std::string& part = {}) const;
+    std::vector<const Rule*> matching(const std::vector<const Node*>& path, bool hint = false, const std::string& part = {}, const Node* part_node = nullptr) const;
     Setter setterFor(const Declaration& d, const Variables& variables);
     static bool matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at, bool hint);
     static bool matches(const Rule& rule, const std::vector<const Node*>& path, bool hint);

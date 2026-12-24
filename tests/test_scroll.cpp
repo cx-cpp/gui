@@ -45,6 +45,13 @@ static bool has(Ui& ui, float x, float y, float w, float h) {
     return false;
 }
 
+static bool bar(Ui& ui, float x, float y, float w) {
+    ui.paint();
+    for (const RectCommand& r : ui.drawList().rects())
+        if (r.x == x && r.y == y && r.width == w && r.color == (Color{196, 201, 209, 255})) return true;
+    return false;
+}
+
 struct Fixture {
     Window window{"scroll", 400, 300};
     Renderer renderer{window};
@@ -62,7 +69,7 @@ struct Fixture {
 
 static void testWheel() {
     Fixture f;
-    CHECK(has(f.ui, 176, 8, 10, 100));
+    CHECK(bar(f.ui, 176, 8, 5));
     CHECK(has(f.ui, 8, 116, 160, 28));
     click(f.ui, 20, 20);
     CHECK(f.last == 1);
@@ -92,8 +99,8 @@ static void testClipped() {
     click(f.ui, 20, 112);
     CHECK(f.below == 1 && f.last == 0);
     f.ui.paint();
-    CHECK(f.renderer.pixel(20, 112).r == 11);
-    CHECK(f.renderer.pixel(20, 90).r == 60);
+    CHECK(f.renderer.pixel(20, 112).r == 255);
+    CHECK(f.renderer.pixel(20, 90).r == 246);
 }
 
 static void testThumb() {
@@ -116,11 +123,11 @@ static void testHoverAfterWheel() {
     Fixture f;
     mouse(f.ui, EventType::MouseMove, 20, 50);
     f.ui.paint();
-    CHECK(f.renderer.pixel(20, 50).r == 75);
+    CHECK(f.renderer.pixel(20, 50).r == 236);
     wheel(f.ui, 20, 50, -1);
     f.ui.paint();
-    CHECK(f.renderer.pixel(20, 50).r == 75);
-    CHECK(f.renderer.pixel(20, 10).r == 60);
+    CHECK(f.renderer.pixel(20, 50).r == 236);
+    CHECK(f.renderer.pixel(20, 10).r == 246);
 }
 
 static void testNoOverflow() {
@@ -129,7 +136,7 @@ static void testNoOverflow() {
     Ui ui(window, renderer);
     ui.add(column(scroll(100, button("a", nullptr)), button("b", nullptr)));
     ui.paint();
-    CHECK(ui.drawList().rects().size() == 2);
+    CHECK(ui.drawList().rects().size() == 4);
     CHECK(ui.drawList().clips().empty());
     CHECK(has(ui, 8, 44, 160, 28));
     wheel(ui, 20, 20, -1);
@@ -143,7 +150,7 @@ static void testPage() {
     int last = 0;
     ui.setMenuBar(menuBar(menu("File", item("x", nullptr))));
     for (int i = 1; i <= 5; ++i) ui.add(button("b", [&last, i] { last = i; }));
-    CHECK(has(ui, 290, 28, 10, 92));
+    CHECK(bar(ui, 293, 29, 5));
     wheel(ui, 200, 100, -100);
     CHECK(has(ui, 8, 84, 160, 28));
     click(ui, 20, 90);
@@ -159,7 +166,7 @@ static void testPage() {
     esc.key = Key::Escape;
     ui.handle(esc);
     wheel(ui, 200, 100, 100);
-    CHECK(has(ui, 8, 36, 160, 28));
+    CHECK(has(ui, 8, 37, 160, 28));
 }
 
 static void testNestedAndReveal() {

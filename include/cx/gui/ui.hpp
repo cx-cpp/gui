@@ -84,6 +84,7 @@ public:
     float font_size = 16;
 
     virtual const char* type() const;
+    virtual const char* alias() const;
     virtual void syncParts();
     virtual bool checked() const;
     virtual bool shades() const;

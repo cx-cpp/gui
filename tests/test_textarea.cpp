@@ -106,7 +106,7 @@ struct Fixture {
         ui.paint();
         float height = font.lineHeight(16) + 2;
         for (const RectCommand& r : ui.drawList().rects())
-            if (r.width == 1 && std::abs(r.height - height) < 0.01f) return r.y;
+            if (std::abs(r.width - 1.5f) < 0.01f && std::abs(r.height - height) < 0.01f) return r.y;
         return -1;
     }
 };

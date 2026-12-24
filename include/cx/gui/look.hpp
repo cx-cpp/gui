@@ -11,6 +11,8 @@ namespace cx::gui {
 
 enum class TextAlign { Left, Center, Right };
 
+enum class MarkShape { None, Check, Dash, Dot, ChevronDown, ChevronRight, Triangle };
+
 struct Transition {
     std::string property;
     float duration = 0;
@@ -46,6 +48,8 @@ struct Look {
     std::optional<Color> outline_color;
     Length outline_offset;
     Length font_size;
+    Length stroke_width;
+    std::optional<MarkShape> mark_shape;
     std::optional<TextAlign> align;
     std::optional<bool> bold;
     std::optional<bool> wrap;

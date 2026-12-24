@@ -188,7 +188,7 @@ static void testEllipsis() {
 static int ink(View& v) {
     int sum = 0;
     for (int y = 0; y < 20; ++y)
-        for (int x = 0; x < 60; ++x) sum += v.renderer.pixel(x, y).r;
+        for (int x = 0; x < 60; ++x) sum += 255 - v.renderer.pixel(x, y).r;
     return sum;
 }
 

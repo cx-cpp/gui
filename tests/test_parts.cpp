@@ -70,8 +70,8 @@ struct Page {
     }
 };
 
-static const Color kIdle{60, 64, 72, 255};
-static const Color kAccent{91, 140, 255, 255};
+static const Color kAccent{59, 108, 246, 255};
+static const Color kWhite{255, 255, 255, 255};
 
 static void testParser() {
     Window window("parser", 200, 100);
@@ -94,13 +94,18 @@ static void testDefaults() {
     bool on = true;
     bool off = false;
     Page p(column(checkbox("a", on), checkbox("b", off)), "window{padding:0} column{gap:0}");
-    const RectCommand* box = filled(p.ui, 4, 4, 20, 20);
-    CHECK(box && box->color == kIdle);
-    const RectCommand* mark = filled(p.ui, 8, 8, 12, 12);
-    CHECK(mark && mark->color == kAccent);
-    CHECK(filled(p.ui, 4, 32, 20, 20) && !filled(p.ui, 8, 36, 12, 12));
+    const RectCommand* box = filled(p.ui, 4, 6, 16, 16);
+    CHECK(box && box->color == kAccent && near(box->shape.radius[0], 4));
+    const RectCommand* mark = filled(p.ui, 7, 10, 10, 8);
+    CHECK(mark && mark->color == kWhite);
+    const RectCommand* idle = filled(p.ui, 4, 34, 16, 16);
+    CHECK(idle && idle->color == kWhite && !filled(p.ui, 7, 38, 10, 8));
+    bool gray = false;
+    for (const RectCommand& r : p.ui.drawList().rects())
+        if (near(r.x, 4) && near(r.y, 34) && r.shape.outlined() && r.color == (Color{154, 161, 172, 255})) gray = true;
+    CHECK(gray);
     const TextCommand* a = text(p.ui, "a");
-    CHECK(a && near(a->x, 32));
+    CHECK(a && near(a->x, 28));
 }
 
 static void testRadio() {
@@ -146,26 +151,28 @@ static void testUnset() {
     CHECK(one && near(one->x, 4) && !find(p.ui, 9, 9, 10, 10));
     CHECK(p.ui.setStyle("window{padding:0} radio::label{display:none}"));
     p.ui.paint();
-    CHECK(!text(p.ui, "one") && find(p.ui, 4, 0, 20, 20));
+    CHECK(!text(p.ui, "one") && find(p.ui, 4, 0, 16, 16));
 }
 
 static void testColors() {
     bool on = true;
     int value = 0;
     Page p(column(checkbox("c", on), radio("r", value, 0)),
-           "window{padding:0; accent-color:#ff0000} column{gap:0} checkbox{color:#00ff00} checkbox::box{border:2px solid currentcolor; background:none} "
+           "window{padding:0; accent-color:#ff0000} column{gap:0} checkbox{color:#00ff00} checkbox::box, checkbox:checked::box{border:2px solid currentcolor; background:none} "
+           "checkbox:checked::mark{color:accentcolor} "
            ":root{--dot:#123456} radio:checked::dot{background:var(--dot)} radio::box{border-color:accentcolor}");
-    const RectCommand* mark = filled(p.ui, 8, 8, 12, 12);
-    CHECK(mark && mark->color == (Color{255, 0, 0, 255}));
+    const RectCommand* mark = filled(p.ui, 7, 10, 10, 8);
+    CHECK(mark && !filled(p.ui, 4, 6, 16, 16));
+    CHECK(p.renderer.pixel(10, 15).r > 200 && p.renderer.pixel(10, 15).g < 80 && p.renderer.pixel(12, 11).g > 200);
     bool green = false;
     for (const RectCommand& r : p.ui.drawList().rects())
-        if (near(r.x, 4) && near(r.y, 4) && r.shape.border[0] == 2 && r.color == (Color{0, 255, 0, 255})) green = true;
+        if (near(r.x, 4) && near(r.y, 6) && r.shape.border[0] == 2 && r.color == (Color{0, 255, 0, 255})) green = true;
     CHECK(green);
-    const RectCommand* dot = filled(p.ui, 9, 37, 10, 10);
+    const RectCommand* dot = filled(p.ui, 9, 39, 6, 6);
     CHECK(dot && dot->color == (Color{0x12, 0x34, 0x56, 255}));
     bool ring = false;
     for (const RectCommand& r : p.ui.drawList().rects())
-        if (near(r.x, 4) && near(r.y, 32) && r.shape.outlined() && r.color == (Color{255, 0, 0, 255})) ring = true;
+        if (near(r.x, 4) && near(r.y, 34) && r.shape.outlined() && r.color == (Color{255, 0, 0, 255})) ring = true;
     CHECK(ring);
 }
 
@@ -192,13 +199,13 @@ static void testSlider() {
     mouse(p.ui, EventType::MouseDown, 5 + 72, 10);
     mouse(p.ui, EventType::MouseUp, 5 + 72, 10);
     CHECK(near(value, 80));
-    CHECK(p.ui.setStyle("window{padding:0} slider{width:100px} slider::thumb{background:#808080}"));
+    CHECK(p.ui.setStyle("window{padding:0} slider{width:100px} slider::thumb{background:#808080} slider:hover::thumb{background:#909090}"));
     mouse(p.ui, EventType::MouseMove, 300, 200);
     p.ui.paint();
     CHECK(colored(p.ui, Color{128, 128, 128, 255}));
     mouse(p.ui, EventType::MouseMove, 50, 3);
     p.ui.paint();
-    CHECK(!colored(p.ui, Color{128, 128, 128, 255}));
+    CHECK(!colored(p.ui, Color{128, 128, 128, 255}) && colored(p.ui, Color{144, 144, 144, 255}));
 }
 
 static void testThumbTransition() {
@@ -208,12 +215,12 @@ static void testThumbTransition() {
     p.ui.paint();
     p.now = 500;
     p.ui.paint();
-    const RectCommand* thumb = filled(p.ui, 0, -4, 14, 14);
+    const RectCommand* thumb = filled(p.ui, 0, 0, 16, 16);
     CHECK(thumb && std::abs(thumb->color.r - 128) <= 2);
     CHECK(p.ui.animating());
     p.now = 1200;
     p.ui.paint();
-    thumb = filled(p.ui, 0, -4, 14, 14);
+    thumb = filled(p.ui, 0, 0, 16, 16);
     CHECK(thumb && thumb->color == (Color{255, 255, 255, 255}));
 }
 
@@ -223,10 +230,7 @@ static void testCombo() {
     const RectCommand* back = colored(p.ui, Color{5, 5, 5, 255});
     CHECK(back);
     float wide = back ? back->width : 0;
-    bool row = false;
-    for (const RectCommand& r : p.ui.drawList().rects())
-        if (r.color == (Color{255, 0, 255, 255}) && near(r.width, 11) && near(r.height, 1) && back && near(r.x, std::round(back->x + back->width - 12 - 11))) row = true;
-    CHECK(row);
+    CHECK(back && filled(p.ui, std::round(back->x + back->width - 12 - 11), 11, 11, 6));
     CHECK(p.ui.setStyle("window{padding:0} combo{background:#050505} combo::arrow{display:none}"));
     p.ui.paint();
     back = colored(p.ui, Color{5, 5, 5, 255});
@@ -261,7 +265,7 @@ static void testScroll() {
     mouse(p.ui, EventType::MouseUp, 164, 40);
     CHECK(p.ui.setStyle("window{padding:0} column{gap:0} scrollbar{display:none}"));
     p.ui.paint();
-    const RectCommand* first = colored(p.ui, kIdle);
+    const RectCommand* first = colored(p.ui, Color{246, 247, 249, 255});
     CHECK(first && near(first->x, 0) && near(first->width, 160) && !find(p.ui, 162, 0, 6, 50));
 }
 
@@ -273,7 +277,147 @@ static void testTextarea() {
     CHECK(p.ui.setStyle("window{padding:0; scrollbar-color:#c80000 #0000c8}"));
     p.ui.paint();
     thumb = colored(p.ui, Color{200, 0, 0, 255});
-    CHECK(thumb && near(thumb->width, 4) && !colored(p.ui, Color{0, 0, 200, 255}));
+    CHECK(thumb && near(thumb->width, 5) && !colored(p.ui, Color{0, 0, 200, 255}));
+}
+
+static int pixels(const Renderer& renderer, Color c, int x0 = 0, int y0 = 0, int x1 = 400, int y1 = 300) {
+    int n = 0;
+    for (int y = y0; y < y1; ++y)
+        for (int x = x0; x < x1; ++x) {
+            Color p = renderer.pixel(x, y);
+            if (std::abs(p.r - c.r) < 40 && std::abs(p.g - c.g) < 40 && std::abs(p.b - c.b) < 40) ++n;
+        }
+    return n;
+}
+
+static void move(Ui& ui, float x, float y) { mouse(ui, EventType::MouseMove, x, y); }
+
+static void click(Ui& ui, float x, float y, int clicks = 1) {
+    Event e;
+    e.x = x;
+    e.y = y;
+    e.button = MouseButton::Left;
+    e.clicks = clicks;
+    e.type = EventType::MouseDown;
+    ui.handle(e);
+    e.type = EventType::MouseUp;
+    ui.handle(e);
+}
+
+static bool red(const Renderer& r, int x, int y) {
+    Color c = r.pixel(x, y);
+    return c.r > 200 && c.g < 80 && c.b < 80;
+}
+
+static void testMarks() {
+    bool on = true;
+    const std::string base = "window{padding:0} checkbox:checked::box{background:#ffffff} checkbox:checked::mark{color:#ff0000; ";
+    Page p(column(checkbox("a", on)), base + "}");
+    CHECK(red(p.renderer, 15, 10) && red(p.renderer, 10, 17) && !red(p.renderer, 12, 13));
+    CHECK(p.ui.setStyle(base + "mark-shape:dash}"));
+    p.ui.paint();
+    CHECK(red(p.renderer, 12, 13) && red(p.renderer, 12, 14) && !red(p.renderer, 12, 12) && !red(p.renderer, 15, 10));
+    CHECK(p.ui.setStyle(base + "mark-shape:dash; stroke-width:4px}"));
+    p.ui.paint();
+    CHECK(red(p.renderer, 12, 12) && red(p.renderer, 12, 15) && !red(p.renderer, 12, 11));
+    CHECK(p.ui.setStyle(base + "mark-shape:dot}"));
+    p.ui.paint();
+    CHECK(red(p.renderer, 12, 14) && red(p.renderer, 8, 14) && !red(p.renderer, 7, 10) && !red(p.renderer, 16, 17));
+    CHECK(p.ui.setStyle(base + "mark-shape:none}"));
+    p.ui.paint();
+    CHECK(pixels(p.renderer, Color{255, 0, 0, 255}) == 0 && !filled(p.ui, 7, 10, 10, 8));
+    CHECK(p.ui.setStyle(base + "width:14px; height:12px}"));
+    p.ui.paint();
+    CHECK(filled(p.ui, 5, 8, 14, 12));
+    for (const char* bad : {"checkbox::mark{mark-shape:star}", "checkbox::mark{stroke-width:red}", "checkbox::mark{mark-shape:}"}) CHECK(!p.ui.setStyle(bad));
+    CHECK(p.ui.setStyle("checkbox::mark{mark-shape:chevron-right; stroke-width:1.5px} option::mark{mark-shape:triangle}"));
+}
+
+static void testText() {
+    std::string name = "hello";
+    Page p(column(input("hint", name)), "window{padding:0} input{width:200px} input::caret{width:4px; background:#ff0000} input::selection{background:#00ff00; color:#0000ff}");
+    click(p.ui, 20, 14);
+    p.ui.paint();
+    const RectCommand* caret = colored(p.ui, Color{255, 0, 0, 255});
+    CHECK(caret && near(caret->width, 4) && near(caret->height, 18));
+    CHECK(!text(p.ui, "hint"));
+    CHECK(!colored(p.ui, Color{0, 255, 0, 255}));
+    click(p.ui, 20, 14, 2);
+    p.ui.paint();
+    const RectCommand* pick = colored(p.ui, Color{0, 255, 0, 255});
+    CHECK(pick && near(pick->x, 8) && pick->width > 20);
+    bool blue = false;
+    for (const TextCommand& t : p.ui.drawList().texts())
+        if (t.text == "hello" && t.color == (Color{0, 0, 255, 255})) blue = true;
+    CHECK(blue);
+    CHECK(!text(p.ui, "hint"));
+    CHECK(p.ui.setStyle("window{padding:0} input{width:200px} input::caret{display:none}"));
+    p.ui.paint();
+    CHECK(!colored(p.ui, Color{255, 0, 0, 255}) && colored(p.ui, Color{207, 220, 253, 255}));
+    CHECK(p.ui.setStyle("window{padding:0} input{width:200px; color:#123456}"));
+    click(p.ui, 20, 14);
+    p.ui.paint();
+    caret = colored(p.ui, Color{0x12, 0x34, 0x56, 255});
+    CHECK(caret && near(caret->width, 1.5f));
+}
+
+static void testTitle() {
+    Window window("title", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setTitleBar(titleBar());
+    CHECK(ui.setStyle("titlebar::close{background:#00ff00; width:50px; color:#ff0000} titlebar::minimize{display:none} titlebar::close:hover{background:#0000ff}"));
+    ui.paint();
+    const RectCommand* close = colored(ui, Color{0, 255, 0, 255});
+    CHECK(close && near(close->x, 350) && near(close->width, 50));
+    CHECK(find(ui, 325, 12, 10, 10) && !find(ui, 285, 17, 10, 1));
+    CHECK(red(renderer, 375, 17));
+    mouse(ui, EventType::MouseMove, 375, 17);
+    ui.paint();
+    CHECK(colored(ui, Color{0, 0, 255, 255}) && !colored(ui, Color{0, 255, 0, 255}));
+    CHECK(ui.setStyle(""));
+    ui.paint();
+    close = colored(ui, Color{196, 43, 28, 255});
+    CHECK(close && near(close->x, 360) && near(close->width, 40));
+    CHECK(renderer.pixel(376, 13).g > 200 && renderer.pixel(379, 16).g > 200 && renderer.pixel(372, 16).g < 80);
+}
+
+static void testMenuParts() {
+    Window window("menu", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    ui.setMenuBar(menuBar(menu("File", item("New", "Ctrl+N", nullptr), separator(), menu("More", item("x", nullptr)))));
+    CHECK(ui.setStyle("menu::popup{background:#010203; border-radius:0} item::shortcut{color:#ff0000} item::arrow{color:#00ff00} separator{color:#0000ff}"));
+    ui.paint();
+    click(ui, 20, 14);
+    ui.paint();
+    const RectCommand* popup = colored(ui, Color{1, 2, 3, 255});
+    CHECK(popup && near(popup->x, 4) && near(popup->y, 30) && near(popup->shape.radius[0], 0));
+    const TextCommand* key = text(ui, "Ctrl+N");
+    CHECK(key && key->color == (Color{255, 0, 0, 255}));
+    const RectCommand* line = colored(ui, Color{0, 0, 255, 255});
+    CHECK(line && near(line->height, 1));
+    CHECK(pixels(renderer, Color{0, 255, 0, 255}) > 4);
+    CHECK(ui.setStyle("item::arrow{display:none} separator{display:none}"));
+    ui.paint();
+    CHECK(!colored(ui, Color{227, 230, 235, 255}) || !filled(ui, 17, 67, 112, 1));
+    CHECK(pixels(renderer, Color{107, 114, 128, 255}, 100, 70, 140, 100) == 0);
+}
+
+static void testComboPopup() {
+    int selected = 0;
+    Page p(column(combo(selected, {"Alpha", "Beta"})), "window{padding:0} combo::popup{background:#010203} option:checked::mark{color:#ff0000}");
+    click(p.ui, 20, 14);
+    move(p.ui, 20, 80);
+    p.ui.paint();
+    const RectCommand* popup = colored(p.ui, Color{1, 2, 3, 255});
+    CHECK(popup && near(popup->y, 32) && near(popup->shape.radius[0], 8));
+    CHECK(colored(p.ui, Color{238, 242, 254, 255}) && colored(p.ui, kAccent));
+    CHECK(pixels(p.renderer, Color{255, 0, 0, 255}) > 4);
+    CHECK(p.ui.setStyle("window{padding:0} option::mark{mark-shape:none} option:checked{background:#00ff00}"));
+    p.ui.paint();
+    CHECK(pixels(p.renderer, Color{59, 108, 246, 255}, 60, 40, 80, 60) == 0 && colored(p.ui, Color{0, 255, 0, 255}));
 }
 
 int main() {
@@ -291,6 +435,11 @@ int main() {
     testCombo();
     testScroll();
     testTextarea();
+    testMarks();
+    testText();
+    testTitle();
+    testMenuParts();
+    testComboPopup();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

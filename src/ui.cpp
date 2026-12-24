@@ -823,11 +823,17 @@ public:
     void paintBox(DrawList& list, const TextStyle& style) const override { drawBox(list, style, rect, std::nullopt, nullptr, border(), false); }
 };
 
-ImagePtr closeIcon(Color color) {
-    static std::vector<std::pair<Color, ImagePtr>> made;
-    for (const auto& [known, icon] : made)
-        if (known == color) return icon;
-    constexpr int size = 2 * kTitleIcon;
+ImagePtr closeIcon(Color color, int icon_size, float stroke) {
+    struct Made {
+        Color color;
+        int size;
+        float stroke;
+        ImagePtr icon;
+    };
+    static std::vector<Made> made;
+    for (const Made& m : made)
+        if (m.color == color && m.size == icon_size && m.stroke == stroke) return m.icon;
+    const int size = 2 * icon_size;
     Image icon;
     icon.id = nextImageId();
     icon.width = icon.height = size;
@@ -835,7 +841,7 @@ ImagePtr closeIcon(Color color) {
     for (int y = 0; y < size; ++y)
         for (int x = 0; x < size; ++x) {
             float away = static_cast<float>(std::min(std::abs(x - y), std::abs(x + y - size + 1))) / 1.41421356f;
-            float alpha = static_cast<float>(color.a) / 255 * std::clamp(1.6f - away, 0.f, 1.f);
+            float alpha = static_cast<float>(color.a) / 255 * std::clamp(stroke + 0.6f - away, 0.f, 1.f);
             unsigned char* p = &icon.pixels[static_cast<std::size_t>(y * size + x) * 4];
             p[0] = static_cast<unsigned char>(static_cast<float>(color.r) * alpha);
             p[1] = static_cast<unsigned char>(static_cast<float>(color.g) * alpha);
@@ -843,8 +849,8 @@ ImagePtr closeIcon(Color color) {
             p[3] = static_cast<unsigned char>(255 * alpha);
         }
     if (made.size() >= 32) made.erase(made.begin());
-    made.emplace_back(color, std::make_shared<const Image>(std::move(icon)));
-    return made.back().second;
+    made.push_back({color, icon_size, stroke, std::make_shared<const Image>(std::move(icon))});
+    return made.back().icon;
 }
 
 class TitleButton : public Node {
@@ -853,6 +859,7 @@ public:
 
     TitleButton(Kind kind, std::function<void()> on_click, std::function<bool()> maximized) : kind_(kind), on_click_(std::move(on_click)), maximized_(std::move(maximized)) {
         names.push_back(kind == Kind::Minimize ? "minimize" : kind == Kind::Maximize ? "maximize" : "close");
+        part_name = kind == Kind::Minimize ? "minimize" : kind == Kind::Maximize ? "maximize" : "close";
     }
 
     const char* type() const override { return "titlebutton"; }
@@ -875,18 +882,19 @@ public:
 
     void paint(DrawList& list, const TextStyle& style) const override {
         Color color = kind_ == Kind::Close && hovered && !look.background ? Color{255, 255, 255, 255} : textColor(style, disabled);
-        float size = static_cast<float>(kTitleIcon);
+        float size = std::round(look.font_size.unit == Length::Unit::Auto ? static_cast<float>(kTitleIcon) : font_size);
+        float line = std::max(1.f, std::round(resolve(look.stroke_width, -1, 1)));
         float x = std::round(rect.x + (rect.width - size) / 2);
         float y = std::round(rect.y + (rect.height - size) / 2);
-        BoxShape outline{{0, 0, 0, 0}, {1, 1, 1, 1}};
+        BoxShape outline{{0, 0, 0, 0}, {line, line, line, line}};
         if (kind_ == Kind::Close) {
-            list.image(x, y, size, size, closeIcon(color), ImagePlace{x, y, size, size, false, false}, BoxShape{});
+            list.image(x, y, size, size, closeIcon(color, static_cast<int>(size), line), ImagePlace{x, y, size, size, false, false}, BoxShape{});
         } else if (kind_ == Kind::Minimize) {
-            list.rect(x, y + size / 2, size, 1, color);
+            list.rect(x, std::round(y + (size - line) / 2), size, line, color);
         } else if (maximized_()) {
             list.box(x, y + 2, size - 2, size - 2, color, outline);
-            list.rect(x + 2, y, size - 2, 1, color);
-            list.rect(x + size - 1, y, 1, size - 2, color);
+            list.rect(x + 2, y, size - 2, line, color);
+            list.rect(x + size - line, y, line, size - 2, color);
         } else {
             list.box(x, y, size, size, color, outline);
         }
@@ -974,9 +982,14 @@ private:
 
 class Entry : public Node {
 public:
+    Entry() : shortcut_("shortcut", false, Part::Kind::Text), mark_("mark"), arrow_("arrow") {}
+
     float indent = 0;
 
-    virtual void setWidth(float width) { rect.width = width; }
+    virtual void setWidth(float width) {
+        rect.width = width;
+        arrange();
+    }
 
     const char* type() const override { return "item"; }
 
@@ -988,6 +1001,12 @@ public:
         return look.background ? shaded(*this, *look.background) : highlight(style, kHover);
     }
 
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        arrange();
+    }
+
 protected:
     std::optional<Color> highlight(const TextStyle& style, Color plain) const {
         if (disabled || !(pressed || open || hovered)) return std::nullopt;
@@ -995,36 +1014,72 @@ protected:
         return pressed ? kPressed : plain;
     }
 
-    void paintRow(DrawList& list, const TextStyle& style, const std::string& label, const std::string& right) const {
-        if (!hasFont(style)) return;
-        Edges pad = padding();
-        float y = textTop(*this, style);
-        if (!label.empty()) drawText(list, style, rect.x + pad.left + indent, y, label, textColor(style, disabled));
-        if (!right.empty())
-            drawText(list, style, rect.x + rect.width - pad.right - textWidth(style, right), y, right, dimColor(style, disabled));
+    Rect space(const Part* part) const {
+        if (!part || !part->shown() || (part == &shortcut_ && part->text.empty())) return Rect{};
+        Edges m = part->margins();
+        bool text = part == &shortcut_;
+        float width = part->outerWidth(text ? part->textWidth(row_style_) : 0);
+        float height = part->outerHeight(text ? part->textHeight(row_style_) : 0);
+        return Rect{m.left, m.top, std::max(0.f, width + m.left + m.right), std::max(0.f, height + m.top + m.bottom)};
     }
 
-    void measureRow(const TextStyle& style, const std::string& label, const std::string& right) {
+    void arrange() {
+        Edges pad = padding();
+        float top = rect.y + pad.top;
+        float height = rect.height - pad.top - pad.bottom;
+        if (left_) {
+            Rect s = space(left_);
+            Edges m = left_->margins();
+            left_->at(rect.x + pad.left + m.left, top + (height - s.height) / 2 + m.top, s.width - m.left - m.right, s.height - m.top - m.bottom);
+        }
+        if (right_) {
+            Rect s = space(right_);
+            Edges m = right_->margins();
+            right_->at(rect.x + rect.width - pad.right - s.width + m.left, top + (height - s.height) / 2 + m.top, s.width - m.left - m.right, s.height - m.top - m.bottom);
+        }
+    }
+
+    void paintRow(DrawList& list, const TextStyle& style, const std::string& label) const {
+        Edges pad = padding();
+        if (hasFont(style) && !label.empty()) drawText(list, style, rect.x + pad.left + indent, textTop(*this, style), label, textColor(style, disabled));
+        if (left_) left_->draw(list, style);
+        if (right_ && space(right_).width > 0) right_->draw(list, style);
+    }
+
+    void measureRow(const TextStyle& style, const std::string& label) {
+        row_style_ = style;
+        for (Node* part : parts) part->prepare(style);
         if (hasFont(style)) {
             Edges pad = padding();
             rect.width = pad.left + pad.right + indent + textWidth(style, label);
-            if (!right.empty()) rect.width += kShortcutGap + textWidth(style, right);
+            float right = space(right_).width;
+            if (right > 0) rect.width += (right_ == &mark_ ? kGap : kShortcutGap) + right;
             rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
         }
     }
+
+    Part shortcut_;
+    Part mark_;
+    Part arrow_;
+    Part* left_ = nullptr;
+    Part* right_ = nullptr;
+    TextStyle row_style_;
 };
 
 class Item : public Entry {
 public:
-    Item(std::string label, std::string shortcut, std::function<void()> on_click)
-        : label_(std::move(label)), shortcut_(std::move(shortcut)), keys_(parseShortcut(shortcut_)), on_click_(std::move(on_click)) {}
+    Item(std::string label, std::string shortcut, std::function<void()> on_click) : label_(std::move(label)), keys_(parseShortcut(shortcut)), on_click_(std::move(on_click)) {
+        shortcut_.text = std::move(shortcut);
+        parts = {&shortcut_};
+        right_ = &shortcut_;
+    }
 
-    void measure(const TextStyle& style) override { measureRow(style, label_, shortcut_); }
+    void measure(const TextStyle& style) override { measureRow(style, label_); }
 
-    void paint(DrawList& list, const TextStyle& style) const override { paintRow(list, style, label_, shortcut_); }
+    void paint(DrawList& list, const TextStyle& style) const override { paintRow(list, style, label_); }
 
     bool clickable() const override { return true; }
 
@@ -1037,24 +1092,24 @@ public:
 
 private:
     std::string label_;
-    std::string shortcut_;
     Shortcut keys_;
     std::function<void()> on_click_;
 };
 
 class CheckItem : public Entry {
 public:
-    CheckItem(std::string label, std::string shortcut, bool& value)
-        : label_(std::move(label)), shortcut_(std::move(shortcut)), keys_(parseShortcut(shortcut_)), value_(value), shown_(value) {}
+    CheckItem(std::string label, std::string shortcut, bool& value) : label_(std::move(label)), keys_(parseShortcut(shortcut)), value_(value), shown_(value) {
+        shortcut_.text = std::move(shortcut);
+        parts = {&mark_, &shortcut_};
+        left_ = &mark_;
+        right_ = &shortcut_;
+    }
 
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
-    void measure(const TextStyle& style) override { measureRow(style, label_, shortcut_); }
+    void measure(const TextStyle& style) override { measureRow(style, label_); }
 
-    void paint(DrawList& list, const TextStyle& style) const override {
-        paintRow(list, style, label_, shortcut_);
-        if (value_) list.rect(rect.x + padding().left, rect.y + (rect.height - kMarkSize) / 2, kMarkSize, kMarkSize, accentColor(style, disabled));
-    }
+    void paint(DrawList& list, const TextStyle& style) const override { paintRow(list, style, label_); }
 
     bool checked() const override { return value_; }
 
@@ -1068,7 +1123,6 @@ public:
 
 private:
     std::string label_;
-    std::string shortcut_;
     Shortcut keys_;
     bool& value_;
     bool shown_;
@@ -1114,7 +1168,7 @@ public:
 
     void setWidth(float width) override {
         rect.width = width;
-        for (const NodePtr& child : children) child->rect.width = width;
+        for (const NodePtr& child : children) static_cast<Entry&>(*child).setWidth(width);
     }
 
 private:
@@ -1124,19 +1178,29 @@ private:
 
 class Separator : public Node {
 public:
+    const char* type() const override { return "separator"; }
+
+    Edges defaultPadding() const override { return Edges{(kSeparatorHeight - 1) / 2, kTextPadX - kPanelPad, (kSeparatorHeight - 1) / 2, kTextPadX - kPanelPad}; }
+
     void measure(const TextStyle&) override {
-        rect.width = 0;
-        rect.height = kSeparatorHeight;
+        Edges pad = padding();
+        rect.width = pad.left + pad.right;
+        rect.height = pad.top + std::max(0.f, resolve(look.stroke_width, -1, 1)) + pad.bottom;
     }
 
-    void paint(DrawList& list, const TextStyle&) const override {
-        if (rect.width > 2 * kTextPadX) list.rect(rect.x + kTextPadX, rect.y + (kSeparatorHeight - 1) / 2, rect.width - 2 * kTextPadX, 1, kBorder);
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Edges pad = padding();
+        float width = rect.width - pad.left - pad.right;
+        float height = rect.height - pad.top - pad.bottom;
+        if (width > 0 && height > 0) list.rect(rect.x + pad.left, rect.y + pad.top, width, height, look.color ? textColor(style, false) : kBorder);
     }
 };
 
 class Menu : public Entry {
 public:
-    explicit Menu(std::string title) : title_(std::move(title)) {}
+    explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") { parts = {&popup_, &arrow_}; }
+
+    const char* alias() const override { return nested_ ? "item" : ""; }
 
     void measure(const TextStyle& style) override {
         bool has_check = false;
@@ -1146,8 +1210,10 @@ public:
             if (auto* sub = dynamic_cast<Menu*>(child.get())) sub->nested_ = true;
         }
         Node::measure(style);
+        right_ = nested_ ? &arrow_ : nullptr;
+        popup_.prepare(style);
         if (nested_) {
-            measureRow(style, title_, ">");
+            measureRow(style, title_);
         } else if (hasFont(style)) {
             Edges pad = padding();
             rect.width = textWidth(style, title_) + pad.left + pad.right;
@@ -1158,14 +1224,9 @@ public:
         }
     }
 
-    void place(float x, float y) override {
-        rect.x = x;
-        rect.y = y;
-    }
-
     void paint(DrawList& list, const TextStyle& style) const override {
         if (nested_) {
-            paintRow(list, style, title_, ">");
+            paintRow(list, style, title_);
             return;
         }
         if (hasFont(style) && !title_.empty()) {
@@ -1187,8 +1248,7 @@ public:
     void paintBox(DrawList& list, const TextStyle& style) const override {
         std::optional<Color> fill = background(style);
         if (style.animation) fill = glideBackground(*this, fill, *style.animation);
-        if (fill) list.rect(rect.x, rect.y, rect.width, rect.height, *fill);
-        if (look.background_state && look.gradient) list.gradient(rect.x, rect.y, rect.width, rect.height, look.gradient, BoxShape{});
+        drawFill(list, rect, fill, look.background_state ? look.gradient : nullptr, Edges{}, false);
     }
 
     Node* hit(float x, float y) override { return isEnabled() && !layout.hidden && rect.contains(x, y) ? this : nullptr; }
@@ -1232,43 +1292,48 @@ public:
     }
 
     void layoutOverlay(const TextStyle& style, const Size& viewport) override {
-        float width = nested_ ? kTitleWidth : rect.width;
-        float height = 2 * kPanelPad;
+        Edges pad = popup_.padding();
+        Edges m = popup_.margins();
+        float inner = 0;
+        float content = 0;
         for (const NodePtr& entry : children) {
             if (entry->layout.hidden) continue;
-            width = std::max(width, entry->rect.width);
-            height += entry->rect.height;
+            inner = std::max(inner, entry->rect.width);
+            content += entry->rect.height;
         }
+        float width = popup_.outerWidth(std::max(nested_ ? kTitleWidth : rect.width, inner));
+        float height = popup_.outerHeight(content);
         float view_width = static_cast<float>(viewport.width);
         float view_height = static_cast<float>(viewport.height);
-        Edges b = borderOr(Edges{1, 1, 1, 1});
-        float x = std::max(rect.x, b.left - 1);
-        float y = rect.y + rect.height + std::max(0.f, b.top - 1);
+        float x = rect.x + m.left;
+        float y = rect.y + rect.height + m.top;
         if (nested_) {
-            x = rect.x + rect.width + std::max(0.f, b.left - 1);
-            y = rect.y - kPanelPad;
-            bool fits = x + width <= view_width;
-            float before = rect.x - width - std::max(0.f, b.right - 1);
+            x = rect.x + rect.width + m.left;
+            y = rect.y - pad.top;
+            bool fits = x + width + m.right <= view_width;
+            float before = rect.x - width - m.right;
             if (!fits && before >= 0) {
                 x = before;
                 fits = true;
             }
             if (!fits) {
-                y = rect.y + rect.height;
-                if (y + height > view_height && rect.y - height >= 0) y = rect.y - height;
+                y = rect.y + rect.height + m.top;
+                if (y + height + m.bottom > view_height && rect.y - height - m.bottom >= 0) y = rect.y - height - m.bottom;
             }
-            if (y + height > view_height) y = std::max(0.f, view_height - height);
+            if (y + height + m.bottom > view_height) y = std::max(0.f, view_height - height - m.bottom);
         }
-        if (x + width > view_width) x = std::max(0.f, view_width - width);
+        if (x + width + m.right > view_width) x = std::max(0.f, view_width - width - m.right);
         panel_ = Rect{x, y, width, height};
-        float cy = y + kPanelPad;
+        popup_.rect = panel_;
+        float cy = y + pad.top;
+        float room = std::max(0.f, width - pad.left - pad.right);
         for (const NodePtr& entry : children) {
             if (entry->layout.hidden) continue;
-            entry->place(x, cy);
+            entry->place(x + pad.left, cy);
             if (auto* e = dynamic_cast<Entry*>(entry.get()))
-                e->setWidth(width);
+                e->setWidth(room);
             else
-                entry->rect.width = width;
+                entry->rect.width = room;
             cy += entry->rect.height;
         }
         Node::layoutOverlay(style, viewport);
@@ -1277,14 +1342,17 @@ public:
     void paintOverlay(DrawList& list, const TextStyle& style) const override {
         if (!open) return;
         TextStyle own = styled(style);
-        own.surface = surfaceOf(look.base_background, look.base_gradient);
-        Edges b = borderOr(Edges{1, 1, 1, 1});
-        Rect outer{panel_.x - b.left, panel_.y - b.top, panel_.width + b.left + b.right, panel_.height + b.top + b.bottom};
+        if (look.color_state) {
+            own.color = style.color;
+            own.color_state = style.color_state;
+        }
         list.pushOpacity(look.opacity);
-        drawBox(list, own, outer, look.base_background.value_or(kPanel), look.base_gradient, b);
-        for (const NodePtr& entry : children) entry->draw(list, own);
+        popup_.draw(list, own);
+        TextStyle inside = popup_.styled(own);
+        inside.surface = surfaceOf(popup_.look.background, popup_.look.gradient);
+        for (const NodePtr& entry : children) entry->draw(list, inside);
         list.popOpacity();
-        Node::paintOverlay(list, style);
+        for (const NodePtr& entry : children) entry->paintOverlay(list, inside);
     }
 
     Node* hitOverlay(float x, float y) override {
@@ -1306,6 +1374,7 @@ public:
 
 private:
     std::string title_;
+    Part popup_;
     Rect panel_;
     bool nested_ = false;
 };
@@ -1351,7 +1420,10 @@ class Combo;
 
 class Option : public Entry {
 public:
-    Option(Combo& owner, int at) : index(at), owner_(owner) {}
+    Option(Combo& owner, int at) : index(at), owner_(owner) {
+        parts = {&mark_};
+        right_ = &mark_;
+    }
 
     const char* type() const override { return "option"; }
 
@@ -1376,9 +1448,9 @@ private:
 class Combo : public Node {
 public:
     Combo(int& selected, std::vector<std::string>* list, std::vector<std::string> own, std::function<void()> on_change)
-        : selected_(selected), own_(std::move(own)), list_(list ? list : &own_), on_change_(std::move(on_change)), arrow_("arrow", false, Part::Kind::Arrow), shown_(selected) {
+        : selected_(selected), own_(std::move(own)), list_(list ? list : &own_), on_change_(std::move(on_change)), arrow_("arrow"), popup_("popup"), shown_(selected) {
         if (list) shown_list_ = *list;
-        parts = {&arrow_, &bar_.node()};
+        parts = {&arrow_, &popup_, &bar_.node()};
     }
 
     void syncParts() override {
@@ -1416,7 +1488,8 @@ public:
         font_size = static_cast<float>(style.size);
         if (open) Node::measure(style);
         arrow_.prepare(style);
-        bar_.prepare(style);
+        popup_.prepare(style);
+        bar_.prepare(popup_.styled(style));
         if (!hasFont(style)) {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -1523,25 +1596,28 @@ public:
 
     void layoutOverlay(const TextStyle&, const Size& viewport) override {
         if (!open) return;
-        Edges b = borderOr(Edges{1, 1, 1, 1});
-        float width = rect.width - b.left - b.right;
+        Edges pad = popup_.padding();
+        Edges m = popup_.margins();
+        float inner = 0;
         float content = 0;
         for (const NodePtr& child : children) {
             if (child->layout.hidden) continue;
-            width = std::max(width, child->rect.width);
+            inner = std::max(inner, child->rect.width);
             content += child->rect.height;
         }
+        float width = std::max(rect.width, popup_.outerWidth(inner));
         float view_width = static_cast<float>(viewport.width);
-        float below = static_cast<float>(viewport.height) - rect.y - rect.height - b.top - b.bottom;
-        float above = rect.y - b.top - b.bottom;
-        float height = content + 2 * kPanelPad;
+        float below = static_cast<float>(viewport.height) - rect.y - rect.height - m.top;
+        float above = rect.y - m.bottom;
+        float height = popup_.outerHeight(content);
         bool down = height <= below || below >= above;
         height = std::max(0.f, std::min(height, down ? below : above));
-        float x = rect.x + b.left;
-        if (x + width + b.right > view_width) x = std::max(b.left, view_width - width - b.right);
-        float y = down ? rect.y + rect.height + b.top : rect.y - b.bottom - height;
+        float x = rect.x;
+        if (x + width > view_width) x = std::max(0.f, view_width - width);
+        float y = down ? rect.y + rect.height + m.top : rect.y - m.bottom - height;
         panel_ = Rect{x, y, width, height};
-        view_ = Rect{x, y + kPanelPad, width, std::max(0.f, height - 2 * kPanelPad)};
+        popup_.rect = panel_;
+        view_ = Rect{x + pad.left, y + pad.top, std::max(0.f, width - pad.left - pad.right), std::max(0.f, height - pad.top - pad.bottom)};
         content_ = content;
         bool bar = overflows();
         if (reveal_ && active_ >= 0 && active_ < count() && !children[static_cast<std::size_t>(active_)]->layout.hidden) {
@@ -1555,12 +1631,12 @@ public:
         reveal_ = false;
         offset_ = std::clamp(offset_, 0.f, bar ? content - view_.height : 0.f);
         Edges bm = bar_.margins();
-        bar_.place(Rect{x + width - bm.right - bar_.width(), view_.y, bar_.width(), view_.height}, view_.height, content, offset_);
+        bar_.place(Rect{view_.x + view_.width - bm.right - bar_.width(), view_.y, bar_.width(), view_.height}, view_.height, content, offset_);
         float cy = std::round(view_.y - offset_);
         for (const NodePtr& child : children) {
             if (child->layout.hidden) continue;
-            child->place(x, cy);
-            static_cast<Entry&>(*child).setWidth(bar ? width - bar_.space() : width);
+            child->place(view_.x, cy);
+            static_cast<Entry&>(*child).setWidth(bar ? view_.width - bar_.space() : view_.width);
             cy += child->rect.height;
         }
     }
@@ -1568,16 +1644,15 @@ public:
     void paintOverlay(DrawList& list, const TextStyle& style) const override {
         if (!open) return;
         TextStyle own = styled(style);
-        own.surface = surfaceOf(look.base_background, look.base_gradient);
-        Edges b = borderOr(Edges{1, 1, 1, 1});
-        Rect outer{panel_.x - b.left, panel_.y - b.top, panel_.width + b.left + b.right, panel_.height + b.top + b.bottom};
         list.pushOpacity(look.opacity);
-        drawBox(list, own, outer, look.base_background.value_or(kPanel), look.base_gradient, b, false);
+        popup_.draw(list, own);
+        TextStyle inside = popup_.styled(own);
+        inside.surface = surfaceOf(popup_.look.background, popup_.look.gradient);
         list.pushClip(view_.x, view_.y, view_.width, view_.height);
         for (const NodePtr& child : children)
-            if (child->rect.y < view_.y + view_.height && child->rect.y + child->rect.height > view_.y) child->draw(list, own);
+            if (child->rect.y < view_.y + view_.height && child->rect.y + child->rect.height > view_.y) child->draw(list, inside);
         list.popClip();
-        if (overflows()) bar_.draw(list, own, false);
+        if (overflows()) bar_.draw(list, inside, false);
         list.popOpacity();
     }
 
@@ -1642,6 +1717,7 @@ private:
     std::vector<std::string> shown_list_;
     std::vector<NodePtr> spare_;
     Part arrow_;
+    Part popup_;
     ScrollBar bar_;
     Rect panel_;
     Rect view_;
@@ -1657,14 +1733,11 @@ private:
 };
 
 void Option::measure(const TextStyle& style) {
-    indent = kCheckIndent;
-    measureRow(style, owner_.item(index), "");
+    indent = 0;
+    measureRow(style, owner_.item(index));
 }
 
-void Option::paint(DrawList& list, const TextStyle& style) const {
-    paintRow(list, style, owner_.item(index), "");
-    if (checked()) list.rect(rect.x + padding().left, rect.y + (rect.height - kMarkSize) / 2, kMarkSize, kMarkSize, accentColor(style, disabled));
-}
+void Option::paint(DrawList& list, const TextStyle& style) const { paintRow(list, style, owner_.item(index)); }
 
 bool Option::checked() const { return owner_.selected() == index; }
 
@@ -1687,6 +1760,8 @@ void Node::updateEnabled(bool parent_enabled) {
 bool Node::needsPaint() const { return shown_enabled != isEnabled() || changed(); }
 
 const char* Node::type() const { return ""; }
+
+const char* Node::alias() const { return ""; }
 
 void Node::syncParts() {}
 

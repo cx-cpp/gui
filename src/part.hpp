@@ -8,7 +8,7 @@ namespace cx::gui {
 
 class Part : public Node {
 public:
-    enum class Kind { Plain, Text, Arrow, Bar };
+    enum class Kind { Plain, Text, Bar };
 
     explicit Part(const char* name, bool shade = false, Kind kind = Kind::Plain);
 
@@ -16,6 +16,7 @@ public:
     bool shades() const override;
     std::optional<Color> background(const TextStyle& style) const override;
     void paint(DrawList& list, const TextStyle& style) const override;
+    void drawShape(DrawList& list, const TextStyle& style, const Rect& in) const;
 
     float outerWidth(float content, float parent = -1) const;
     float outerHeight(float content, float parent = -1) const;
@@ -33,6 +34,8 @@ private:
     bool shade_;
     Kind kind_;
 };
+
+ImagePtr shapeIcon(MarkShape shape, float width, float height, float stroke, Color color);
 
 class ScrollBar {
 public:

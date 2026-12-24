@@ -50,14 +50,14 @@ struct Fixture {
 static void testLayout() {
     Fixture f;
     const auto& r = f.ui.drawList().rects();
-    CHECK(r.size() == 2);
+    CHECK(r.size() == 4);
     CHECK(rectIs(r[0], 8, 8, 160, 28));
-    CHECK(rectIs(r[1], 12, 48, 20, 20));
+    CHECK(rectIs(r[2], 12, 50, 16, 16));
     f.flag = true;
     f.ui.paint();
     const auto& r2 = f.ui.drawList().rects();
-    CHECK(r2.size() == 3);
-    CHECK(rectIs(r2[2], 16, 52, 12, 12));
+    CHECK(r2.size() == 5);
+    CHECK(rectIs(r2[4], 15, 54, 10, 8) && r2[4].image);
 }
 
 static void testAddMultiple() {
@@ -68,9 +68,9 @@ static void testAddMultiple() {
     ui.add(button("B", nullptr));
     ui.paint();
     const auto& r = ui.drawList().rects();
-    CHECK(r.size() == 2);
+    CHECK(r.size() == 4);
     CHECK(rectIs(r[0], 8, 8, 160, 28));
-    CHECK(rectIs(r[1], 8, 44, 160, 28));
+    CHECK(rectIs(r[2], 8, 44, 160, 28));
 }
 
 static void testButtonClick() {
@@ -143,30 +143,30 @@ static void testClickChangesOwnVariable() {
 
 static void testPixels() {
     Fixture f;
-    CHECK(colorIs(f.renderer.pixel(5, 5), 11, 12, 15));
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
-    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(5, 5), 255, 255, 255));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
+    CHECK(colorIs(f.renderer.pixel(12, 58), 154, 161, 172));
 
     f.ui.handle(mouse(EventType::MouseDown, 20, 20));
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 225, 228, 233));
     f.ui.handle(mouse(EventType::MouseUp, 20, 20));
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 236, 238, 242));
     Event leave;
     leave.type = EventType::MouseLeave;
     f.ui.handle(leave);
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
 
     click(f.ui, 20, 50);
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(22, 58), 91, 140, 255));
+    CHECK(colorIs(f.renderer.pixel(14, 58), 59, 108, 246));
 }
 
 static void testHover() {
     Fixture f;
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
 
     f.ui.handle(mouse(EventType::MouseMove, 250, 150));
     CHECK(!f.ui.needsRedraw());
@@ -174,8 +174,8 @@ static void testHover() {
     f.ui.handle(mouse(EventType::MouseMove, 20, 20));
     CHECK(f.ui.needsRedraw());
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 75, 80, 90));
-    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 236, 238, 242));
+    CHECK(colorIs(f.renderer.pixel(12, 58), 154, 161, 172));
 
     f.ui.handle(mouse(EventType::MouseMove, 60, 25));
     CHECK(!f.ui.needsRedraw());
@@ -183,14 +183,14 @@ static void testHover() {
     f.ui.handle(mouse(EventType::MouseMove, 20, 50));
     CHECK(f.ui.needsRedraw());
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
-    CHECK(colorIs(f.renderer.pixel(22, 58), 75, 80, 90));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
+    CHECK(colorIs(f.renderer.pixel(12, 58), 107, 114, 128));
 
     f.ui.handle(mouse(EventType::MouseMove, 172, 20));
     CHECK(f.ui.needsRedraw());
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
-    CHECK(colorIs(f.renderer.pixel(22, 58), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
+    CHECK(colorIs(f.renderer.pixel(12, 58), 154, 161, 172));
 
     f.ui.handle(mouse(EventType::MouseMove, 20, 20));
     f.ui.paint();
@@ -199,18 +199,18 @@ static void testHover() {
     f.ui.handle(leave);
     CHECK(f.ui.needsRedraw());
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
     f.ui.handle(leave);
     CHECK(!f.ui.needsRedraw());
 
     f.ui.handle(mouse(EventType::MouseDown, 20, 20));
     f.ui.paint();
-    CHECK(colorIs(f.renderer.pixel(20, 20), 40, 44, 52));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 225, 228, 233));
     f.ui.handle(mouse(EventType::MouseMove, 250, 150));
     f.ui.handle(mouse(EventType::MouseUp, 250, 150));
     f.ui.paint();
     CHECK(f.clicks == 0);
-    CHECK(colorIs(f.renderer.pixel(20, 20), 60, 64, 72));
+    CHECK(colorIs(f.renderer.pixel(20, 20), 246, 247, 249));
 }
 
 static void testClose() {

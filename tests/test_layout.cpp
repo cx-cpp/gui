@@ -131,7 +131,7 @@ static void testClicks() {
     int d = 0;
     ui.add(column(row(button("A", [&] { ++a; }), button("B", [&] { ++b; }), button("C", [&] { ++c; })), button("D", [&] { ++d; })));
     ui.paint();
-    CHECK(ui.drawList().rects().size() == 4);
+    CHECK(ui.drawList().rects().size() == 8);
 
     click(ui, 88, 22);
     CHECK(a == 1 && b == 0 && c == 0 && d == 0);
@@ -163,13 +163,13 @@ static void testPaintOrder() {
     ui.add(row(button("A", nullptr), column(button("B", nullptr), checkbox("C", flag))));
     ui.paint();
     const auto& r = ui.drawList().rects();
-    CHECK(r.size() == 4);
+    CHECK(r.size() == 7);
     CHECK(r[0].x == 8 && r[0].y == 8);
-    CHECK(r[1].x == 176 && r[1].y == 8);
-    CHECK(r[2].x == 180 && r[2].y == 48);
-    CHECK(r[3].x == 184 && r[3].y == 52);
-    CHECK(renderer.pixel(10, 10).r == 60);
-    CHECK(renderer.pixel(190, 58).b == 255);
+    CHECK(r[2].x == 176 && r[2].y == 8);
+    CHECK(r[4].x == 180 && r[4].y == 50);
+    CHECK(r[6].x == 183 && r[6].y == 54 && r[6].image);
+    CHECK(renderer.pixel(20, 20).r == 246);
+    CHECK(renderer.pixel(186, 53).b == 246);
 }
 
 int main() {

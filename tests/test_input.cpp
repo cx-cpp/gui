@@ -434,7 +434,7 @@ static void testScrollAndClip() {
     CHECK(clipped);
     bool outside = false;
     for (int x = 209; x < 300; ++x)
-        for (int y = 40; y < 64; ++y) outside = outside || f.renderer.pixel(x, y).r != 11;
+        for (int y = 40; y < 64; ++y) outside = outside || f.renderer.pixel(x, y).r != 255;
     CHECK(!outside);
     CHECK(list.clips().size() == 2);
     f.key(Key::Home);
