@@ -292,6 +292,37 @@ static void testLabelRedraw() {
     CHECK(!ui.needsRedraw());
 }
 
+static void testButtonText() {
+    Window window("test", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    bool playing = false;
+    int likes = 0;
+    std::string icon = "A";
+    ui.add(column(button(icon, nullptr), button("Like ", likes, [&] { ++likes; }), button(pick(playing, "Stop", "Play"), [&] { playing = !playing; }), label(pick(playing, icon, "-"))));
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    icon = "B";
+    CHECK(ui.needsRedraw());
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    click(ui, 20, 56);
+    CHECK(likes == 1);
+    CHECK(ui.needsRedraw());
+    ui.paint();
+    click(ui, 20, 92);
+    CHECK(playing);
+    CHECK(ui.needsRedraw());
+    ui.paint();
+    CHECK(!ui.needsRedraw());
+    playing = true;
+    CHECK(!ui.needsRedraw());
+    LabelPart part = pick(playing, icon, "-");
+    CHECK(part() == "B");
+    playing = false;
+    CHECK(part() == "-");
+}
+
 static void testCloseCall() {
     Window window("test", 300, 200);
     Renderer renderer(window);
@@ -324,6 +355,7 @@ int main() {
     testRun();
     testToText();
     testLabelRedraw();
+    testButtonText();
     testCloseCall();
     testBadWindow();
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);

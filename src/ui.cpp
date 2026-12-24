@@ -112,14 +112,13 @@ std::optional<Color> surfaceOf(const std::optional<Color>& color, const Gradient
 
 class Button : public Node {
 public:
-    Button(std::string label, std::function<void()> on_click) : label_(std::move(label)), on_click_(std::move(on_click)) {}
-
-    const std::string& label() const { return label_; }
+    Button(std::vector<LabelPart> parts, std::function<void()> on_click) : parts_(std::move(parts)), on_click_(std::move(on_click)), shown_(text()) {}
 
     void measure(const TextStyle& style) override {
+        text_ = text();
         if (hasFont(style)) {
             Edges pad = padding();
-            rect.width = textWidth(style, label_) + pad.left + pad.right;
+            rect.width = textWidth(style, text_) + pad.left + pad.right;
             rect.height = textHeight(style) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
@@ -139,10 +138,10 @@ public:
     Edges defaultPadding() const override { return Edges{kTextPadY, kTextPadX, kTextPadY, kTextPadX}; }
 
     void paint(DrawList& list, const TextStyle& style) const override {
-        if (hasFont(style) && !label_.empty()) {
+        if (hasFont(style) && !text_.empty()) {
             Edges pad = padding();
-            float tw = textWidth(style, label_);
-            drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), label_, textColor(style, disabled));
+            float tw = textWidth(style, text_);
+            drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), text_, textColor(style, disabled));
         }
     }
 
@@ -152,9 +151,21 @@ public:
         if (on_click_) on_click_();
     }
 
+    bool changed() const override { return text() != shown_; }
+
+    void synced() override { shown_ = text(); }
+
 private:
-    std::string label_;
+    std::string text() const {
+        std::string line;
+        for (const LabelPart& part : parts_) line += part();
+        return line;
+    }
+
+    std::vector<LabelPart> parts_;
     std::function<void()> on_click_;
+    std::string shown_;
+    std::string text_;
 };
 
 class ImageView : public Node {
@@ -1513,7 +1524,7 @@ void addChild(Node& parent, NodePtr child) {
     if (child) parent.children.push_back(std::move(child));
 }
 
-NodePtr button(std::string label, std::function<void()> on_click) { return std::make_unique<Button>(std::move(label), std::move(on_click)); }
+NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
 
