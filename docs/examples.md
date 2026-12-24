@@ -34,7 +34,7 @@ The window of a music player with its own title bar. It does not play sound.
 
 | File | Contents |
 |---|---|
-| [main.cpp](../examples/player/main.cpp) | Title bar, cards and list |
+| [main.cpp](../examples/player/main.cpp) | Title bar, cards, list and sliders |
 | [style.css](../examples/player/assets/style.css) | Style of the whole window |
 
 ## Showcase

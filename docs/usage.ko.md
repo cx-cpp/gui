@@ -76,6 +76,7 @@ ui.run();
 | `add(widget)` | 창에 위젯을 추가 |
 | `setTitleBar(bar)` | 시스템 타이틀바를 대신할 타이틀바를 지정 |
 | `setMenuBar(bar)` | 메뉴바를 지정 |
+| `every(milliseconds, function)` | `run()` 중에 정해진 간격으로 함수를 실행 |
 | `run()` | 창이 닫힐 때까지 실행 |
 | `close()` | `run()`을 종료 |
 
@@ -105,6 +106,9 @@ ui.add(column(
 | `checkbox(text, bool&)` | 변수를 표시하고 변경 |
 | `input(hint, std::string&)` | 한 줄 입력칸 |
 | `input(hint, std::string&, function)` | Enter를 누르면 함수도 실행 |
+| `slider(number&, min, max)` | 끌어서 변수를 변경 |
+| `slider(number&, min, max, function)` | 값이 바뀔 때마다 함수도 실행 |
+| `progress(number&, min, max)` | 변수를 막대로 표시 |
 | `image(path)` | PNG 또는 JPEG 파일을 표시 |
 | `scroll(height, widget)` | 높이가 고정되고 세로로 스크롤되는 영역 |
 | `enabled(bool&, widget)` | 변수가 `false`인 동안 위젯을 비활성화 |
@@ -122,7 +126,34 @@ ui.add(column(
 | Ctrl+Left, Ctrl+Right | 단어 단위로 이동 |
 | Home, End | 처음 또는 끝으로 이동 |
 | Shift와 이동 키 | 선택 |
-| Tab, Shift+Tab | 다음 또는 이전 입력칸으로 이동 |
+| Tab, Shift+Tab | 다음 또는 이전 입력칸이나 슬라이더로 이동 |
+
+### 슬라이더와 시간
+
+```cpp
+int position = 0;
+int length = 222;
+float volume = 0.7f;
+bool playing = true;
+
+ui.add(column(
+    slider(position, 0, length),
+    slider(volume, 0, 1),
+    progress(position, 0, length)));
+
+ui.every(1000, [&] { if (playing && position < length) ++position; });
+```
+
+`min`이나 `max`에 전달한 변수는 연결된 상태를 유지합니다. 값에는 모든 정수와 실수 타입을 사용할 수 있습니다.
+
+| 슬라이더의 키 | 동작 |
+|---|---|
+| Left, Down | 범위의 5%만큼 감소 |
+| Right, Up | 범위의 5%만큼 증가 |
+| Home, End | 최솟값 또는 최댓값으로 이동 |
+
+`every`의 간격마다 프로그램이 깨어나지만, 화면에 바뀐 것이 있을 때만 다시 그립니다.
+함수는 메인 스레드에서 실행됩니다. Windows에서 창을 끌거나 크기를 조절하는 동안에는 실행을 미룹니다.
 
 ## 배치
 
@@ -319,7 +350,7 @@ ui.setBoldFont(bold);
 | 글자 | 여러 종류의 폰트, 기울임, 한 글자 위젯 안의 여러 색 |
 | 스크롤 | 가로 스크롤, 새 내용을 자동으로 따라가기 |
 | 키보드 | Tab으로 버튼, 체크박스, 메뉴에 이동 |
-| 위젯 | 콤보박스, 슬라이더, 표, 탭, 툴팁 |
+| 위젯 | 콤보박스, 세로 슬라이더, 표, 탭, 툴팁 |
 | 이미지 | PNG와 JPEG 이외의 형식, 사진 회전 정보, 애니메이션 |
 | CSS | [지원하지 않는 CSS](style.ko.md#지원하지-않는-css) 참고 |
 | 접근성 | 화면 낭독기 |

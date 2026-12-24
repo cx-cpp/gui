@@ -9,11 +9,16 @@ struct Track {
     std::string title;
     std::string artist;
     std::string cover;
-    std::string length;
+    int length = 0;
 };
 
+std::string clock(int seconds) {
+    std::string rest = std::to_string(seconds % 60);
+    return std::to_string(seconds / 60) + (rest.size() < 2 ? ":0" : ":") + rest;
+}
+
 int main() {
-    Window window("Tideline", 1080, 630);
+    Window window("Tideline", 1080, 650);
     Renderer renderer(window);
     if (!window.ok() || !renderer.ok()) {
         std::printf("%s\n%s\n", window.error().c_str(), renderer.error().c_str());
@@ -21,31 +26,39 @@ int main() {
     }
 
     const std::vector<Track> tracks{
-        {"Low Tide", "Mara Ellis", "assets/tide.jpg", "3:42"},
-        {"Amber Room", "The Quiet Hour", "assets/amber.jpg", "4:05"},
-        {"Last Train Home", "Noon Parade", "assets/night.jpg", "2:58"},
-        {"Fern", "Olive & Pine", "assets/fern.jpg", "3:16"},
-        {"Terracotta", "Casa Lenta", "assets/arches.jpg", "3:50"},
-        {"Pulse", "Night Signal", "assets/pulse.jpg", "4:21"},
+        {"Low Tide", "Mara Ellis", "assets/tide.jpg", 222},
+        {"Amber Room", "The Quiet Hour", "assets/amber.jpg", 245},
+        {"Last Train Home", "Noon Parade", "assets/night.jpg", 178},
+        {"Fern", "Olive & Pine", "assets/fern.jpg", 196},
+        {"Terracotta", "Casa Lenta", "assets/arches.jpg", 230},
+        {"Pulse", "Night Signal", "assets/pulse.jpg", 261},
     };
     std::size_t current = 0;
     std::string title;
     std::string artist;
     std::string cover;
-    std::string length;
+    std::string elapsed;
+    std::string total;
     std::string search;
-    std::string state = "Paused";
+    int position = 0;
+    int length = 0;
+    int volume = 70;
+    bool playing = false;
     std::string page = "Good evening";
     bool shuffle = true;
     bool repeat = false;
 
+    auto seek = [&] { elapsed = clock(position); };
     auto play = [&](std::size_t index) {
         current = index;
         title = tracks[index].title;
         artist = tracks[index].artist;
         cover = tracks[index].cover;
         length = tracks[index].length;
-        state = "Playing";
+        total = clock(length);
+        position = 0;
+        playing = true;
+        seek();
     };
     play(0);
 
@@ -65,7 +78,7 @@ int main() {
         return style("line", row(
             image(tracks[index].cover),
             style("track", button(tracks[index].title, [&, index] { play(index); })),
-            style("dim", label(tracks[index].length))));
+            style("dim", label(clock(tracks[index].length)))));
     };
 
     Ui ui(window, renderer);
@@ -102,11 +115,25 @@ int main() {
         style("player", row(
             image(cover),
             style("now", column(style("name", label(title)), style("dim", label(artist)))),
-            style("controls", row(
-                style("round", button("◀", step(tracks.size() - 1))),
-                style("round primary", button("■", [&] { state = state == "Paused" ? "Playing" : "Paused"; })),
-                style("round", button("▶", step(1))))),
-            style("time", label(state, "  ·  ", length))))));
+            style("center", column(
+                style("controls", row(
+                    style("round", button("◀", step(tracks.size() - 1))),
+                    style("round primary", button("■", [&] { playing = !playing; })),
+                    style("round", button("▶", step(1))))),
+                style("seek", row(
+                    style("dim", label(elapsed)),
+                    slider(position, 0, length, seek),
+                    style("dim", label(total)))))),
+            style("volume", row(
+                style("dim", label("Volume")),
+                slider(volume, 0, 100),
+                style("dim number", label(volume))))))));
+
+    ui.every(1000, [&] {
+        if (!playing) return;
+        if (++position > length) play((current + 1) % tracks.size());
+        seek();
+    });
 
     if (!ui.loadStyle("assets/style.css"))
         std::printf("%s\n", ui.styleError().c_str());

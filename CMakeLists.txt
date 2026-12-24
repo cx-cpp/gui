@@ -111,6 +111,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME wrap COMMAND cx_gui_test_wrap)
   set_tests_properties(wrap PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
+  add_executable(cx_gui_test_slider tests/test_slider.cpp)
+  target_link_libraries(cx_gui_test_slider PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME slider COMMAND cx_gui_test_slider)
+  set_tests_properties(slider PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
   add_executable(cx_gui_test_title tests/test_title.cpp)
   target_link_libraries(cx_gui_test_title PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME title COMMAND cx_gui_test_title)

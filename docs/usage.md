@@ -76,6 +76,7 @@ Write the options in the order of the table.
 | `add(widget)` | Adds a widget to the window |
 | `setTitleBar(bar)` | Replaces the system title bar |
 | `setMenuBar(bar)` | Sets the menu bar |
+| `every(milliseconds, function)` | Runs the function at an interval during `run()` |
 | `run()` | Runs until the window closes |
 | `close()` | Ends `run()` |
 
@@ -105,6 +106,9 @@ ui.add(column(
 | `checkbox(text, bool&)` | Shows and changes the variable |
 | `input(hint, std::string&)` | Single-line text input |
 | `input(hint, std::string&, function)` | Also runs the function when Enter is pressed |
+| `slider(number&, min, max)` | Changes the variable by dragging |
+| `slider(number&, min, max, function)` | Also runs the function on each change |
+| `progress(number&, min, max)` | Shows the variable as a bar |
 | `image(path)` | Shows a PNG or JPEG file |
 | `scroll(height, widget)` | Area of a fixed height that scrolls vertically |
 | `enabled(bool&, widget)` | Disables the widget while the variable is `false` |
@@ -122,7 +126,34 @@ Pressing Enter while a Hangul letter is being composed adds the letter first, th
 | Ctrl+Left, Ctrl+Right | Move by word |
 | Home, End | Move to the start or end |
 | Shift with a movement key | Select |
-| Tab, Shift+Tab | Move to the next or previous input |
+| Tab, Shift+Tab | Move to the next or previous input or slider |
+
+### Sliders and time
+
+```cpp
+int position = 0;
+int length = 222;
+float volume = 0.7f;
+bool playing = true;
+
+ui.add(column(
+    slider(position, 0, length),
+    slider(volume, 0, 1),
+    progress(position, 0, length)));
+
+ui.every(1000, [&] { if (playing && position < length) ++position; });
+```
+
+Variables passed as `min` or `max` stay connected. The value can be any integer or floating-point type.
+
+| Key in a slider | Action |
+|---|---|
+| Left, Down | Decrease by 5% of the range |
+| Right, Up | Increase by 5% of the range |
+| Home, End | Move to the minimum or maximum |
+
+The program wakes at each interval of `every`, but redraws only when something on screen changed.
+The functions run on the main thread. While the user drags or resizes the window on Windows, they wait.
 
 ## Layout
 
@@ -319,7 +350,7 @@ When you report a problem, include the operating system, the compiler version, t
 | Text | Several font families, italics, colors inside one label |
 | Scroll | Horizontal scrolling, following new content automatically |
 | Keyboard | Moving to buttons, checkboxes and menus with Tab |
-| Widgets | Combo boxes, sliders, tables, tabs, tooltips |
+| Widgets | Combo boxes, vertical sliders, tables, tabs, tooltips |
 | Images | Formats other than PNG and JPEG, photo rotation data, animation |
 | CSS | See [Unsupported CSS](style.md#unsupported-css) |
 | Accessibility | Screen readers |

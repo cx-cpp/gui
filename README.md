@@ -17,7 +17,7 @@ The code of this window is in [Examples](docs/examples.md#player).
 
 | Feature | Scope |
 |---|---|
-| Widgets | Label, button, checkbox, single-line text input, image, scroll area |
+| Widgets | Label, button, checkbox, single-line text input, slider, progress bar, image, scroll area |
 | Title bar | System title bar, or one built from widgets |
 | Menus | Menu bar, submenus, check items, item lists, shortcuts |
 | Layout | Rows and columns with CSS flexbox properties |

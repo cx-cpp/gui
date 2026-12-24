@@ -120,6 +120,7 @@ public:
     bool needsPaint() const;
 
     virtual bool focusable() const;
+    virtual bool takesText() const;
     virtual Rect caret() const;
     virtual void press(float x, float y, int clicks, bool shift);
     virtual void drag(float x, float y);
@@ -156,6 +157,38 @@ NodePtr input(std::string hint, std::string& value, std::function<void()> on_ent
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);
+
+NodePtr makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change);
+NodePtr makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max);
+
+template <class T>
+inline constexpr bool is_number = std::is_arithmetic_v<std::remove_cvref_t<T>> && !std::is_same_v<std::remove_cvref_t<T>, bool>;
+
+template <class T>
+std::function<double()> numberPart(T&& number) {
+    static_assert(is_number<T>, "slider() and progress() take numbers");
+    if constexpr (std::is_lvalue_reference_v<T>)
+        return [&number] { return static_cast<double>(number); };
+    else
+        return [number] { return static_cast<double>(number); };
+}
+
+template <class T, class Min, class Max>
+NodePtr slider(T& value, Min&& min, Max&& max, std::function<void()> on_change = nullptr) {
+    static_assert(is_number<T> && !std::is_const_v<T>, "slider() changes a number variable");
+    auto set = [&value](double next) {
+        if constexpr (std::is_integral_v<T>)
+            value = static_cast<T>(next < 0 ? next - 0.5 : next + 0.5);
+        else
+            value = static_cast<T>(next);
+    };
+    return makeSlider(numberPart(value), set, numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)), std::is_integral_v<T> ? 1 : 0, std::move(on_change));
+}
+
+template <class T, class Min, class Max>
+NodePtr progress(T& value, Min&& min, Max&& max) {
+    return makeProgress(numberPart(value), numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)));
+}
 
 using LabelPart = std::function<std::string()>;
 
@@ -266,6 +299,7 @@ public:
     bool watchStyle(const std::string& path);
     bool checkStyle();
     const std::string& styleError() const;
+    void every(int milliseconds, std::function<void()> function);
     void run();
 
     void handle(const Event& e);
@@ -282,6 +316,12 @@ public:
 
 private:
     friend struct FrameProbe;
+    struct Timer {
+        double interval = 0;
+        double next = 0;
+        std::function<void()> function;
+    };
+    void runTimers();
     void layout();
     void setHover(Node* node);
     void setFocus(Node* node);
@@ -322,6 +362,7 @@ private:
     std::function<double()> clock_;
     std::unique_ptr<StyleSheet> sheet_;
     std::unique_ptr<StyleWatch> watch_;
+    std::vector<Timer> timers_;
     std::string style_error_;
     bool dirty_ = true;
     bool closed_ = false;

@@ -34,7 +34,7 @@ Windows에서 MinGW를 사용하면 세 번째 명령에 `-G "MinGW Makefiles"`�
 
 | 파일 | 내용 |
 |---|---|
-| [main.cpp](../examples/player/main.cpp) | 타이틀바, 카드, 목록 |
+| [main.cpp](../examples/player/main.cpp) | 타이틀바, 카드, 목록, 슬라이더 |
 | [style.css](../examples/player/assets/style.css) | 창 전체의 스타일 |
 
 ## 쇼케이스

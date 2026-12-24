@@ -319,6 +319,138 @@ private:
     mutable float lines_width_ = 0;
 };
 
+class Progress : public Node {
+public:
+    using Number = std::function<double()>;
+
+    Progress(Number get, Number min, Number max) : get_(std::move(get)), min_(std::move(min)), max_(std::move(max)) {}
+
+    const char* type() const override { return "progress"; }
+
+    std::optional<Color> background(const TextStyle&) const override { return look.background.value_or(kIdle); }
+
+    float narrowWidth(bool) const override { return 0; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        rect.width = kSliderWidth;
+        rect.height = kSliderHeight;
+        for (Length& radius : look.radius)
+            if (radius.unit == Length::Unit::Auto) radius = Length{999, Length::Unit::Px};
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override { fill(list, style, rect.width * ratio()); }
+
+    bool changed() const override { return ratio() != shown_; }
+
+    void synced() override { shown_ = ratio(); }
+
+protected:
+    float ratio() const {
+        double min = min_();
+        double part = (get_() - min) / (max_() - min);
+        return part > 0 ? static_cast<float>(std::min(part, 1.0)) : 0.f;
+    }
+
+    void fill(DrawList& list, const TextStyle& style, float width) const {
+        Edges line = border();
+        float height = rect.height - line.top - line.bottom;
+        width = std::min(width, rect.width - line.right) - line.left;
+        if (width < 0.5f || height <= 0) return;
+        BoxShape shape = shapeOf(rect);
+        for (float& edge : shape.border) edge = 0;
+        list.box(rect.x + line.left, rect.y + line.top, width, height, accentColor(style, disabled), shape);
+    }
+
+    Number get_;
+    Number min_;
+    Number max_;
+
+private:
+    float shown_ = -1;
+};
+
+class Slider : public Progress {
+public:
+    Slider(Number get, std::function<void(double)> set, Number min, Number max, double step, std::function<void()> on_change)
+        : Progress(std::move(get), std::move(min), std::move(max)), set_(std::move(set)), step_(step), on_change_(std::move(on_change)) {}
+
+    const char* type() const override { return "slider"; }
+
+    float narrowWidth(bool) const override { return kSliderHeight + kSliderExtra; }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        float size = handleSize();
+        float left = std::round((rect.width - size) * ratio());
+        fill(list, style, left + size / 2);
+        Color color = look.color ? textColor(style, disabled) : accentColor(style, disabled);
+        if (!disabled && (pressed || hovered)) color = pressed ? pressShade(color) : hoverShade(color);
+        float x = rect.x + left;
+        float y = rect.y + (rect.height - size) / 2;
+        if (focused && !disabled) circle(list, x - 3, y - 3, size + 6, fade(accentColor(style, false), 0.4f));
+        circle(list, x, y, size, color);
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden) return nullptr;
+        float more = (handleSize() - rect.height) / 2;
+        return Rect{rect.x, rect.y - more, rect.width, rect.height + 2 * more}.contains(x, y) ? this : nullptr;
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    Rect caret() const override { return rect; }
+
+    void press(float x, float, int, bool) override { drag(x, 0); }
+
+    void drag(float x, float) override {
+        float size = handleSize();
+        float room = rect.width - size;
+        if (disabled || room <= 0) return;
+        change(min_() + (max_() - min_()) * std::clamp((x - rect.x - size / 2) / room, 0.f, 1.f));
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        double range = max_() - min_();
+        double step = range / 20;
+        if (std::abs(step) < step_) step = range < 0 ? -step_ : step_;
+        double now = min_() + range * ratio();
+        switch (e.key) {
+            case Key::Left:
+            case Key::Down: change(now - step); return true;
+            case Key::Right:
+            case Key::Up: change(now + step); return true;
+            case Key::Home: change(min_()); return true;
+            case Key::End: change(max_()); return true;
+            default: return false;
+        }
+    }
+
+private:
+    float handleSize() const { return rect.height + kSliderExtra; }
+
+    static void circle(DrawList& list, float x, float y, float size, Color color) {
+        float r = size / 2;
+        list.box(x, y, size, size, color, BoxShape{{r, r, r, r}, {0, 0, 0, 0}});
+    }
+
+    void change(double next) {
+        double min = min_();
+        double max = max_();
+        next = std::clamp(next, std::min(min, max), std::max(min, max));
+        double before = get_();
+        set_(next);
+        if (get_() != before && on_change_) on_change_();
+    }
+
+    std::function<void(double)> set_;
+    double step_;
+    std::function<void()> on_change_;
+};
+
 class Checkbox : public Node {
 public:
     Checkbox(std::string label, bool& value) : label_(std::move(label)), value_(value), shown_(value) {}
@@ -1253,6 +1385,8 @@ void Node::drawBorder(DrawList& list, const TextStyle& style, const Rect& area, 
 
 bool Node::focusable() const { return false; }
 
+bool Node::takesText() const { return false; }
+
 Rect Node::caret() const { return Rect{}; }
 
 void Node::press(float, float, int, bool) {}
@@ -1382,6 +1516,14 @@ void addChild(Node& parent, NodePtr child) {
 NodePtr button(std::string label, std::function<void()> on_click) { return std::make_unique<Button>(std::move(label), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
+    return std::make_unique<Slider>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
+}
+
+NodePtr makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
+    return std::make_unique<Progress>(std::move(get), std::move(min), std::move(max));
+}
 
 NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
 
@@ -1710,8 +1852,10 @@ void Ui::setFocus(Node* node) {
     if (focused_ && focused_->commit()) window_.clearComposition();
     if (node == focused_) return;
     if (focused_) focused_->focused = false;
-    if (node && !focused_) window_.startTextInput();
-    if (!node) window_.stopTextInput();
+    bool typed = focused_ && focused_->takesText();
+    bool types = node && node->takesText();
+    if (types && !typed) window_.startTextInput();
+    if (!types) window_.stopTextInput();
     focused_ = node;
     if (node) node->focused = true;
     dirty_ = true;
@@ -1912,7 +2056,7 @@ void Ui::paint() {
     dropLostFocus();
     animation_.active = false;
     layout();
-    if (focused_) {
+    if (focused_ && focused_->takesText()) {
         Rect c = focused_->caret();
         if (c.x != text_area_.x || c.y != text_area_.y || c.height != text_area_.height) {
             text_area_ = c;
@@ -1963,6 +2107,23 @@ void Ui::close() { closed_ = true; }
 
 const DrawList& Ui::drawList() const { return list_; }
 
+void Ui::every(int milliseconds, std::function<void()> function) {
+    if (!function) return;
+    double interval = std::max(1, milliseconds);
+    timers_.push_back({interval, steadyTime() + interval, std::move(function)});
+}
+
+void Ui::runTimers() {
+    double now = steadyTime();
+    for (std::size_t i = 0, count = timers_.size(); i < count && !closed_; ++i) {
+        if (now < timers_[i].next) continue;
+        timers_[i].next += timers_[i].interval;
+        if (timers_[i].next <= now) timers_[i].next = now + timers_[i].interval;
+        std::function<void()> function = timers_[i].function;
+        function();
+    }
+}
+
 void Ui::run() {
     if (!style_.font) {
         if (default_font_.loadDefault())
@@ -1973,6 +2134,7 @@ void Ui::run() {
     paint();
     double painted = steadyTime();
     double aim_end = 0;
+    for (Timer& timer : timers_) timer.next = painted + timer.interval;
     Event e;
     while (!closed_) {
         double now = steadyTime();
@@ -1983,6 +2145,10 @@ void Ui::run() {
             double check = std::max(0.0, watch_->next - now);
             wait = wait < 0 ? check : std::min(wait, check);
         }
+        for (const Timer& timer : timers_) {
+            double left = std::max(0.0, timer.next - now);
+            wait = wait < 0 ? left : std::min(wait, left);
+        }
         if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {
             handle(e);
             while (!closed_ && window_.pollEvent(e)) handle(e);
@@ -1992,6 +2158,8 @@ void Ui::run() {
         } else if (aiming_ && steadyTime() >= aim_end) {
             stopAiming();
         }
+        if (closed_) break;
+        runTimers();
         if (closed_) break;
         checkStyle();
         if (changed() || (animation_.active && steadyTime() >= painted + kFrameMs)) {
