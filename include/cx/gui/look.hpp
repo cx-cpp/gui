@@ -50,6 +50,7 @@ struct Look {
     Length font_size;
     Length stroke_width;
     std::optional<MarkShape> mark_shape;
+    std::optional<float> show_delay;
     std::optional<TextAlign> align;
     std::optional<bool> bold;
     std::optional<bool> wrap;

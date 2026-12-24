@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body"};
@@ -254,6 +254,7 @@ const char* const kBaseSheet =
     "dialog::close:hover { background: #f1f3f5; color: #1f2328; }"
     "dialog::close:active { background: #e3e6eb; }"
     "dialog::close:focus { outline: 2px solid accentcolor; outline-offset: 1px; }"
+    "tooltip { background: #1f2937; color: #ffffff; font-size: 13px; font-weight: normal; padding: 6px 8px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); max-width: 280px; show-delay: 500ms; }"
     "button { background: #f6f7f9; border: 1px solid #d0d4db; border-radius: 6px; padding: 5px 11px; }"
     "button:hover { background: #eceef2; }"
     "button:active { background: #e1e4e9; }"
@@ -905,6 +906,11 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (!parseLength(value, width, 0)) return nullptr;
         return [width](Look& l, bool) { l.stroke_width = width; };
     }
+    if (name == "show-delay") {
+        float ms = 0;
+        if (!parseTime(value, ms) || ms < 0) return nullptr;
+        return [ms](Look& l, bool) { l.show_delay = ms; };
+    }
     if (name == "mark-shape") {
         MarkShape shape{};
         if (!pick<MarkShape>(value,
@@ -1388,12 +1394,15 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "hover") on = (node.hovered || node.open) && !node.disabled;
         if (state == "active") on = node.pressed && !node.disabled;
         if (state == "focus") on = node.focused;
-        if (state == "disabled") on = node.disabled;
+        if (state == "disabled") on = node.disabled && std::string_view(node.type()) != "tooltip";
         if (state == "checked") on = node.checked();
         if (state == "root") on = at == 0;
         if (state == "placeholder") on = hint && at + 1 == path.size();
-        if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.front().get() == &node;
-        if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.back().get() == &node;
+        auto is = [&](const NodePtr& child) {
+            return child.get() == &node || (std::string_view(child->type()) == "tooltip" && !child->children.empty() && child->children.front().get() == &node);
+        };
+        if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.front());
+        if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.back());
         if (!on) return false;
     }
     return true;
@@ -1527,9 +1536,10 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         node.look.hint = look.color;
     }
     applyParts(node, path, *variables, clock);
-
+    bool see_through = std::string_view(node.type()) == "tooltip";
+    if (see_through) path.pop_back();
     for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
-    path.pop_back();
+    if (!see_through) path.pop_back();
 }
 
 }  // namespace cx::gui

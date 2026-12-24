@@ -2436,6 +2436,190 @@ private:
 
 void DialogClose::click() { owner_.dismiss(); }
 
+
+class TipBox : public Node {
+public:
+    const char* type() const override { return "tooltip"; }
+
+    void measure(const TextStyle& style) override {
+        style_ = style;
+        lines_.clear();
+        Edges pad = padding();
+        if (!hasFont(style) || text.empty()) {
+            rect.width = 0;
+            rect.height = 0;
+            return;
+        }
+        float most = resolve(layout.max_width, -1, 1e9f) - pad.left - pad.right;
+        lines_ = wrapLines(style, text, std::max(1.f, most));
+        float widest = 0;
+        for (const TextLine& line : lines_) widest = std::max(widest, line.width);
+        rect.width = resolve(layout.width, -1, widest + pad.left + pad.right);
+        rect.height = resolve(layout.height, -1, lineStep(style) * static_cast<float>(lines_.size()) + pad.top + pad.bottom);
+        rect.width = std::max(resolve(layout.min_width, -1, 0), rect.width);
+        rect.height = std::max(resolve(layout.min_height, -1, 0), rect.height);
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Edges pad = padding();
+        float step = lineStep(style);
+        float y = rect.y + pad.top + (step - textHeight(style)) / 2;
+        for (const TextLine& line : lines_) {
+            float room = std::max(0.f, rect.width - pad.left - pad.right - line.width);
+            if (!line.text.empty()) drawText(list, style, rect.x + pad.left + room * alignFactor(style.align), y, line.text, textColor(style, false));
+            y += step;
+        }
+    }
+
+    bool empty() const { return lines_.empty(); }
+
+    std::string text;
+
+private:
+    TextStyle style_;
+    std::vector<TextLine> lines_;
+};
+
+class Tooltip : public Node {
+public:
+    Tooltip(std::vector<LabelPart> parts, NodePtr widget) : parts_(std::move(parts)), shown_(text()) {
+        if (widget) addChild(*this, std::move(widget));
+    }
+
+    const char* type() const override { return "tooltip"; }
+
+    void syncParts() override {
+        box_.layout = layout;
+        box_.look = look;
+        layout = Layout{};
+        look = Look{};
+    }
+
+    Node* widget() const { return children.empty() ? nullptr : children.front().get(); }
+
+    bool stretches() const override { return widget() && widget()->stretches(); }
+
+    bool shrinks(bool vertical) const override { return widget() && widget()->shrinks(vertical); }
+
+    bool fitsParent() const override { return widget() && widget()->fitsParent(); }
+
+    float narrowWidth(bool broken) const override { return widget() ? (broken ? widget()->broken_width : widget()->narrow_width) : 0; }
+
+    float heightFor(float width) override { return widget() ? widget()->heightFor(width) : 0; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        style_ = style;
+        box_.text = text();
+        box_.prepare(style);
+        Node* child = widget();
+        bool shown = child && !child->layout.hidden;
+        rect.width = shown ? child->natural_width : 0;
+        rect.height = shown ? child->natural_height : 0;
+        if (child) {
+            layout.margin[0] = child->layout.margin[0];
+            layout.margin[1] = child->layout.margin[1];
+            layout.margin[2] = child->layout.margin[2];
+            layout.margin[3] = child->layout.margin[3];
+            layout.width = child->layout.width;
+            layout.height = child->layout.height;
+            layout.min_width = child->layout.min_width;
+            layout.max_width = child->layout.max_width;
+            layout.min_height = child->layout.min_height;
+            layout.max_height = child->layout.max_height;
+            layout.grow = child->layout.grow;
+            layout.shrink = child->layout.shrink;
+            layout.align_self = child->layout.align_self;
+            layout.hidden = child->layout.hidden;
+            layout.absolute = child->layout.absolute;
+            for (int i = 0; i < 4; ++i) layout.inset[i] = child->layout.inset[i];
+        }
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        if (Node* child = widget()) {
+            child->rect.width = rect.width;
+            child->rect.height = rect.height;
+            child->place(x, y);
+        }
+    }
+
+    float delay() const { return box_.look.show_delay.value_or(500); }
+
+    bool hasTip() const { return !box_.layout.hidden && !box_.empty(); }
+
+    void layoutTip(const Size& view) {
+        float w = box_.rect.width;
+        float h = box_.rect.height;
+        float vw = static_cast<float>(view.width);
+        float vh = static_cast<float>(view.height);
+        float x = rect.x + (rect.width - w) / 2;
+        float y = rect.y + rect.height + kTipGap;
+        if (y + h > vh && rect.y - kTipGap - h >= 0) y = rect.y - kTipGap - h;
+        x = std::max(0.f, std::min(x, vw - w));
+        box_.rect.x = std::round(x);
+        box_.rect.y = std::round(y);
+    }
+
+    void paintTip(DrawList& list, const TextStyle& start) const {
+        TextStyle own = style_;
+        own.animation = start.animation;
+        box_.draw(list, own);
+    }
+
+    const Rect& tipRect() const { return box_.rect; }
+
+    bool changed() const override { return text() != shown_ || Node::changed(); }
+
+    void synced() override {
+        shown_ = text();
+        Node::synced();
+    }
+
+private:
+    static constexpr float kTipGap = 4;
+
+    std::string text() const {
+        std::string line;
+        for (const LabelPart& part : parts_) line += part();
+        return line;
+    }
+
+    std::vector<LabelPart> parts_;
+    std::string shown_;
+    TipBox box_;
+    TextStyle style_;
+};
+
+Node* findTip(Node& node, float x, float y) {
+    if (node.layout.hidden) return nullptr;
+    Node* found = dynamic_cast<Tooltip*>(&node) && node.rect.contains(x, y) ? &node : nullptr;
+    if (node.shows(x, y))
+        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
+            if (Node* deeper = findTip(**it, x, y)) return deeper;
+    return found;
+}
+
+Node* tipOwning(Node& node, const Node* target) {
+    for (const NodePtr& child : node.children)
+        if (owns(*child, target)) {
+            Node* deeper = tipOwning(*child, target);
+            if (deeper) return deeper;
+            break;
+        }
+    return dynamic_cast<Tooltip*>(&node) && owns(node, target) ? &node : nullptr;
+}
+
+bool present(const Node& node, const Node* target) {
+    if (node.layout.hidden) return false;
+    if (&node == target) return true;
+    for (const NodePtr& child : node.children)
+        if (present(*child, target)) return true;
+    return false;
+}
+
 void collectDialogs(Node& node, std::vector<Node*>& out, bool blocked) {
     auto* dialog = dynamic_cast<Dialog*>(&node);
     if (dialog && !blocked) out.push_back(dialog);
@@ -2823,6 +3007,8 @@ NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, st
     return std::make_unique<Dialog>(open, std::move(title), std::move(content), std::move(on_close));
 }
 
+NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget) { return std::make_unique<Tooltip>(std::move(text), std::move(widget)); }
+
 NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
 
 NodePtr makeMenuBar() { return std::make_unique<MenuBar>(); }
@@ -3109,7 +3295,52 @@ void Ui::layout() {
     Rect area{0, below_title, static_cast<float>(view.width), std::max(0.f, static_cast<float>(view.height) - below_title)};
     for (Node* dialog : dialogs_) static_cast<Dialog*>(dialog)->layoutLayer(area);
     if (listOpen()) popup_->layoutOverlay(style_, view);
+    if (tip_) {
+        bool here = false;
+        if (dialogs_.empty())
+            here = present(*root_, tip_) || (title_ && present(*title_, tip_));
+        else
+            for (const NodePtr& child : dialogs_.back()->children) here = here || present(*child, tip_);
+        if (!here) {
+            tip_ = nullptr;
+            tip_open_ = false;
+        }
+    }
+    if (tipDue() && !popupOpen()) tip_open_ = true;
+    if (tip_open_ && (popupOpen() || !static_cast<Tooltip*>(tip_)->hasTip())) tip_open_ = false;
+    if (tip_open_) static_cast<Tooltip*>(tip_)->layoutTip(view);
 }
+
+Node* Ui::tipAt(float x, float y) {
+    if (popupOpen()) return nullptr;
+    if (title_ && !title_->layout.hidden && title_->rect.contains(x, y)) return findTip(*title_, x, y);
+    if (!dialogs_.empty()) {
+        for (const NodePtr& child : dialogs_.back()->children)
+            if (Node* found = findTip(*child, x, y)) return found;
+        return nullptr;
+    }
+    if (bar_ && bar_->rect.contains(x, y)) return nullptr;
+    return findTip(*root_, x, y);
+}
+
+void Ui::aimTip(Node* target) {
+    if (target == tip_) return;
+    bool instant = tip_open_;
+    if (tip_open_) dirty_ = true;
+    tip_ = target;
+    tip_open_ = false;
+    tip_blocked_ = false;
+    if (target) tip_due_ = clock_() + (instant ? 0 : static_cast<Tooltip*>(target)->delay());
+}
+
+void Ui::dropTip(bool block) {
+    if (tip_open_) dirty_ = true;
+    tip_open_ = false;
+    tip_blocked_ = block;
+    if (!block) tip_ = nullptr;
+}
+
+bool Ui::tipDue() const { return tip_ && !tip_open_ && !tip_blocked_ && clock_() >= tip_due_; }
 
 bool Ui::syncDialogs() {
     bool changed = false;
@@ -3350,6 +3581,9 @@ void Ui::handle(const Event& e) {
     if (e.type == EventType::MouseLeave) mouse_inside_ = false;
     if (e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp) hover(e.x, e.y, e.type == EventType::MouseMove);
     if (e.type == EventType::MouseMove && pressed_) pressed_->drag(e.x, e.y);
+    if (e.type == EventType::MouseMove && !pressed_) aimTip(tipAt(e.x, e.y));
+    if (e.type == EventType::MouseDown || e.type == EventType::MouseWheel || e.type == EventType::KeyDown) dropTip(true);
+    Node* focus_before = focused_;
     switch (e.type) {
         case EventType::Close:
             closed_ = true;
@@ -3361,6 +3595,7 @@ void Ui::handle(const Event& e) {
         case EventType::MouseLeave:
             aiming_ = false;
             setHover(nullptr);
+            aimTip(nullptr);
             break;
         case EventType::MouseDown:
             if (focused_ && focused_->commit()) window_.clearComposition();
@@ -3436,6 +3671,7 @@ void Ui::handle(const Event& e) {
         default:
             break;
     }
+    if (e.type == EventType::KeyDown && focused_ != focus_before) aimTip(focused_ ? tipOwning(*root_, focused_) : nullptr);
     if (pointer || e.type == EventType::MouseLeave) updateCursor();
 }
 
@@ -3467,6 +3703,7 @@ void Ui::updateCursor() {
 }
 
 bool Ui::changed() const {
+    if (tipDue()) return true;
     if (dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint())) return true;
     for (const Node* dialog : all_dialogs_)
         if (dialog->needsPaint()) return true;
@@ -3519,6 +3756,7 @@ void Ui::paint() {
         if (title_) title_->paintOverlay(list_, base);
     }
     if (bar_) bar_->paintOverlay(list_, base);
+    if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
     Color back = kBackground;
     std::optional<Color> own = content.look.background;
     if (start.animation) own = glideBackground(content, own.value_or(kBackground), animation_);
@@ -3579,6 +3817,10 @@ void Ui::run() {
         }
         for (const Timer& timer : timers_) {
             double left = std::max(0.0, timer.next - now);
+            wait = wait < 0 ? left : std::min(wait, left);
+        }
+        if (tip_ && !tip_open_ && !tip_blocked_) {
+            double left = std::max(0.0, tip_due_ - clock_());
             wait = wait < 0 ? left : std::min(wait, left);
         }
         if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {

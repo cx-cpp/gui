@@ -322,6 +322,19 @@ NodePtr dialog(bool& open, Args&&... args) {
     return makeDialog(open, std::move(title), std::move(std::get<body>(all)), std::move(on_close));
 }
 
+NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+NodePtr tooltip(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args) - 1;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
+    return makeTooltip(std::move(list), std::move(std::get<count>(all)));
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
@@ -423,6 +436,10 @@ private:
     bool syncDialogs();
     bool inDialog(const Node* node) const;
     Node* dialogOf(const Node* node) const;
+    Node* tipAt(float x, float y);
+    void aimTip(Node* target);
+    void dropTip(bool block);
+    bool tipDue() const;
     void revealFocus();
     void updateCursor();
     bool changed() const;
@@ -454,6 +471,10 @@ private:
     std::vector<Node*> dialogs_;
     std::vector<Node*> before_;
     std::vector<Node*> all_dialogs_;
+    Node* tip_ = nullptr;
+    double tip_due_ = 0;
+    bool tip_open_ = false;
+    bool tip_blocked_ = false;
     Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;
