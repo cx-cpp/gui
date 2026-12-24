@@ -302,6 +302,26 @@ NodePtr tabs(int& value, Args&&... args) {
     return makeTabs(value, std::move(pages), std::move(on_change));
 }
 
+NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr dialog(bool& open, Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args);
+    using Last = std::remove_cvref_t<std::tuple_element_t<count - 1, std::tuple<Args...>>>;
+    constexpr bool callback = !std::is_same_v<Last, NodePtr>;
+    static_assert(!callback || count >= 2, "dialog() takes a title, a widget and an optional function");
+    constexpr std::size_t body = callback ? (count >= 2 ? count - 2 : 0) : count - 1;
+    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "dialog() takes a title, a widget and an optional function");
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> title;
+    title.reserve(body);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (title.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
+    std::function<void()> on_close;
+    if constexpr (callback) on_close = std::function<void()>(std::get<count - 1>(std::move(all)));
+    return makeDialog(open, std::move(title), std::move(std::get<body>(all)), std::move(on_close));
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
@@ -400,6 +420,9 @@ private:
     void dropLostFocus();
     bool focusNext(bool backwards);
     bool switchTabs(bool backwards);
+    bool syncDialogs();
+    bool inDialog(const Node* node) const;
+    Node* dialogOf(const Node* node) const;
     void revealFocus();
     void updateCursor();
     bool changed() const;
@@ -428,6 +451,9 @@ private:
     Node* hovered_ = nullptr;
     Node* focused_ = nullptr;
     Node* popup_ = nullptr;
+    std::vector<Node*> dialogs_;
+    std::vector<Node*> before_;
+    std::vector<Node*> all_dialogs_;
     Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;

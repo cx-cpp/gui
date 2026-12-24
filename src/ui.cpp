@@ -2252,6 +2252,197 @@ void ListItem::press(float, float, int clicks, bool) {
 
 Node* ListItem::focusTarget() { return &owner_; }
 
+class Dialog;
+
+class DialogClose : public Part {
+public:
+    explicit DialogClose(Dialog& owner) : Part("close"), owner_(owner) {}
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void click() override;
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt || (e.key != Key::Space && e.key != Key::Enter)) return false;
+        if (!e.repeat) click();
+        return true;
+    }
+
+private:
+    Dialog& owner_;
+};
+
+class Dialog : public Node {
+public:
+    Dialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close)
+        : open_(open), title_parts_(std::move(title)), on_close_(std::move(on_close)), backdrop_("backdrop"), title_("title", false, Part::Kind::Text), close_(*this), body_("body") {
+        if (content) addChild(*this, std::move(content));
+        parts = {&backdrop_, &title_, &close_, &body_};
+        shown_open_ = open;
+        shown_title_ = titleText();
+    }
+
+    const char* type() const override { return "dialog"; }
+
+    bool isOpen() const { return open_ && isEnabled(); }
+
+    void dismiss() { open_ = false; }
+
+    void closed() {
+        if (on_close_) on_close_();
+    }
+
+    Node* closeButton() { return close_.shown() && !close_.disabled ? &close_ : nullptr; }
+
+    bool owns(const Node* target) const {
+        if (target == &close_) return close_.shown();
+        for (const NodePtr& child : children)
+            if (reachable(*child, target)) return true;
+        return false;
+    }
+
+    void paintBox(DrawList&, const TextStyle&) const override {}
+
+    Node* hit(float, float) override { return nullptr; }
+
+    bool reveal(const Node*) override { return false; }
+
+    bool revealInside(const Node* target) {
+        for (const NodePtr& child : children)
+            if (child->reveal(target)) return true;
+        return false;
+    }
+
+    void measure(const TextStyle& style) override {
+        style_ = style;
+        Node::measure(style);
+        title_.text = titleText();
+        backdrop_.prepare(style);
+        title_.prepare(style);
+        close_.prepare(style);
+        body_.prepare(style);
+        rect.width = 0;
+        rect.height = 0;
+        layout.hidden = true;
+    }
+
+    void place(float, float) override {}
+
+    void layoutLayer(const Rect& area) {
+        backdrop_.at(area.x, area.y, area.width, area.height);
+        Edges pad = padding();
+        Node* body = content();
+        Edges tm = title_.margins();
+        Edges cm = close_.margins();
+        Edges bm = body_.margins();
+        Edges bp = body_.padding();
+        bool titled = title_.shown();
+        bool closable = close_.shown();
+        float title_w = titled ? title_.outerWidth(title_.textWidth(style_)) : 0;
+        float title_h = titled ? title_.outerHeight(title_.textHeight(style_)) : 0;
+        float close_w = closable ? close_.outerWidth(0) : 0;
+        float close_h = closable ? close_.outerHeight(0) : 0;
+        float row_w = (titled ? title_w + tm.left + tm.right : 0) + (closable ? close_w + cm.left + cm.right : 0);
+        float row_h = std::max(titled ? title_h + tm.top + tm.bottom : 0, closable ? close_h + cm.top + cm.bottom : 0);
+        float natural = body ? body->resolve(body->layout.width, -1, body->natural_width) : 0;
+        float wide = std::max(row_w, body_.outerWidth(natural + bp.left + bp.right - bp.left - bp.right) + bm.left + bm.right);
+        float width = resolve(layout.width, area.width, wide + pad.left + pad.right);
+        width = std::max(resolve(layout.min_width, area.width, 0), std::min(width, resolve(layout.max_width, area.width, kHugeSize)));
+        float inside = std::max(0.f, width - pad.left - pad.right);
+        float body_w = std::max(0.f, inside - bm.left - bm.right);
+        float content_w = std::max(0.f, body_w - bp.left - bp.right);
+        float child_w = body ? body->resolve(body->layout.width, content_w, body->stretches() ? content_w : std::min(content_w, body->natural_width)) : 0;
+        float content_h = body ? body->heightFor(child_w) : 0;
+        float tall = row_h + body_.outerHeight(content_h) + bm.top + bm.bottom + pad.top + pad.bottom;
+        float height = resolve(layout.height, area.height, tall);
+        height = std::max(resolve(layout.min_height, area.height, 0), std::min(height, resolve(layout.max_height, area.height, kHugeSize)));
+        rect = Rect{std::round(area.x + std::max(0.f, (area.width - width) / 2)), std::round(area.y + std::max(0.f, (area.height - height) / 2)), width, height};
+        float top = rect.y + pad.top;
+        float left = rect.x + pad.left;
+        float right = rect.x + rect.width - pad.right;
+        if (closable) close_.at(std::round(right - cm.right - close_w), std::round(top + cm.top + (row_h - cm.top - cm.bottom - close_h) / 2), close_w, close_h);
+        if (titled) {
+            float room = std::max(0.f, right - left - tm.left - tm.right - (closable ? close_w + cm.left + cm.right : 0));
+            title_.at(std::round(left + tm.left), std::round(top + tm.top + (row_h - tm.top - tm.bottom - title_h) / 2), std::min(title_w, room), title_h);
+        }
+        float by = top + row_h + bm.top;
+        float bh = std::max(0.f, rect.y + rect.height - pad.bottom - bm.bottom - by);
+        body_.at(left + bm.left, std::round(by), body_w, bh);
+        if (!body) return;
+        Rect in = body_.inner();
+        body->rect.width = child_w;
+        body->rect.height = body->stretches() ? std::max(content_h, in.height) : content_h;
+        body->place(std::round(in.x), std::round(in.y));
+    }
+
+    void paintLayer(DrawList& list, const TextStyle& start) const {
+        TextStyle own = style_;
+        own.animation = start.animation;
+        backdrop_.draw(list, own);
+        Node::paintBox(list, own);
+        title_.draw(list, own);
+        close_.draw(list, own);
+        body_.draw(list, own);
+        if (Node* body = content()) body->draw(list, own);
+    }
+
+    Node* hitLayer(float x, float y) {
+        if (!rect.contains(x, y)) return nullptr;
+        if (close_.shown() && !close_.disabled && close_.rect.contains(x, y)) return &close_;
+        if (Node* body = content())
+            if (Node* found = body->hit(x, y)) return found;
+        return nullptr;
+    }
+
+    bool wheelLayer(float x, float y, float amount) {
+        Node* body = content();
+        return body && rect.contains(x, y) && body->wheel(x, y, amount);
+    }
+
+    void syncParts() override { close_.disabled = disabled; }
+
+    bool changed() const override { return open_ != shown_open_ || (open_ && (titleText() != shown_title_ || Node::changed())); }
+
+    void synced() override {
+        shown_open_ = open_;
+        shown_title_ = titleText();
+        Node::synced();
+    }
+
+private:
+    static constexpr float kHugeSize = 1e9f;
+
+    Node* content() const { return children.empty() || children.front()->layout.hidden ? nullptr : children.front().get(); }
+
+    std::string titleText() const {
+        std::string line;
+        for (const LabelPart& part : title_parts_) line += part();
+        return line;
+    }
+
+    bool& open_;
+    std::vector<LabelPart> title_parts_;
+    std::function<void()> on_close_;
+    Part backdrop_;
+    Part title_;
+    DialogClose close_;
+    Part body_;
+    TextStyle style_;
+    bool shown_open_ = false;
+    std::string shown_title_;
+};
+
+void DialogClose::click() { owner_.dismiss(); }
+
+void collectDialogs(Node& node, std::vector<Node*>& out, bool blocked) {
+    auto* dialog = dynamic_cast<Dialog*>(&node);
+    if (dialog && !blocked) out.push_back(dialog);
+    bool inner = blocked || (dialog && !dialog->isOpen());
+    for (const NodePtr& child : node.children) collectDialogs(*child, out, inner);
+}
+
 }  // namespace
 
 Node::Node() = default;
@@ -2628,6 +2819,10 @@ NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::fun
     return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
 }
 
+NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
+    return std::make_unique<Dialog>(open, std::move(title), std::move(content), std::move(on_close));
+}
+
 NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
 
 NodePtr makeMenuBar() { return std::make_unique<MenuBar>(); }
@@ -2895,6 +3090,7 @@ void Ui::layout() {
         title_->place(0, 0);
         top = title_->rect.height;
     }
+    float below_title = top;
     if (bar_) {
         bar_->prepare(base);
         bar_->place(0, top);
@@ -2906,13 +3102,75 @@ void Ui::layout() {
     page.setView(static_cast<float>(view.width), static_cast<float>(view.height) - top);
     page.measure(style_);
     page.place(0, top);
+    if (syncDialogs()) {
+        layout();
+        return;
+    }
+    Rect area{0, below_title, static_cast<float>(view.width), std::max(0.f, static_cast<float>(view.height) - below_title)};
+    for (Node* dialog : dialogs_) static_cast<Dialog*>(dialog)->layoutLayer(area);
     if (listOpen()) popup_->layoutOverlay(style_, view);
 }
+
+bool Ui::syncDialogs() {
+    bool changed = false;
+    std::vector<Node*> all;
+    collectDialogs(*root_, all, false);
+    all_dialogs_ = all;
+    for (std::size_t i = dialogs_.size(); i-- > 0;) {
+        auto* dialog = static_cast<Dialog*>(dialogs_[i]);
+        bool alive = std::find(all.begin(), all.end(), dialog) != all.end();
+        if (alive && dialog->isOpen()) continue;
+        Node* back = before_[i];
+        bool held = focused_ && alive && dialog->owns(focused_);
+        dialogs_.erase(dialogs_.begin() + static_cast<std::ptrdiff_t>(i));
+        before_.erase(before_.begin() + static_cast<std::ptrdiff_t>(i));
+        if (held || !focused_) setFocus(back && (reachable(*root_, back) || inDialog(back)) ? back : nullptr);
+        if (pressed_ && alive && dialog->owns(pressed_)) {
+            pressed_->pressed = false;
+            pressed_ = nullptr;
+        }
+        if (alive) dialog->closed();
+        dirty_ = true;
+        changed = true;
+    }
+    for (Node* node : all) {
+        auto* dialog = static_cast<Dialog*>(node);
+        if (!dialog->isOpen() || std::find(dialogs_.begin(), dialogs_.end(), node) != dialogs_.end()) continue;
+        closePopups();
+        aiming_ = false;
+        if (pressed_) {
+            pressed_->pressed = false;
+            pressed_ = nullptr;
+        }
+        dialogs_.push_back(node);
+        before_.push_back(focused_);
+        std::vector<Node*> nodes;
+        for (const NodePtr& child : dialog->children) collectFocusable(*child, nodes, false);
+        Node* first = nodes.empty() ? dialog->closeButton() : nodes.front();
+        setFocus(first);
+        if (first) first->selectAll();
+        dirty_ = true;
+        changed = true;
+    }
+    return changed;
+}
+
+Node* Ui::dialogOf(const Node* node) const {
+    for (auto it = dialogs_.rbegin(); it != dialogs_.rend(); ++it)
+        if (static_cast<Dialog*>(*it)->owns(node)) return *it;
+    return nullptr;
+}
+
+bool Ui::inDialog(const Node* node) const { return dialogOf(node) != nullptr; }
 
 Node* Ui::pick(float x, float y) {
     if (listOpen()) {
         if (popup_->overlayContains(x, y)) return popup_->hitOverlay(x, y);
         return popup_->rect.contains(x, y) ? popup_ : nullptr;
+    }
+    if (!dialogs_.empty()) {
+        if (title_ && title_->rect.contains(x, y)) return title_->hit(x, y);
+        return static_cast<Dialog*>(dialogs_.back())->hitLayer(x, y);
     }
     if (bar_) {
         if (Node* found = bar_->hitOverlay(x, y)) return found;
@@ -2974,13 +3232,19 @@ void Ui::setFocus(Node* node) {
 }
 
 void Ui::dropLostFocus() {
-    if (focused_ && !reachable(*root_, focused_) && !(title_ && reachable(*title_, focused_))) setFocus(nullptr);
+    if (focused_ && !reachable(*root_, focused_) && !(title_ && reachable(*title_, focused_)) && !inDialog(focused_)) setFocus(nullptr);
 }
 
 bool Ui::focusNext(bool backwards) {
     std::vector<Node*> nodes;
-    if (title_) collectFocusable(*title_, nodes, true);
-    collectFocusable(*root_, nodes, false);
+    if (!dialogs_.empty()) {
+        auto* dialog = static_cast<Dialog*>(dialogs_.back());
+        for (const NodePtr& child : dialog->children) collectFocusable(*child, nodes, false);
+        if (Node* close = dialog->closeButton()) nodes.push_back(close);
+    } else {
+        if (title_) collectFocusable(*title_, nodes, true);
+        collectFocusable(*root_, nodes, false);
+    }
     if (nodes.empty()) return false;
     std::size_t count = nodes.size();
     std::size_t at = static_cast<std::size_t>(std::find(nodes.begin(), nodes.end(), focused_) - nodes.begin());
@@ -2997,7 +3261,10 @@ bool Ui::focusNext(bool backwards) {
 
 bool Ui::switchTabs(bool backwards) {
     std::vector<Tabs*> all;
-    collectTabs(*root_, all);
+    if (dialogs_.empty())
+        collectTabs(*root_, all);
+    else
+        for (const NodePtr& child : dialogs_.back()->children) collectTabs(*child, all);
     if (all.empty()) return false;
     Tabs* tabs = all.front();
     for (Tabs* each : all)
@@ -3014,7 +3281,8 @@ bool Ui::switchTabs(bool backwards) {
 void Ui::revealFocus() {
     if (!focused_) return;
     layout();
-    for (int i = 0; i < 16 && root_->reveal(focused_); ++i) layout();
+    auto* dialog = static_cast<Dialog*>(dialogOf(focused_));
+    for (int i = 0; i < 16 && (dialog ? dialog->revealInside(focused_) : root_->reveal(focused_)); ++i) layout();
 }
 
 bool Ui::popupOpen() const { return (bar_ && bar_->hasOpenPopup()) || listOpen(); }
@@ -3071,6 +3339,11 @@ void Ui::stopAiming() {
 }
 
 void Ui::handle(const Event& e) {
+    for (Node* node : all_dialogs_)
+        if (static_cast<Dialog*>(node)->isOpen() != (std::find(dialogs_.begin(), dialogs_.end(), node) != dialogs_.end())) {
+            layout();
+            break;
+        }
     dropLostFocus();
     bool pointer = e.type == EventType::MouseMove || e.type == EventType::MouseDown || e.type == EventType::MouseUp;
     if (pointer) mouse_inside_ = true;
@@ -3107,7 +3380,7 @@ void Ui::handle(const Event& e) {
                 } else if (bar_ && bar_->hasOpenPopup() && !bar_->overlayContains(e.x, e.y)) {
                     bar_->closePopups();
                     dirty_ = true;
-                } else if (!popupOpen()) {
+                } else if (!popupOpen() && dialogs_.empty()) {
                     setFocus(nullptr);
                 }
             }
@@ -3117,6 +3390,10 @@ void Ui::handle(const Event& e) {
                 closePopups();
                 aiming_ = false;
                 dirty_ = true;
+            } else if (e.key == Key::Escape && !dialogs_.empty()) {
+                static_cast<Dialog*>(dialogs_.back())->dismiss();
+                layout();
+                dirty_ = true;
             } else if (e.key == Key::Tab && e.ctrl && !e.alt && !popupOpen() && switchTabs(e.shift)) {
                 break;
             } else if (focused_ && (listOpen() ? focused_ == popup_ : !popupOpen()) && focused_->key(e, window_)) {
@@ -3125,7 +3402,7 @@ void Ui::handle(const Event& e) {
                 revealFocus();
             } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {
                 break;
-            } else if (Node* node = bar_ && !e.repeat ? bar_->findShortcut(e) : nullptr) {
+            } else if (Node* node = bar_ && !e.repeat && dialogs_.empty() ? bar_->findShortcut(e) : nullptr) {
                 activate(node, true);
                 aiming_ = false;
                 dirty_ = true;
@@ -3141,7 +3418,8 @@ void Ui::handle(const Event& e) {
             }
             break;
         case EventType::MouseWheel:
-            if (listOpen() ? popup_->wheel(e.x, e.y, -e.dy * kScrollStep) : !popupOpen() && root_->wheel(e.x, e.y, -e.dy * kScrollStep)) {
+            if (float amount = -e.dy * kScrollStep;
+                listOpen() ? popup_->wheel(e.x, e.y, amount) : !dialogs_.empty() ? static_cast<Dialog*>(dialogs_.back())->wheelLayer(e.x, e.y, amount) : !popupOpen() && root_->wheel(e.x, e.y, amount)) {
                 layout();
                 if (!pressed_) hover(e.x, e.y, false);
             }
@@ -3168,7 +3446,9 @@ void Ui::updateCursor() {
         const Node* menu = listOpen() ? popup_->hitOverlay(mouse_x_, mouse_y_) : bar_ ? bar_->hitOverlay(mouse_x_, mouse_y_) : nullptr;
         if (menu)
             path.push_back(menu);
-        else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
+        else if (!dialogs_.empty() && !(title_ && title_->rect.contains(mouse_x_, mouse_y_))) {
+            if (Node* node = pick(mouse_x_, mouse_y_)) path.push_back(node);
+        } else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
             findPath(*bar_, mouse_x_, mouse_y_, path);
         else if (title_ && title_->rect.contains(mouse_x_, mouse_y_))
             findPath(*title_, mouse_x_, mouse_y_, path);
@@ -3186,7 +3466,12 @@ void Ui::updateCursor() {
     window_.setCursor(next);
 }
 
-bool Ui::changed() const { return dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint()); }
+bool Ui::changed() const {
+    if (dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint())) return true;
+    for (const Node* dialog : all_dialogs_)
+        if (dialog->needsPaint()) return true;
+    return false;
+}
 
 bool Ui::needsRedraw() const { return animation_.active || changed(); }
 
@@ -3228,6 +3513,7 @@ void Ui::paint() {
     root_->paint(list_, start);
     if (title_) title_->draw(list_, base);
     if (bar_) bar_->draw(list_, base);
+    for (const Node* dialog : dialogs_) static_cast<const Dialog*>(dialog)->paintLayer(list_, start);
     if (listOpen()) {
         root_->paintOverlay(list_, start);
         if (title_) title_->paintOverlay(list_, base);

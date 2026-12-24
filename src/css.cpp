@@ -186,17 +186,17 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
-const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
         {"radio", " box dot label "},     {"checkbox", " box mark label "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
         {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "},         {"textarea", " caret selection "},
-        {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}};
+        {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
     for (const auto& [owner, list] : owners)
         if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
     return type.empty();
@@ -247,6 +247,13 @@ const char* const kBaseSheet =
     "listitem:hover { background: #f1f3f5; }"
     "listitem:checked { background: accentcolor; color: #ffffff; }"
     "listitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
+    "dialog { background: #ffffff; border-radius: 8px; padding: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }"
+    "dialog::backdrop { background: rgba(0, 0, 0, 0.35); }"
+    "dialog::title { font-weight: bold; font-size: 17px; margin-bottom: 12px; }"
+    "dialog::close { width: 24px; height: 24px; padding: 6px; margin-left: 12px; margin-bottom: 12px; mark-shape: cross; stroke-width: 1.5px; color: #6b7280; border-radius: 4px; }"
+    "dialog::close:hover { background: #f1f3f5; color: #1f2328; }"
+    "dialog::close:active { background: #e3e6eb; }"
+    "dialog::close:focus { outline: 2px solid accentcolor; outline-offset: 1px; }"
     "button { background: #f6f7f9; border: 1px solid #d0d4db; border-radius: 6px; padding: 5px 11px; }"
     "button:hover { background: #eceef2; }"
     "button:active { background: #e1e4e9; }"
@@ -902,7 +909,7 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         MarkShape shape{};
         if (!pick<MarkShape>(value,
                              {{"none", MarkShape::None}, {"check", MarkShape::Check}, {"dash", MarkShape::Dash}, {"dot", MarkShape::Dot}, {"chevron-down", MarkShape::ChevronDown},
-                              {"chevron-right", MarkShape::ChevronRight}, {"triangle", MarkShape::Triangle}},
+                              {"chevron-right", MarkShape::ChevronRight}, {"triangle", MarkShape::Triangle}, {"cross", MarkShape::Cross}},
                              shape))
             return nullptr;
         return [shape](Look& l, bool) { l.mark_shape = shape; };
@@ -1454,6 +1461,7 @@ void StyleSheet::cascade(const std::vector<const Rule*>& found, Layout& layout, 
 void StyleSheet::applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock) {
     for (Node* part : node.parts) {
         part->disabled = node.disabled;
+        if (part->clickable()) continue;
         part->hovered = node.hovered;
         part->pressed = node.pressed;
         part->focused = node.focused;

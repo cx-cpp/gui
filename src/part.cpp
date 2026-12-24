@@ -53,6 +53,7 @@ ImagePtr shapeIcon(MarkShape shape, float width, float height, float stroke, Col
     if (shape == MarkShape::Dash) lines = {{p, H / 2, W - p, H / 2}};
     if (shape == MarkShape::ChevronDown) lines = {{p, p, W / 2, H - p}, {W / 2, H - p, W - p, p}};
     if (shape == MarkShape::ChevronRight) lines = {{p, p, W - p, H / 2}, {W - p, H / 2, p, H - p}};
+    if (shape == MarkShape::Cross) lines = {{p, p, W - p, H - p}, {W - p, p, p, H - p}};
     Image icon;
     icon.id = nextImageId();
     icon.width = w;

@@ -131,6 +131,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME radio COMMAND cx_gui_test_radio)
   set_tests_properties(radio PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
+  add_executable(cx_gui_test_dialog tests/test_dialog.cpp)
+  target_link_libraries(cx_gui_test_dialog PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME dialog COMMAND cx_gui_test_dialog)
+  set_tests_properties(dialog PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
   add_executable(cx_gui_test_list tests/test_list.cpp)
   target_link_libraries(cx_gui_test_list PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME list COMMAND cx_gui_test_list)
