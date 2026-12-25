@@ -74,6 +74,8 @@ public:
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
     NodePtr&& collapsible(Pane pane, bool& collapsed) &&;
+    NodePtr&& closable(std::function<void()> on_close) &&;
+    NodePtr&& dirty(bool& flag) &&;
     template <class... Parts>
     NodePtr&& tooltip(Parts&&... parts) &&;
 };
@@ -183,6 +185,8 @@ public:
     virtual void setIcon(NodePtr icon);
     virtual void setPaneMin(float first, float second);
     virtual void setCollapsible(Pane pane, bool* collapsed);
+    virtual void setClosable(std::function<void()> on_close);
+    virtual void setDirty(bool* flag);
 };
 
 }  // namespace detail
@@ -364,6 +368,14 @@ namespace detail {
 NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content);
 NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content);
 NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change);
+
+struct TabSource {
+    std::function<std::size_t()> size;
+    std::function<const void*()> data;
+    std::function<NodePtr(std::size_t)> make;
+};
+
+NodePtr makeTabs(int& value, TabSource source, std::function<void()> on_change);
 }  // namespace detail
 
 template <class... Args>
@@ -381,7 +393,7 @@ NodePtr tab(Args&&... args) {
 }
 
 template <class... Args>
-    requires(sizeof...(Args) >= 1)
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<0, std::tuple<Args...>>>, NodePtr>)
 NodePtr tabs(int& value, Args&&... args) {
     using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
     constexpr bool callback = !std::is_same_v<Last, NodePtr>;
@@ -396,6 +408,16 @@ NodePtr tabs(int& value, Args&&... args) {
     std::function<void()> on_change;
     if constexpr (callback) on_change = std::function<void()>(std::get<count>(std::move(all)));
     return detail::makeTabs(value, std::move(pages), std::move(on_change));
+}
+
+template <class T, class Make>
+    requires std::is_convertible_v<std::invoke_result_t<Make&, T&>, NodePtr>
+NodePtr tabs(int& value, std::vector<T>& items, Make make, std::function<void()> on_change = {}) {
+    detail::TabSource source;
+    source.size = [&items] { return items.size(); };
+    source.data = [&items] { return static_cast<const void*>(items.data()); };
+    source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
+    return detail::makeTabs(value, std::move(source), std::move(on_change));
 }
 
 namespace detail {
@@ -641,6 +663,7 @@ private:
     bool focusNext(bool backwards);
     bool switchTabs(bool backwards);
     bool syncDialogs();
+    bool syncTabs(bool run_pending);
     bool inDialog(const detail::Node* node) const;
     detail::Node* dialogOf(const detail::Node* node) const;
     detail::Node* tipAt(float x, float y);
