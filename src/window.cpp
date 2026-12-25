@@ -25,6 +25,7 @@ Key toKey(SDL_Keycode k) {
     if (k >= SDLK_A && k <= SDLK_Z) return offset(SDLK_A, Key::A);
     if (k >= SDLK_0 && k <= SDLK_9) return offset(SDLK_0, Key::Num0);
     if (k >= SDLK_F1 && k <= SDLK_F12) return offset(SDLK_F1, Key::F1);
+    if (k == SDLK_APPLICATION) return Key::Menu;
     switch (k) {
         case SDLK_ESCAPE: return Key::Escape;
         case SDLK_RETURN:

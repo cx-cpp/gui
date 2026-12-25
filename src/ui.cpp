@@ -1416,6 +1416,8 @@ class Menu : public Entry {
 public:
     explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") { parts = {&popup_, &arrow_}; }
 
+    bool context = false;
+
     const char* alias() const override { return nested_ ? "item" : ""; }
 
     void measure(const TextStyle& style) override {
@@ -1538,6 +1540,7 @@ public:
             }
             if (y + height + m.bottom > view_height) y = std::max(0.f, view_height - height - m.bottom);
         }
+        if (context && y + height + m.bottom > view_height) y = rect.y - height - m.bottom >= 0 ? rect.y - height - m.bottom : std::max(0.f, view_height - height - m.bottom);
         if (x + width + m.right > view_width) x = std::max(0.f, view_width - width - m.right);
         panel_ = Rect{x, y, width, height};
         popup_.rect = panel_;
@@ -2480,19 +2483,10 @@ private:
     std::vector<TextLine> lines_;
 };
 
-class Tooltip : public Node {
+class Wrapper : public Node {
 public:
-    Tooltip(std::vector<LabelPart> parts, NodePtr widget) : parts_(std::move(parts)), shown_(text()) {
+    explicit Wrapper(NodePtr widget) {
         if (widget) addChild(*this, std::move(widget));
-    }
-
-    const char* type() const override { return "tooltip"; }
-
-    void syncParts() override {
-        box_.layout = layout;
-        box_.look = look;
-        layout = Layout{};
-        look = Look{};
     }
 
     Node* widget() const { return children.empty() ? nullptr : children.front().get(); }
@@ -2509,31 +2503,11 @@ public:
 
     void measure(const TextStyle& style) override {
         Node::measure(style);
-        style_ = style;
-        box_.text = text();
-        box_.prepare(style);
         Node* child = widget();
         bool shown = child && !child->layout.hidden;
         rect.width = shown ? child->natural_width : 0;
         rect.height = shown ? child->natural_height : 0;
-        if (child) {
-            layout.margin[0] = child->layout.margin[0];
-            layout.margin[1] = child->layout.margin[1];
-            layout.margin[2] = child->layout.margin[2];
-            layout.margin[3] = child->layout.margin[3];
-            layout.width = child->layout.width;
-            layout.height = child->layout.height;
-            layout.min_width = child->layout.min_width;
-            layout.max_width = child->layout.max_width;
-            layout.min_height = child->layout.min_height;
-            layout.max_height = child->layout.max_height;
-            layout.grow = child->layout.grow;
-            layout.shrink = child->layout.shrink;
-            layout.align_self = child->layout.align_self;
-            layout.hidden = child->layout.hidden;
-            layout.absolute = child->layout.absolute;
-            for (int i = 0; i < 4; ++i) layout.inset[i] = child->layout.inset[i];
-        }
+        if (child) layout = child->layout;
     }
 
     void place(float x, float y) override {
@@ -2544,6 +2518,50 @@ public:
             child->rect.height = rect.height;
             child->place(x, y);
         }
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (Node* child = widget()) child->draw(list, style);
+    }
+
+    Node* hit(float x, float y) override {
+        Node* child = widget();
+        return isEnabled() && !layout.hidden && child ? child->hit(x, y) : nullptr;
+    }
+
+    void layoutOverlay(const TextStyle& style, const Size& viewport) override {
+        if (Node* child = widget()) child->layoutOverlay(style, viewport);
+    }
+
+    void paintOverlay(DrawList& list, const TextStyle& style) const override {
+        if (Node* child = widget()) child->paintOverlay(list, styled(style));
+    }
+
+    Node* hitOverlay(float x, float y) override { return widget() ? widget()->hitOverlay(x, y) : nullptr; }
+
+    bool overlayContains(float x, float y) const override { return widget() && widget()->overlayContains(x, y); }
+
+    bool hasOpenPopup() const override { return widget() && widget()->hasOpenPopup(); }
+};
+
+class Tooltip : public Wrapper {
+public:
+    Tooltip(std::vector<LabelPart> parts, NodePtr widget) : Wrapper(std::move(widget)), parts_(std::move(parts)), shown_(text()) {}
+
+    const char* type() const override { return "tooltip"; }
+
+    void syncParts() override {
+        box_.layout = layout;
+        box_.look = look;
+        layout = Layout{};
+        look = Look{};
+    }
+
+    void measure(const TextStyle& style) override {
+        Wrapper::measure(style);
+        style_ = style;
+        box_.text = text();
+        box_.prepare(style);
     }
 
     float delay() const { return box_.look.show_delay.value_or(500); }
@@ -2593,31 +2611,85 @@ private:
     TextStyle style_;
 };
 
-Node* findTip(Node& node, float x, float y) {
-    if (node.layout.hidden) return nullptr;
-    Node* found = dynamic_cast<Tooltip*>(&node) && node.rect.contains(x, y) ? &node : nullptr;
-    if (node.shows(x, y))
-        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
-            if (Node* deeper = findTip(**it, x, y)) return deeper;
-    return found;
-}
-
-Node* tipOwning(Node& node, const Node* target) {
-    for (const NodePtr& child : node.children)
-        if (owns(*child, target)) {
-            Node* deeper = tipOwning(*child, target);
-            if (deeper) return deeper;
-            break;
-        }
-    return dynamic_cast<Tooltip*>(&node) && owns(node, target) ? &node : nullptr;
-}
-
 bool present(const Node& node, const Node* target) {
     if (node.layout.hidden) return false;
     if (&node == target) return true;
     for (const NodePtr& child : node.children)
         if (present(*child, target)) return true;
     return false;
+}
+
+
+class ContextMenu : public Wrapper {
+public:
+    ContextMenu(NodePtr widget, std::vector<NodePtr> entries) : Wrapper(std::move(widget)) {
+        auto menu = std::make_unique<Menu>(std::string());
+        menu->context = true;
+        menu_ = menu.get();
+        for (NodePtr& entry : entries) addChild(*menu, std::move(entry));
+        addChild(*this, std::move(menu));
+    }
+
+    const char* type() const override { return "contextmenu"; }
+
+    void syncParts() override {
+        layout = Layout{};
+        look = Look{};
+    }
+
+    Menu* menu() const { return menu_; }
+
+    void openAt(float x, float y) {
+        anchor_x_ = std::round(x);
+        anchor_y_ = std::round(y);
+        menu_->openPopup();
+        open = true;
+    }
+
+    bool opensPopup() const override { return true; }
+
+    void layoutOverlay(const TextStyle& style, const Size& viewport) override {
+        menu_->rect = Rect{anchor_x_, anchor_y_, 0, 0};
+        Node::layoutOverlay(style, viewport);
+    }
+
+    void paintOverlay(DrawList& list, const TextStyle& style) const override { Node::paintOverlay(list, style); }
+
+    Node* hitOverlay(float x, float y) override { return open ? menu_->hitOverlay(x, y) : Wrapper::hitOverlay(x, y); }
+
+    bool overlayContains(float x, float y) const override { return open ? menu_->overlayContains(x, y) : Wrapper::overlayContains(x, y); }
+
+    bool hasOpenPopup() const override { return open || Wrapper::hasOpenPopup(); }
+
+    void closePopups() override {
+        open = false;
+        Node::closePopups();
+    }
+
+private:
+    Menu* menu_ = nullptr;
+    float anchor_x_ = 0;
+    float anchor_y_ = 0;
+};
+
+Node* findWrapper(Node& node, float x, float y, bool tips) {
+    if (node.layout.hidden || (!tips && !node.isEnabled())) return nullptr;
+    bool kind = tips ? dynamic_cast<Tooltip*>(&node) != nullptr : dynamic_cast<ContextMenu*>(&node) != nullptr;
+    Node* found = kind && node.rect.contains(x, y) ? &node : nullptr;
+    if (node.shows(x, y))
+        for (auto it = node.children.rbegin(); it != node.children.rend(); ++it)
+            if (Node* deeper = findWrapper(**it, x, y, tips)) return deeper;
+    return found;
+}
+
+Node* wrapperOwning(Node& node, const Node* target, bool tips) {
+    for (const NodePtr& child : node.children)
+        if (owns(*child, target)) {
+            if (Node* deeper = wrapperOwning(*child, target, tips)) return deeper;
+            break;
+        }
+    bool kind = tips ? dynamic_cast<Tooltip*>(&node) != nullptr : dynamic_cast<ContextMenu*>(&node) != nullptr;
+    return kind && owns(node, target) ? &node : nullptr;
 }
 
 void collectDialogs(Node& node, std::vector<Node*>& out, bool blocked) {
@@ -2960,6 +3032,8 @@ NodePtr makeRow() { return std::make_unique<Box>("row", true); }
 void addChild(Node& parent, NodePtr child) {
     if (child) parent.children.push_back(std::move(child));
 }
+
+NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
 
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
@@ -3313,14 +3387,52 @@ void Ui::layout() {
 
 Node* Ui::tipAt(float x, float y) {
     if (popupOpen()) return nullptr;
-    if (title_ && !title_->layout.hidden && title_->rect.contains(x, y)) return findTip(*title_, x, y);
+    if (title_ && !title_->layout.hidden && title_->rect.contains(x, y)) return findWrapper(*title_, x, y, true);
     if (!dialogs_.empty()) {
         for (const NodePtr& child : dialogs_.back()->children)
-            if (Node* found = findTip(*child, x, y)) return found;
+            if (Node* found = findWrapper(*child, x, y, true)) return found;
         return nullptr;
     }
     if (bar_ && bar_->rect.contains(x, y)) return nullptr;
-    return findTip(*root_, x, y);
+    return findWrapper(*root_, x, y, true);
+}
+
+Node* Ui::contextAt(float x, float y) {
+    if (title_ && !title_->layout.hidden && title_->rect.contains(x, y)) return findWrapper(*title_, x, y, false);
+    if (!dialogs_.empty()) {
+        for (const NodePtr& child : dialogs_.back()->children)
+            if (Node* found = findWrapper(*child, x, y, false)) return found;
+        return nullptr;
+    }
+    if (bar_ && bar_->rect.contains(x, y)) return nullptr;
+    return findWrapper(*root_, x, y, false);
+}
+
+Node* Ui::contextOf(const Node* node) {
+    if (!node) return nullptr;
+    Node* found = !dialogs_.empty() ? wrapperOwning(*dialogs_.back(), node, false) : wrapperOwning(*root_, node, false);
+    return found && found->isEnabled() ? found : nullptr;
+}
+
+bool Ui::openContext(Node* wrapper, float x, float y) {
+    auto* context = dynamic_cast<ContextMenu*>(wrapper);
+    if (!context || !context->isEnabled()) return false;
+    closePopups();
+    if (pressed_) {
+        pressed_->pressed = false;
+        pressed_ = nullptr;
+    }
+    context->openAt(x, y);
+    popup_ = context;
+    aiming_ = false;
+    layout();
+    dirty_ = true;
+    return true;
+}
+
+Node* Ui::openMenus() const {
+    if (auto* context = listOpen() ? dynamic_cast<ContextMenu*>(popup_) : nullptr) return context->menu();
+    return bar_ && bar_->hasOpenPopup() ? bar_.get() : nullptr;
 }
 
 void Ui::aimTip(Node* target) {
@@ -3421,7 +3533,7 @@ void Ui::activate(Node* node, bool from_overlay) {
         if (!was_open) open(node, false);
     } else {
         node->click();
-        if (from_overlay && bar_) bar_->closePopups();
+        if (from_overlay) closePopups();
     }
 }
 
@@ -3432,7 +3544,7 @@ void Ui::open(Node* node, bool from_overlay) {
         pressed_ = nullptr;
     }
     if (from_overlay)
-        bar_->openEntry(node);
+        openMenus()->openEntry(node);
     else
         node->openPopup();
     if (!from_overlay && !(bar_ && owns(*bar_, node))) popup_ = node;
@@ -3527,8 +3639,9 @@ void Ui::closePopups() {
 }
 
 bool Ui::headsForSubmenu(float x, float y) {
-    Node* node = bar_ ? bar_->hitOverlay(x, y) : nullptr;
-    const Rect* panel = node ? bar_->openSibling(node) : nullptr;
+    Node* menus = openMenus();
+    Node* node = menus ? menus->hitOverlay(x, y) : nullptr;
+    const Rect* panel = node ? menus->openSibling(node) : nullptr;
     if (!panel) return false;
     float edge = 0;
     if (mouse_x_ < panel->x)
@@ -3554,10 +3667,11 @@ void Ui::hover(float x, float y, bool moved) {
     }
     Node* before = hovered_;
     setHover(pick(x, y));
-    if (!bar_ || !hovered_ || !bar_->hasOpenPopup()) return;
-    if (bar_->hitOverlay(x, y) == hovered_) {
+    Node* menus = openMenus();
+    if (!menus || !hovered_) return;
+    if (menus->hitOverlay(x, y) == hovered_) {
         if (hovered_ != before || (hovered_->opensPopup() && !hovered_->open)) open(hovered_, true);
-    } else if (moved && hovered_->opensPopup() && !hovered_->open) {
+    } else if (menus == bar_.get() && moved && hovered_->opensPopup() && !hovered_->open) {
         bar_->closePopups();
         open(hovered_, false);
     }
@@ -3618,6 +3732,9 @@ void Ui::handle(const Event& e) {
                 } else if (!popupOpen() && dialogs_.empty()) {
                     setFocus(nullptr);
                 }
+            } else if (e.button == MouseButton::Right && popupOpen() && !(openMenus() && openMenus()->overlayContains(e.x, e.y))) {
+                closePopups();
+                dirty_ = true;
             }
             break;
         case EventType::KeyDown:
@@ -3630,6 +3747,9 @@ void Ui::handle(const Event& e) {
                 layout();
                 dirty_ = true;
             } else if (e.key == Key::Tab && e.ctrl && !e.alt && !popupOpen() && switchTabs(e.shift)) {
+                break;
+            } else if ((e.key == Key::Menu || (e.key == Key::F10 && e.shift && !e.ctrl && !e.alt)) && !popupOpen() && contextOf(focused_)) {
+                openContext(contextOf(focused_), focused_->rect.x, focused_->rect.y + focused_->rect.height);
                 break;
             } else if (focused_ && (listOpen() ? focused_ == popup_ : !popupOpen()) && focused_->key(e, window_)) {
                 if (Node* next = focused_->focusTarget()) setFocus(next);
@@ -3648,8 +3768,10 @@ void Ui::handle(const Event& e) {
                 Node* node = pressed_;
                 pressed_ = nullptr;
                 node->pressed = false;
-                if (pick(e.x, e.y) == node) activate(node, bar_ && bar_->hitOverlay(e.x, e.y) == node);
+                if (pick(e.x, e.y) == node) activate(node, openMenus() && openMenus()->hitOverlay(e.x, e.y) == node);
                 dirty_ = true;
+            } else if (e.button == MouseButton::Right && !pressed_ && !popupOpen()) {
+                openContext(contextAt(e.x, e.y), e.x, e.y);
             }
             break;
         case EventType::MouseWheel:
@@ -3671,7 +3793,7 @@ void Ui::handle(const Event& e) {
         default:
             break;
     }
-    if (e.type == EventType::KeyDown && focused_ != focus_before) aimTip(focused_ ? tipOwning(*root_, focused_) : nullptr);
+    if (e.type == EventType::KeyDown && focused_ != focus_before) aimTip(focused_ ? wrapperOwning(*root_, focused_, true) : nullptr);
     if (pointer || e.type == EventType::MouseLeave) updateCursor();
 }
 

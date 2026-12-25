@@ -387,6 +387,16 @@ NodePtr menu(std::string title, Entries... entries) {
     return node;
 }
 
+NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries);
+
+template <class... Entries>
+NodePtr contextmenu(NodePtr widget, Entries... entries) {
+    static_assert((std::is_same_v<Entries, NodePtr> && ...), "contextmenu() takes a widget and items");
+    std::vector<NodePtr> list;
+    (list.push_back(std::move(entries)), ...);
+    return makeContextMenu(std::move(widget), std::move(list));
+}
+
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
@@ -437,6 +447,10 @@ private:
     bool inDialog(const Node* node) const;
     Node* dialogOf(const Node* node) const;
     Node* tipAt(float x, float y);
+    Node* contextAt(float x, float y);
+    Node* contextOf(const Node* node);
+    bool openContext(Node* wrapper, float x, float y);
+    Node* openMenus() const;
     void aimTip(Node* target);
     void dropTip(bool block);
     bool tipDue() const;

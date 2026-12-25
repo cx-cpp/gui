@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body"};
@@ -1399,7 +1399,8 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "root") on = at == 0;
         if (state == "placeholder") on = hint && at + 1 == path.size();
         auto is = [&](const NodePtr& child) {
-            return child.get() == &node || (std::string_view(child->type()) == "tooltip" && !child->children.empty() && child->children.front().get() == &node);
+            std::string_view kind = child->type();
+            return child.get() == &node || ((kind == "tooltip" || kind == "contextmenu") && !child->children.empty() && child->children.front().get() == &node);
         };
         if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.front());
         if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.back());
@@ -1536,7 +1537,16 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         node.look.hint = look.color;
     }
     applyParts(node, path, *variables, clock);
-    bool see_through = std::string_view(node.type()) == "tooltip";
+    std::string_view kind = node.type();
+    if (kind == "contextmenu" && !node.children.empty()) {
+        path.pop_back();
+        applyTo(*node.children.front(), path, *variables, clock);
+        path.push_back(&node);
+        for (std::size_t i = 1; i < node.children.size(); ++i) applyTo(*node.children[i], path, *variables, clock);
+        path.pop_back();
+        return;
+    }
+    bool see_through = kind == "tooltip";
     if (see_through) path.pop_back();
     for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
     if (!see_through) path.pop_back();
