@@ -213,7 +213,7 @@ ui.add(input("Name", name, [&] { ui.toast("Hello, ", name); }));
 | `input(hint, std::string&)` | Single-line text input. The hint is shown while the text is empty. |
 | `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed |
 
-When Enter is pressed during Hangul composition, the composed character is inserted first and the callback is called once.
+When Enter is pressed during Hangul IME composition, the composed character is inserted first and the callback is called once.
 
 | Key | Action |
 |---|---|
@@ -275,7 +275,7 @@ ui.add(
 | Value type | Any integer or floating-point type |
 | `min`, `max` | Numbers or variables. Variables are bound. When `min` is greater than `max`, they are swapped. |
 | Input | Digits, `.`, `,`, `-` and `+`. A comma is read as a decimal point. |
-| Applying input | Enter, leaving the box or clicking a step button. Invalid input is replaced by the current value. |
+| Applying input | Enter, leaving the box or clicking a step button. Invalid input reverts to the current value. |
 | Range | The value is clamped to the range. Integer variables are rounded. |
 | Step buttons | The up button is disabled at the maximum, the down button at the minimum |
 
@@ -761,7 +761,7 @@ ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 
 | Signature | Description |
 |---|---|
-| `widget.style(names)`, `style(names, widget)` | Assigns space-separated names to the widget. `#name` is matched by the ID selector `#name`, other names by the class selector `.name`. |
+| `widget.style(names)`, `style(names, widget)` | Assigns space-separated names to the widget. A name that starts with `#` is an ID and matches the `#name` selector. Other names are classes and match the `.name` selector. |
 
 ## Icons and images
 
@@ -905,7 +905,7 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `void run()` | Processes events until the window closes or `close()` is called |
 | `void close()` | Ends `run()` |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests of this library and may change between versions.
+The tests of this library use `handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock`. These functions may change between versions.
 
 ### toast
 

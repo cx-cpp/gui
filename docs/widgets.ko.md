@@ -761,7 +761,7 @@ ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 
 | 시그니처 | 설명 |
 |---|---|
-| `widget.style(names)`, `style(names, widget)` | 공백으로 구분한 이름을 위젯에 지정합니다. `#name`은 ID 선택자 `#name`, 그 밖의 이름은 클래스 선택자 `.name`과 일치합니다. |
+| `widget.style(names)`, `style(names, widget)` | 공백으로 구분한 이름을 위젯에 지정합니다. `#`으로 시작하는 이름은 ID로서 `#name` 선택자와 일치하고, 그 밖의 이름은 클래스로서 `.name` 선택자와 일치합니다. |
 
 ## 아이콘과 이미지
 
@@ -905,7 +905,7 @@ ui.setStatusBar(
 | `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다 |
 | `void close()` | `run()`을 종료합니다 |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하며 버전에 따라 바뀔 수 있습니다.
+`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하는 함수이며 버전에 따라 바뀔 수 있습니다.
 
 ### toast
 

@@ -33,7 +33,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | File dialogs | `openFile`, `openFiles`, `saveFile`, `openFolder`, `FileFilter` |
 | `column` and `row` from a vector | `column(std::vector<NodePtr>)` and `row(std::vector<NodePtr>)` for widgets created in a loop |
 | Split panes | `.minSize(first, second)` sets minimum pane sizes. `.collapsible(Pane, bool&)` selects the pane that a double click on the divider or Enter folds. `:collapsed` pseudo-class. |
-| CSS `@import` | A CSS file can import other CSS files. Paths are relative to the importing file. `watchStyle` watches every imported file. Missing files and import cycles are reported by `styleError()`. |
+| CSS `@import` | A CSS file can import other CSS files. Paths are relative to the importing file. `watchStyle` watches every imported file. `styleError()` reports missing files and import cycles. |
 | Method chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` after any widget function, such as `button("Save", callback).icon("save").style("primary")`. The wrapping forms remain available. |
 | Icons | `icon(name or path)`, 44 built-in SVG icons, icons as the first argument of `button`, `item`, `tab`, `toggle` and `collapse`, CSS type `icon`, `icon-size`, status colors, `ui.iconError()`. `mark-shape` uses the same SVG shapes. Adds nanosvg to `third_party/`. |
 
