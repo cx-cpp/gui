@@ -5,7 +5,9 @@
 `gui`(`cx::gui`)는 위젯으로 데스크톱 창을 만드는 C++20 라이브러리입니다.
 
 위젯은 한 번만 선언하며 이후 변수와 연결된 상태를 유지하므로, 화면과 프로그램 사이에서 값을 옮기는 코드가 필요 없습니다.
+
 화면에 바뀐 것이 있을 때만 창을 다시 그리고, 아무 일도 없으면 프로그램은 대기합니다.
+
 모양은 CSS 문법으로 작성합니다. 밝은 기본 스타일이 먼저 적용되고, 직접 쓴 CSS가 그 위를 덮어씁니다.
 
 ![음악 플레이어 예제](docs/images/player.png)
@@ -47,6 +49,7 @@
 | 파일 | 파일 읽기와 쓰기, 시스템의 열기·저장·폴더 선택 창 |
 
 이 표의 기능은 모두 구현되어 있고 자동 테스트가 있습니다. 시스템 파일 창은 창을 열 수 없는 경우만 테스트합니다. 실험적 기능은 없습니다.
+
 지원하지 않는 기능은 [제한 사항](docs/usage.ko.md#제한-사항)에 있습니다.
 
 ## 요구 사항
@@ -67,6 +70,7 @@
 | macOS | Apple Clang | 확인하지 않음 |
 
 Linux에서 SDL3를 빌드하려면 [X11 또는 Wayland 개발 패키지](https://wiki.libsdl.org/SDL3/README-linux)가 필요합니다.
+
 Linux의 파일 창은 실행할 때 `xdg-desktop-portal`이나 `zenity`가 필요합니다.
 
 ## 설치와 빌드
@@ -116,6 +120,7 @@ target_link_libraries(myapp PRIVATE cx::gui)
 | `CX_GUI_BUILD_TESTS` | 이 저장소에서만 `ON` | 테스트를 빌드 |
 
 빌드하면 빌드 폴더 안에 정적 라이브러리 `cx_gui`와 별칭 `cx::gui`가 만들어집니다.
+
 설치 단계는 없고 시스템 폴더에 아무것도 복사하지 않습니다. 위처럼 같은 CMake 빌드에서 링크합니다.
 
 ### stoke로 추가
@@ -142,6 +147,7 @@ cmake --build build
 ```
 
 Windows에서 MinGW를 사용하면 첫 번째 `cmake` 명령에 `-G "MinGW Makefiles"`를 추가합니다.
+
 예제는 `build/cx_gui_example_window`와, `build/examples/<이름>/` 안의 `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo`로 빌드되며, 옆에 `assets` 폴더가 복사됩니다.
 
 ## 사용 방법
@@ -158,7 +164,9 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus"), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count),
+                  button("Add", [&] { ++count; }).icon("plus"),
+                  button("Quit", [&] { ui.close(); })));
     ui.run();
 }
 ```
@@ -206,9 +214,11 @@ ctest --test-dir build --output-on-failure
 ```
 
 테스트는 SDL의 `dummy` 비디오 드라이버와 `software` 렌더러로 창을 열기 때문에 화면이 필요 없습니다.
+
 기능 테스트만 있습니다. 성능 테스트와 벤치마크 결과는 없습니다.
 
 글자를 재는 테스트는 DejaVu Sans 폰트(Ubuntu에서는 `fonts-dejavu-core`)가 필요합니다. 폰트가 없으면 실패가 아니라 건너뜀으로 보고됩니다.
+
 AddressSanitizer로 테스트하는 방법은 [기여 방법](CONTRIBUTING.ko.md#빌드와-테스트)에 있습니다.
 
 ## 문제 해결
@@ -220,8 +230,10 @@ AddressSanitizer로 테스트하는 방법은 [기여 방법](CONTRIBUTING.ko.md
 | `window.ok()`가 `false` | `window.error()`를 읽음. 화면이 없는 경우가 많음 |
 | Linux에서 파일 창이 빈 값을 반환 | `xdg-desktop-portal`이나 `zenity`가 설치되어 있지 않음 |
 | 스타일이 적용되지 않음 | `loadStyle`이 `false`를 반환함. `ui.styleError()`를 읽음 |
+| VS Code가 `button` 등 몇 함수에만 "identifier is undefined" 밑줄을 긋지만 빌드는 됨 | IntelliSense가 코드를 C++17로 읽어서 `requires`로 선언한 함수를 버림. VS Code에서 프로젝트 폴더를 열거나, 프로젝트의 `compile_commands.json`을 쓰는 C/C++ 설정을 고르거나, `.vscode/c_cpp_properties.json`에 `"cppStandard": "c++20"`을 넣음 |
 
 다른 빌드·실행 문제와 전체 제한 사항은 [문제 해결](docs/usage.ko.md#문제-해결)과 [제한 사항](docs/usage.ko.md#제한-사항)에 있습니다.
+
 문제를 알릴 때는 운영체제, 컴파일러와 그 버전, CMake 버전, 이 라이브러리의 커밋을 함께 적습니다.
 
 ## 기여
@@ -231,6 +243,7 @@ AddressSanitizer로 테스트하는 방법은 [기여 방법](CONTRIBUTING.ko.md
 ## 버전과 호환성
 
 아직 번호가 붙은 릴리스가 없습니다. `main`의 커밋 사이에 API가 바뀔 수 있고, 기존 코드가 동작하지 않게 바뀔 수도 있습니다.
+
 호환되지 않는 변경과 코드를 옮기는 방법은 [변경 사항](CHANGES.ko.md)에 적습니다.
 
 같은 결과로 다시 빌드하려면 `GIT_TAG`에 `main` 대신 커밋 해시를 지정합니다.

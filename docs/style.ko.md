@@ -34,7 +34,13 @@
 위젯이나 부분을 처음부터 그리려면 `all: unset`으로 그 기본 규칙을 지웁니다.
 
 ```css
-button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; border-radius: 18px; }
+button {
+    all: unset;
+    padding: 6px 12px;
+    background: #7c3aed;
+    color: white;
+    border-radius: 18px;
+}
 ```
 
 어두운 모양은 직접 쓴 CSS로 만듭니다. 기본 어두운 스타일은 없습니다.
@@ -258,6 +264,7 @@ dialog::title { font-weight: bold; }
 | `text-overflow` | `clip` `ellipsis`. `nowrap`과 함께 사용 |
 
 `text-overflow`를 제외한 속성은 안에 있는 위젯에도 적용됩니다.
+
 `accent-color`와 `scrollbar-color`도 같습니다.
 
 ## 전환 효과

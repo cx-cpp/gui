@@ -34,7 +34,13 @@ Your rules always win over built-in rules, whatever their specificity. For examp
 To draw a widget or a part from nothing, remove the built-in rules for it with `all: unset`.
 
 ```css
-button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; border-radius: 18px; }
+button {
+    all: unset;
+    padding: 6px 12px;
+    background: #7c3aed;
+    color: white;
+    border-radius: 18px;
+}
 ```
 
 A dark look is made by your own CSS. There is no built-in dark style.
@@ -258,6 +264,7 @@ The bar, the filled part and the handle of a `slider` are its parts. See [Parts]
 | `text-overflow` | `clip` `ellipsis`. Used with `nowrap`. |
 
 All of these except `text-overflow` also apply to the widgets inside.
+
 `accent-color` and `scrollbar-color` do the same.
 
 ## Transitions

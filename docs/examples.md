@@ -109,18 +109,42 @@ int main() {
 | Run until the window closes | `ui.run()` |
 
 The functions of the input and the button change `notes`, `count` and `typed`.
+
 The labels and the input show the new values without extra code.
 
 [examples/memo/assets/style.css](../examples/memo/assets/style.css)
 
 ```css
-window { padding: 24px; background: #f4f6f9; color: #1f2937; scrollbar-color: #c8ced8 #eef1f5; }
+window {
+    padding: 24px;
+    background: #f4f6f9;
+    color: #1f2937;
+    scrollbar-color: #c8ced8 #eef1f5;
+}
 column { gap: 14px; }
 row    { gap: 10px; align-items: stretch; }
 .title { font-size: 24px; font-weight: bold; }
-.notes { align-self: stretch; padding: 14px; background: white; border-radius: 12px; line-height: 1.7; }
-input  { flex-grow: 1; padding: 8px 12px; background: white; border: 1px solid #c8ced8; border-radius: 8px; }
-button { padding: 8px 16px; background: #2563eb; color: white; border-radius: 8px; font-weight: bold; }
+.notes {
+    align-self: stretch;
+    padding: 14px;
+    background: white;
+    border-radius: 12px;
+    line-height: 1.7;
+}
+input {
+    flex-grow: 1;
+    padding: 8px 12px;
+    background: white;
+    border: 1px solid #c8ced8;
+    border-radius: 8px;
+}
+button {
+    padding: 8px 16px;
+    background: #2563eb;
+    color: white;
+    border-radius: 8px;
+    font-weight: bold;
+}
 ```
 
 See [Widgets](widgets.md) for the widgets and [Style](style.md) for the CSS.

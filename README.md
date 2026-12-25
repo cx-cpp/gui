@@ -5,7 +5,9 @@ English | [한국어](README.ko.md)
 `gui` (`cx::gui`) is a C++20 library for building desktop windows from widgets.
 
 Widgets are declared once and stay connected to your variables, so there is no code that copies values between the screen and the program.
+
 The window is redrawn only when something on screen changes, and the program sleeps while nothing happens.
+
 The look is written in CSS syntax. A light built-in style is applied first, and your CSS overrides it.
 
 ![Music player example](docs/images/player.png)
@@ -47,6 +49,7 @@ The code of this window is in [Examples](docs/examples.md#player).
 | Files | Reading and writing files, native open, save and folder dialogs |
 
 All features in this table are implemented and have automated tests. The native file dialogs are tested only for the case where no dialog can open. No feature is experimental.
+
 See [Limitations](docs/usage.md#limitations) for what is not supported.
 
 ## Requirements
@@ -67,6 +70,7 @@ See [Limitations](docs/usage.md#limitations) for what is not supported.
 | macOS | Apple Clang | Not tested |
 
 On Linux, building SDL3 needs the [X11 or Wayland development packages](https://wiki.libsdl.org/SDL3/README-linux).
+
 The file dialogs on Linux need `xdg-desktop-portal` or `zenity` at run time.
 
 ## Install and build
@@ -116,6 +120,7 @@ target_link_libraries(myapp PRIVATE cx::gui)
 | `CX_GUI_BUILD_TESTS` | `ON` only for this repository | Builds the tests |
 
 The build makes the static library `cx_gui` with the alias `cx::gui` inside your build folder.
+
 There is no install step and nothing is copied to a system folder. Link it from the same CMake build, as above.
 
 ### Add with stoke
@@ -142,6 +147,7 @@ cmake --build build
 ```
 
 On Windows with MinGW, add `-G "MinGW Makefiles"` to the first `cmake` command.
+
 The examples are built as `build/cx_gui_example_window` and as `cx_gui_example_player`, `cx_gui_example_showcase` and `cx_gui_example_memo` in `build/examples/<name>/`, next to a copy of their `assets` folder.
 
 ## Usage
@@ -158,7 +164,9 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus"), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count),
+                  button("Add", [&] { ++count; }).icon("plus"),
+                  button("Quit", [&] { ui.close(); })));
     ui.run();
 }
 ```
@@ -206,9 +214,11 @@ ctest --test-dir build --output-on-failure
 ```
 
 The tests open windows with SDL's `dummy` video driver and the `software` renderer, so no screen is needed.
+
 They are functional tests only. There are no performance tests or benchmark results.
 
 Tests that measure text need the font DejaVu Sans (`fonts-dejavu-core` on Ubuntu). Without it they are skipped, not failed.
+
 Testing with AddressSanitizer is described in [Contributing](CONTRIBUTING.md#build-and-test).
 
 ## Troubleshooting
@@ -220,8 +230,10 @@ Testing with AddressSanitizer is described in [Contributing](CONTRIBUTING.md#bui
 | `window.ok()` is `false` | Read `window.error()`. Often there is no display. |
 | A file dialog returns an empty value on Linux | `xdg-desktop-portal` or `zenity` is not installed |
 | The style does nothing | `loadStyle` returned `false`. Read `ui.styleError()`. |
+| VS Code underlines `button` and a few other functions with "identifier is undefined", but the program builds | IntelliSense reads the code as C++17, which drops the functions declared with `requires`. Open the project folder in VS Code, pick a C/C++ configuration that uses the project's `compile_commands.json`, or set `"cppStandard": "c++20"` in `.vscode/c_cpp_properties.json`. |
 
 More build and run-time problems, and the full list of limitations, are in [Troubleshooting](docs/usage.md#troubleshooting) and [Limitations](docs/usage.md#limitations).
+
 When you report a problem, include the operating system, the compiler and its version, the CMake version and the commit of this library.
 
 ## Contributing
@@ -231,6 +243,7 @@ When you report a problem, include the operating system, the compiler and its ve
 ## Version and compatibility
 
 There is no numbered release yet. The API can change between commits on `main`, also in ways that break existing code.
+
 Breaking changes and how to move code to them are recorded in [Changes](CHANGES.md).
 
 To keep a build reproducible, set `GIT_TAG` to a commit hash instead of `main`.

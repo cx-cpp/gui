@@ -48,7 +48,10 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 bool never = false;
 ui.add(row(button("Save", [] {}).icon("save"),
            button("Delete", [] {}).icon("trash").style("danger"),
-           button("Print", [] {}).icon("file").enabled(never).tooltip("Not available")));
+           button("Print", [] {})
+               .icon("file")
+               .enabled(never)
+               .tooltip("Not available")));
 ```
 
 | Call | Result |
@@ -99,7 +102,8 @@ Long text wraps at the width of its parent. CSS type: `label`.
 
 ```cpp
 bool playing = false;
-ui.add(column(label(pick(playing, "Playing", "Stopped")), button(pick(playing, "Pause", "Play"), [&] { playing = !playing; })));
+ui.add(column(label(pick(playing, "Playing", "Stopped")),
+              button(pick(playing, "Pause", "Play"), [&] { playing = !playing; })));
 ```
 
 | Signature | Result |
@@ -160,7 +164,9 @@ ui.add(checkbox("I agree", agree));
 
 ```cpp
 int size = 1;
-ui.add(column(radio("Small", size, 0), radio("Medium", size, 1), radio("Large", size, 2, [&] { size = 2; })));
+ui.add(column(radio("Small", size, 0),
+              radio("Medium", size, 1),
+              radio("Large", size, 2, [&] { size = 2; })));
 ```
 
 | Signature | Result |
@@ -268,7 +274,8 @@ The other keys are the same as `input`. CSS: `textarea`, `textarea:placeholder`,
 ```cpp
 int count = 5;
 float scale = 1.5f;
-ui.add(column(spin(count, 0, 10, [&] { std::printf("%d\n", count); }), spin(scale, 0.5, 2.0, 0.1)));
+ui.add(column(spin(count, 0, 10, [&] { std::printf("%d\n", count); }),
+              spin(scale, 0.5, 2.0, 0.1)));
 ```
 
 | Signature | Result |
@@ -305,7 +312,8 @@ Holding a button down changes the value only once.
 ```cpp
 int position = 0;
 float volume = 0.7f;
-ui.add(column(slider(position, 0, 222), slider(volume, 0, 1, [&] { std::printf("%.2f\n", volume); })));
+ui.add(column(slider(position, 0, 222),
+              slider(volume, 0, 1, [&] { std::printf("%.2f\n", volume); })));
 ```
 
 | Signature | Result |
@@ -345,7 +353,9 @@ CSS parts: `progress::track`, `progress::fill`.
 ```cpp
 int fruit = 0;
 std::vector<std::string> fruits{"Apple", "Banana", "Grape"};
-ui.add(combo(fruit, fruits, [&] { std::printf("%s\n", fruits[static_cast<std::size_t>(fruit)].c_str()); }));
+ui.add(combo(fruit, fruits, [&] {
+    std::printf("%s\n", fruits[static_cast<std::size_t>(fruit)].c_str());
+}));
 ```
 
 | Signature | Result |
@@ -376,7 +386,9 @@ An index outside the list shows nothing as chosen.
 ```cpp
 int file = 0;
 std::vector<std::string> files{"main.cpp", "ui.cpp", "style.css"};
-ui.add(list(file, files, 8, [&] { std::printf("%d\n", file); }, [&] { std::printf("open\n"); }));
+ui.add(list(file, files, 8,
+            [&] { std::printf("%d\n", file); },
+            [&] { std::printf("open\n"); }));
 ```
 
 | Signature | Result |
@@ -400,8 +412,14 @@ CSS: `list`, `listitem` (`:hover` `:checked` `:disabled`), `list > scrollbar`, `
 
 ```cpp
 int row = 0;
-std::vector<std::vector<std::string>> rows{{"main.cpp", "12"}, {"ui.cpp", "430"}, {"style.css", "8"}};
-ui.add(table(row, {"Name", "Size"}, rows, 6, [&] { std::printf("%d\n", row); }, [&] { std::printf("open\n"); }));
+std::vector<std::vector<std::string>> rows{
+    {"main.cpp", "12"},
+    {"ui.cpp", "430"},
+    {"style.css", "8"},
+};
+ui.add(table(row, {"Name", "Size"}, rows, 6,
+             [&] { std::printf("%d\n", row); },
+             [&] { std::printf("open\n"); }));
 ```
 
 | Signature | Result |
@@ -441,7 +459,10 @@ Columns wider than the table are cut off. There is no horizontal scrolling.
 
 ```cpp
 int node = 0;
-std::vector<TreeNode> folders{{"src", {{"main.cpp"}, {"ui.cpp"}}, true}, {"README.md"}};
+std::vector<TreeNode> folders{
+    {"src", {{"main.cpp"}, {"ui.cpp"}}, true},
+    {"README.md"},
+};
 ui.add(tree(node, folders, 8, [&] { std::printf("%d\n", node); }));
 ```
 
@@ -488,7 +509,8 @@ struct TreeNode {
 ### column and row
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), button("B", [] {}))));
+ui.add(row(column(label("Left"), button("A", [] {})),
+           column(label("Right"), button("B", [] {}))));
 ```
 
 | Signature | Direction |
@@ -524,7 +546,9 @@ CSS: `scroll`, `scroll > scrollbar`, `scrollbar::thumb`.
 ```cpp
 float side = 0.3f;
 std::string memo;
-ui.add(hsplit(label("Files"), vsplit(textarea("Memo", memo), label("Output")), side));
+ui.add(hsplit(label("Files"),
+              vsplit(textarea("Memo", memo), label("Output")),
+              side));
 ```
 
 ```cpp
@@ -532,7 +556,9 @@ float side = 0.25f;
 float bottom = 0.7f;
 bool panel_closed = false;
 std::string code;
-NodePtr editor_area = vsplit(textarea("Code", code), label("Output"), bottom).minSize(120, 80).collapsible(Pane::Second, panel_closed);
+NodePtr editor_area = vsplit(textarea("Code", code), label("Output"), bottom)
+                          .minSize(120, 80)
+                          .collapsible(Pane::Second, panel_closed);
 ui.add(column(button("Panel", [&] { panel_closed = !panel_closed; }),
               hsplit(label("Files"), std::move(editor_area), side).minSize(160, 240)));
 ```
@@ -571,7 +597,8 @@ CSS types: `hsplit`, `vsplit`, or `splitter` for both. Part: `::handle`, with `:
 bool open = true;
 bool autosave = false;
 int count = 3;
-ui.add(column(collapse("General", checkbox("Auto save", autosave), open), collapse("Advanced (", count, ")", label("Hidden"))));
+ui.add(column(collapse("General", checkbox("Auto save", autosave), open),
+              collapse("Advanced (", count, ")", label("Hidden"))));
 ```
 
 | Signature | Result |
@@ -599,7 +626,10 @@ The title is made of [text parts](#text-parts). Closed contents take no space an
 ```cpp
 int page = 0;
 std::string name;
-ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")), [&] { std::printf("%d\n", page); }));
+ui.add(tabs(page,
+            tab("General", input("Name", name)),
+            tab("About", label("gui")),
+            [&] { std::printf("%d\n", page); }));
 ```
 
 | Signature | Result |
@@ -633,7 +663,11 @@ CSS: `tabs`, `tabbar`, `tabbutton` (`:hover` `:checked` `:focus` `:disabled`), `
 bool ask = false;
 int removed = 0;
 ui.add(column(button("Delete", [&] { ask = true; }),
-              dialog(ask, "Delete file", column(label("Delete it?"), row(button("Cancel", [&] { ask = false; }), button("Delete", [&] { ++removed; ask = false; }))), [&] { std::printf("closed\n"); })));
+              dialog(ask, "Delete file",
+                     column(label("Delete it?"),
+                            row(button("Cancel", [&] { ask = false; }),
+                                button("Delete", [&] { ++removed; ask = false; }))),
+                     [&] { std::printf("closed\n"); })));
 ```
 
 | Signature | Result |
@@ -745,7 +779,10 @@ ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 ### icon
 
 ```cpp
-ui.add(row(icon("save"), icon("warning").style("big"), icon("assets/logo.svg"), icon("assets/logo.png")));
+ui.add(row(icon("save"),
+           icon("warning").style("big"),
+           icon("assets/logo.svg"),
+           icon("assets/logo.png")));
 ```
 
 | Signature | Result |
@@ -827,7 +864,8 @@ std::string opened;
 ui.setMenuBar(menuBar(
     menu("File",
          item("New", "Ctrl+N", [&] { opened.clear(); }),
-         menu("Recent", items(recent, [&](const std::string& path) { opened = path; })),
+         menu("Recent",
+              items(recent, [&](const std::string& path) { opened = path; })),
          separator(),
          item("Quit", [&] { ui.close(); })),
     menu("View", check("Dark", "Ctrl+D", dark))));
@@ -887,7 +925,10 @@ CSS type: `statusbar`.
 ```cpp
 using namespace std::chrono_literals;
 int count = 3;
-ui.add(button("Save", [&] { ui.toast("Saved"); ui.toast("Cleaned ", count, " files", 6s); }));
+ui.add(button("Save", [&] {
+    ui.toast("Saved");
+    ui.toast("Cleaned ", count, " files", 6s);
+}));
 ```
 
 | Signature | Result |
@@ -911,10 +952,22 @@ CSS: `toasts` (`padding`, `gap`) and `toast` (`:hover`, `max-width` wraps long t
 ```cpp
 std::string chosen;
 ui.add(column(
-    button("Open", [&] { ui.openFile({{"Images", "png;jpg"}, {"All files", "*"}}, [&](const std::string& path) { chosen = path; }); }),
-    button("Open several", [&] { ui.openFiles([&](const std::vector<std::string>& paths) { chosen = std::to_string(paths.size()); }); }),
-    button("Save", [&] { ui.saveFile({{"Text", "txt"}}, "memo.txt", [&](const std::string& path) { chosen = path; }); }),
-    button("Folder", [&] { ui.openFolder([&](const std::string& path) { chosen = path; }); }),
+    button("Open", [&] {
+        ui.openFile({{"Images", "png;jpg"}, {"All files", "*"}},
+                    [&](const std::string& path) { chosen = path; });
+    }),
+    button("Open several", [&] {
+        ui.openFiles([&](const std::vector<std::string>& paths) {
+            chosen = std::to_string(paths.size());
+        });
+    }),
+    button("Save", [&] {
+        ui.saveFile({{"Text", "txt"}}, "memo.txt",
+                    [&](const std::string& path) { chosen = path; });
+    }),
+    button("Folder", [&] {
+        ui.openFolder([&](const std::string& path) { chosen = path; });
+    }),
     label("Chosen: ", chosen)));
 ```
 

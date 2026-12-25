@@ -95,7 +95,8 @@ The build makes the static library `cx_gui` with the alias `cx::gui`. There is n
 
        int count = 0;
        Ui ui(window, renderer);
-       ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus")));
+       ui.add(column(label("Count: ", count),
+                     button("Add", [&] { ++count; }).icon("plus")));
        ui.loadStyle("assets/style.css");
        ui.run();
    }
@@ -133,7 +134,9 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count),
+                  button("Add", [&] { ++count; }),
+                  button("Quit", [&] { ui.close(); })));
     ui.loadStyle("assets/style.css");
     ui.run();
 }
@@ -151,6 +154,7 @@ int main() {
 | End | Objects are destroyed in reverse order at the end of `main` |
 
 `run()` compares the connected variables with the screen after each event.
+
 A variable changed by a widget's function therefore appears immediately.
 
 ## Window options
@@ -174,7 +178,8 @@ Write the options in the order of the table.
 ## Layout
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), button("B", [] {}))));
+ui.add(row(column(label("Left"), button("A", [] {})),
+           column(label("Right"), button("B", [] {}))));
 ```
 
 `column` places widgets from top to bottom and `row` from left to right. Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).
@@ -195,12 +200,14 @@ The corners and the shadow of the window are set in the `window` rule.
 | `box-shadow: none` | No shadow |
 
 Windows draws both, so other sizes and shadow colors are not used.
+
 Round corners need Windows 11. Linux and macOS ignore these rules.
 
 ## Style
 
 ```cpp
-if (!ui.watchStyle("assets/style.css")) std::printf("%s\n", ui.styleError().c_str());
+if (!ui.watchStyle("assets/style.css"))
+    std::printf("%s\n", ui.styleError().c_str());
 ```
 
 | Function | Effect |

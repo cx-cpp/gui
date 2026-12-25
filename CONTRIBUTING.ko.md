@@ -39,7 +39,8 @@ Windows에서 MinGW를 사용하면 세 번째 명령에 `-G "MinGW Makefiles"`�
 Linux의 GCC 또는 Clang으로 메모리 오류를 검사하는 방법입니다.
 
 ```
-cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"
+cmake -S . -B build-asan -DCMAKE_BUILD_TYPE=Debug \
+      -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined"
 cmake --build build-asan
 ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 ```

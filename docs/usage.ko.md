@@ -95,7 +95,8 @@ target_link_libraries(myapp PRIVATE cx::gui)
 
        int count = 0;
        Ui ui(window, renderer);
-       ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus")));
+       ui.add(column(label("Count: ", count),
+                     button("Add", [&] { ++count; }).icon("plus")));
        ui.loadStyle("assets/style.css");
        ui.run();
    }
@@ -133,7 +134,9 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count),
+                  button("Add", [&] { ++count; }),
+                  button("Quit", [&] { ui.close(); })));
     ui.loadStyle("assets/style.css");
     ui.run();
 }
@@ -151,6 +154,7 @@ int main() {
 | 종료 | `main`이 끝날 때 객체가 만든 순서의 반대로 정리됨 |
 
 `run()`은 이벤트를 처리할 때마다 연결된 변수와 화면을 비교합니다.
+
 그래서 위젯의 함수에서 바꾼 변수는 바로 화면에 나타납니다.
 
 ## 창 옵션
@@ -174,7 +178,8 @@ Window window("Title", 480, 320, {.resizable = false});
 ## 배치
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), button("B", [] {}))));
+ui.add(row(column(label("Left"), button("A", [] {})),
+           column(label("Right"), button("B", [] {}))));
 ```
 
 `column`은 위젯을 위에서 아래로, `row`는 왼쪽에서 오른쪽으로 놓습니다. 크기, 간격, 정렬은 [CSS](style.ko.md#배치-속성)로 정합니다.
@@ -195,12 +200,14 @@ ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), but
 | `box-shadow: none` | 그림자 없음 |
 
 모서리와 그림자는 Windows가 그리므로, 다른 크기와 그림자 색은 사용되지 않습니다.
+
 둥근 모서리는 Windows 11이 필요합니다. Linux와 macOS는 이 규칙을 무시합니다.
 
 ## 스타일
 
 ```cpp
-if (!ui.watchStyle("assets/style.css")) std::printf("%s\n", ui.styleError().c_str());
+if (!ui.watchStyle("assets/style.css"))
+    std::printf("%s\n", ui.styleError().c_str());
 ```
 
 | 함수 | 효과 |
