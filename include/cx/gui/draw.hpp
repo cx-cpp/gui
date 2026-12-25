@@ -20,6 +20,8 @@ struct Color {
     bool operator==(const Color&) const = default;
 };
 
+namespace detail {
+
 struct GradientStop {
     Color color;
     float at = 0;
@@ -121,5 +123,7 @@ private:
     std::vector<int> clip_stack_;
     std::vector<float> opacity_stack_;
 };
+
+}  // namespace detail
 
 }  // namespace cx::gui

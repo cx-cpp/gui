@@ -80,7 +80,7 @@ button { background: #2563eb; }
 | 구분 | 이름 |
 |---|---|
 | 종류 | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon` |
-| 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
+| 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:collapsed` `:placeholder` `:first-child` `:last-child` `:root` |
 
 CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
 
@@ -90,6 +90,7 @@ CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
 |---|---|
 | `:checked` | 체크박스, 라디오, 토글, 메뉴 체크가 켜짐, 목록·표·트리 줄이 선택됨, 탭이나 콤보 항목이 선택됨, 표가 그 열로 정렬됨, collapse가 열림 |
 | `:expanded` | 트리 폴더나 collapse가 열림 |
+| `:collapsed` | `hsplit`이나 `vsplit`의 칸 하나가 접혀 있음 |
 | `:placeholder` | 빈 `input`이나 `textarea`에 안내 글자가 보임. 안내 글자를 꾸밈 |
 
 `hsplit`과 `vsplit`은 `splitter`에도 해당합니다. 툴팁과 우클릭 메뉴의 위젯 부분은 선택자에 나타나지 않으므로, 감싼 버튼에도 `row > button`이 그대로 적용됩니다.

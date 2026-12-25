@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 const char* builtinIcon(std::string_view name);
 ImagePtr svgIcon(const std::string& key, const std::string& text, int side, float stroke, Color color);
 ImagePtr shapeIcon(MarkShape shape, float width, float height, float stroke, Color color);

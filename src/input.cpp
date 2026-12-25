@@ -10,6 +10,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 constexpr float kInputWidth = 200;
@@ -1072,7 +1074,7 @@ Node* SpinButton::focusTarget() { return &owner_; }
 
 }  // namespace
 
-NodePtr makeSpin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change) {
+NodePtr detail::makeSpin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change) {
     return std::make_unique<Spin>(std::move(get), std::move(set), std::move(min), std::move(max), step, integral, std::move(on_change));
 }
 

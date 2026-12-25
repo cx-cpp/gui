@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 struct TextLine {
     std::string text;
     float width = 0;

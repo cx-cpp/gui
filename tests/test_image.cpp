@@ -16,6 +16,7 @@ static int failed = 0;
 #define RECT(n, x, y, w, h) checkRect(__LINE__, (n)->rect, x, y, w, h)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static void checkPixel(int line, Color c, int r, int g, int b) {
     if (std::abs(c.r - r) <= 3 && std::abs(c.g - g) <= 3 && std::abs(c.b - b) <= 3) return;

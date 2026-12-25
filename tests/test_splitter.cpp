@@ -13,6 +13,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static void mouse(Ui& ui, EventType type, float x, float y) {
     Event e;
@@ -111,6 +112,87 @@ static void testVertical() {
     CHECK(b == 200 && handleAt(ui, false, 60) == b);
 }
 
+static void doubleClick(Ui& ui, float x, float y) {
+    click(ui, x, y);
+    Event e;
+    e.type = EventType::MouseDown;
+    e.x = x;
+    e.y = y;
+    e.button = MouseButton::Left;
+    e.clicks = 2;
+    ui.handle(e);
+    mouse(ui, EventType::MouseUp, x, y);
+}
+
+static bool hasColor(Ui& ui, Color c) {
+    ui.paint();
+    for (const RectCommand& r : ui.drawList().rects())
+        if (r.color == c) return true;
+    return false;
+}
+
+static void testMinAndCollapse() {
+    Window window{"split", 400, 400};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    ui.setFont(font, 16);
+    float ratio = 0.7f;
+    bool closed = false;
+    ui.add(column(vsplit(label("Edit"), label("Panel"), ratio).minSize(100, 60).collapsible(Pane::Second, closed)));
+    CHECK(ui.setStyle("window{padding:0} column{gap:0} vsplit{height:301px} vsplit:collapsed::handle{background:#ff0000}"));
+    CHECK(handleAt(ui, true, 400) == 210);
+    drag(ui, 10, 210, 10, 290);
+    CHECK(handleAt(ui, true, 400) == 240);
+    drag(ui, 10, 240, 10, 20);
+    CHECK(handleAt(ui, true, 400) == 100);
+    float kept = ratio;
+    CHECK(!hasColor(ui, Color{255, 0, 0, 255}));
+    doubleClick(ui, 10, 100);
+    CHECK(closed);
+    CHECK(handleAt(ui, true, 400) == -1 || !shows(ui, "Panel"));
+    CHECK(!shows(ui, "Panel") && shows(ui, "Edit"));
+    CHECK(hasColor(ui, Color{255, 0, 0, 255}));
+    CHECK(ratio == kept);
+    closed = false;
+    CHECK(shows(ui, "Panel"));
+    CHECK(handleAt(ui, true, 400) == 100);
+    closed = true;
+    CHECK(!shows(ui, "Panel"));
+    drag(ui, 10, 299, 10, 150);
+    CHECK(!closed && shows(ui, "Panel"));
+    CHECK(handleAt(ui, true, 400) == 100);
+    click(ui, 10, 100);
+    key(ui, Key::Enter);
+    CHECK(closed);
+    key(ui, Key::Enter);
+    CHECK(!closed);
+    CHECK(ui.setStyle("window{padding:0} column{gap:0} vsplit{height:121px}"));
+    CHECK(handleAt(ui, true, 400) == 100);
+    CHECK(ui.setStyle("window{padding:0} column{gap:0} vsplit{height:51px}"));
+    CHECK(handleAt(ui, true, 400) == 50);
+}
+
+static void testCollapseSides() {
+    Window window{"split", 400, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    ui.setFont(font, 16);
+    float ratio = 0.5f;
+    ui.add(column(hsplit(label("Side"), label("Main"), ratio), hsplit(label("Fixed"), label("Other")).collapsible(Pane::None)));
+    CHECK(ui.setStyle("window{padding:0} column{gap:0} hsplit{height:100px}"));
+    CHECK(handleAt(ui, false, 100) == 200);
+    doubleClick(ui, 200, 50);
+    CHECK(!shows(ui, "Side") && shows(ui, "Main"));
+    doubleClick(ui, 0, 50);
+    CHECK(shows(ui, "Side"));
+    CHECK(ratio == 0.5f);
+    doubleClick(ui, 200, 150);
+    CHECK(shows(ui, "Fixed") && shows(ui, "Other"));
+    bool hidden = true;
+    ui.add(label("x").minSize(1, 2).collapsible(Pane::First, hidden));
+    CHECK(shows(ui, "x"));
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -118,6 +200,8 @@ int main() {
     }
     testHorizontal();
     testVertical();
+    testMinAndCollapse();
+    testCollapseSides();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

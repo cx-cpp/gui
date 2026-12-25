@@ -4,6 +4,8 @@
 
 namespace cx::gui {
 
+namespace detail {
+
 struct Length {
     enum class Unit { Auto, Px, Percent, Em };
 
@@ -45,5 +47,7 @@ struct Layout {
     bool absolute = false;
     bool hidden = false;
 };
+
+}  // namespace detail
 
 }  // namespace cx::gui

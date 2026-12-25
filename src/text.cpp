@@ -7,6 +7,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 constexpr float kSlack = 0.01f;

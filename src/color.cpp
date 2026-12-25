@@ -7,6 +7,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 const struct {

@@ -13,6 +13,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static void drain(Window& window) {
     Event e;

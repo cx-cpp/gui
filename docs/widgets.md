@@ -21,10 +21,10 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 
 | Item | Rule |
 |---|---|
-| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr<Node>` |
+| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr` to the widget. The widget type itself is internal. |
 | Ownership | `add`, a container or `setMenuBar` takes the widget. Do not keep or reuse a `NodePtr` after passing it. |
 | Connected variables | A variable passed by reference is read on every frame. It must live longer than the `Ui`. |
-| Chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` can follow any widget function. See [Chaining](#chaining). |
+| Chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` can follow any widget function. See [Chaining](#chaining). `.minSize()` and `.collapsible()` are for [hsplit and vsplit](#hsplit-and-vsplit). |
 | Copied values | String literals, temporary values and lists passed as `const&` or `&&` are copied once |
 | Functions | Run on the main thread, inside `run()`, after the user acted. Changing a variable from code does not run them. |
 | Errors | Widget functions do not throw and do not report errors. A wrong type stops compilation with a `static_assert` message. |
@@ -495,6 +495,14 @@ ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), but
 |---|---|
 | `column(widgets...)` | Top to bottom |
 | `row(widgets...)` | Left to right |
+| `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | Same, with widgets made in a loop. Pass the vector with `std::move`. |
+
+```cpp
+std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
+std::vector<NodePtr> lines;
+for (const std::string& name : files) lines.push_back(label(name));
+ui.add(column(std::move(lines)));
+```
 
 Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).
 
@@ -519,24 +527,43 @@ std::string memo;
 ui.add(hsplit(label("Files"), vsplit(textarea("Memo", memo), label("Output")), side));
 ```
 
+```cpp
+float side = 0.25f;
+float bottom = 0.7f;
+bool panel_closed = false;
+std::string code;
+NodePtr editor_area = vsplit(textarea("Code", code), label("Output"), bottom).minSize(120, 80).collapsible(Pane::Second, panel_closed);
+ui.add(column(button("Panel", [&] { panel_closed = !panel_closed; }),
+              hsplit(label("Files"), std::move(editor_area), side).minSize(160, 240)));
+```
+
 | Signature | Result |
 |---|---|
 | `hsplit(first, second)` | Two panes side by side, half each |
 | `hsplit(first, second, float&)` | The variable is the share of the first pane, from 0 to 1 |
 | `vsplit(first, second)`, `vsplit(first, second, float&)` | Two panes stacked |
+| `.minSize(first, second)` | Smallest size of each pane in px: the width for `hsplit`, the height for `vsplit` |
+| `.collapsible(Pane)` | Which pane a double click on the line folds: `Pane::First` (default), `Pane::Second` or `Pane::None` |
+| `.collapsible(Pane, bool&)` | Same, and the variable is `true` while the pane is folded. Setting it from code folds or opens the pane. |
 
 | Item | Rule |
 |---|---|
 | Resizing | Drag the line between the panes. The grab area is 7 px wide. |
-| Minimum | `min-width` (`hsplit`) or `min-height` (`vsplit`) of each pane, otherwise 24 px |
-| Size | Grows to fill its parent. Set `width` and `height` in CSS for a fixed size. |
+| Minimum | `.minSize()` when given, otherwise `min-width` (`hsplit`) or `min-height` (`vsplit`) of each pane, otherwise 24 px |
+| Too little room | The first pane keeps its minimum and the second pane shrinks below its own. When there is less room than the first minimum, the first pane takes all of it. |
+| Folding | Double-click the line, press Enter while it has focus, or set the variable. The folded pane is hidden and the other pane takes the room. The line stays, so it can be double-clicked again. |
+| Opening | Double-click again, press Enter, set the variable to `false`, or drag the line. The pane comes back at the share it had before. Folding does not change the `float&`. |
+| Nesting | A split can be a pane of another split |
+| Size | Takes the full width of a `column`. Give it `flex: 1` in CSS to take the rest of the height too, or set `width` and `height` for a fixed size. |
+| Other widgets | `.minSize()` and `.collapsible()` do nothing on widgets that are not splits |
 
 | Key, while focused | Action |
 |---|---|
 | Left, Right (`hsplit`), Up, Down (`vsplit`) | Move the line by 10 px, 50 px with Shift |
 | Home, End | Move the line to the start or end |
+| Enter | Fold or open the pane chosen with `.collapsible()` |
 
-CSS types: `hsplit`, `vsplit`, or `splitter` for both. Part: `::handle`, with `:hover` and `:active`. Its `width` (`hsplit`) or `height` (`vsplit`) is the thickness.
+CSS types: `hsplit`, `vsplit`, or `splitter` for both. Part: `::handle`, with `:hover` and `:active`. Its `width` (`hsplit`) or `height` (`vsplit`) is the thickness. A split with a folded pane has the `:collapsed` state, so `vsplit:collapsed::handle` styles its line.
 
 ### collapse
 
@@ -853,7 +880,7 @@ CSS type: `statusbar`.
 | `run()` | Runs until the window closes |
 | `close()` | Ends `run()` |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests to drive the `Ui` without `run()`.
+`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests to drive the `Ui` without `run()`. `drawList` and `cursor` return types from `cx::gui::detail`, which may change between versions.
 
 ### toast
 

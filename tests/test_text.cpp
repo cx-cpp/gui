@@ -17,6 +17,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static bool exists(const std::string& path) { return std::ifstream(path).good(); }
 

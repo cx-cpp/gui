@@ -30,6 +30,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 struct BuiltinIcon {
     const char* name;
     const char* svg;

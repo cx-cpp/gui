@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 inline constexpr float kPadding = 8;
 inline constexpr float kGap = 8;
 inline constexpr float kWidgetWidth = 160;

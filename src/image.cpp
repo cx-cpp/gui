@@ -25,6 +25,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 ImagePtr decode(const std::string& path, std::string& error) {

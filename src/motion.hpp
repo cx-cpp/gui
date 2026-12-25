@@ -7,12 +7,16 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 struct MotionValue {
     float v[4] = {0, 0, 0, 0};
     int unit = -1;
 
     bool operator==(const MotionValue&) const = default;
 };
+
+namespace detail {
 
 class Motion {
 public:
@@ -30,6 +34,8 @@ private:
 
     std::vector<Track> tracks_;
 };
+
+}  // namespace detail
 
 bool animatable(const std::string& property);
 void glideLayout(Node& node, Animation& clock);

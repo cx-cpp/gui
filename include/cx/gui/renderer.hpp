@@ -17,7 +17,7 @@ public:
     bool ok() const;
     const std::string& error() const;
     void fill(int r, int g, int b, int a = 255);
-    void draw(const DrawList& list);
+    void draw(const detail::DrawList& list);
     void show();
     Color pixel(int x, int y) const;
 

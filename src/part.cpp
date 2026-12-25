@@ -11,6 +11,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 constexpr float kHuge = std::numeric_limits<float>::infinity();

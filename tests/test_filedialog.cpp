@@ -13,6 +13,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 int main() {
     Window window{"dialog", 300, 200};

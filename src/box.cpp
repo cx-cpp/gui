@@ -8,6 +8,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 using Unit = Length::Unit;

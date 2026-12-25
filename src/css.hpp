@@ -9,6 +9,11 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
+
+namespace detail {
+
 class Node;
 struct Animation;
 
@@ -85,5 +90,7 @@ private:
     std::vector<std::string> chain_names_;
     std::vector<std::string> imports_;
 };
+
+}  // namespace detail
 
 }  // namespace cx::gui

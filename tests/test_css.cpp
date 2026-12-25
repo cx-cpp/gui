@@ -16,6 +16,7 @@ static int failed = 0;
 #define RECT(n, X, Y, W, H) checkRect(__LINE__, #n, (n)->rect, X, Y, W, H)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static void checkRect(int line, const char* what, const Rect& r, float x, float y, float w, float h) {
     if (std::abs(r.x - x) <= 0.6f && std::abs(r.y - y) <= 0.6f && std::abs(r.width - w) <= 0.6f && std::abs(r.height - h) <= 0.6f) return;

@@ -5,6 +5,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 class Box : public Node {
 public:
     Box(const char* type, bool row) : type_(type), row_(row) {}

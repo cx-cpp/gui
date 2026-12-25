@@ -24,6 +24,7 @@ struct FrameProbe {
 }  // namespace cx::gui
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 using Part = FrameProbe::Part;
 
 static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }

@@ -20,6 +20,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 struct Shortcut {
@@ -940,6 +942,24 @@ public:
         children.push_back(second ? std::move(second) : makeColumn());
         parts = {&handle_};
         shown_ = *ratio_;
+        shown_collapsed_ = *collapsed_;
+    }
+
+    void setPaneMin(float first, float second) override {
+        min_[0] = std::max(0.f, first);
+        min_[1] = std::max(0.f, second);
+    }
+
+    void setCollapsible(Pane pane, bool* collapsed) override {
+        pane_ = pane;
+        collapsed_ = collapsed ? collapsed : &own_collapsed_;
+        shown_collapsed_ = *collapsed_;
+    }
+
+    bool collapsed() const override { return folded() != nullptr; }
+
+    void toggle() {
+        if (pane_ != Pane::None && !disabled) *collapsed_ = !*collapsed_;
     }
 
     const char* type() const override { return "splitter"; }
@@ -960,6 +980,7 @@ public:
 
     void measure(const TextStyle& style) override {
         Node::measure(style);
+        if (Node* hidden = folded()) hidden->layout.hidden = true;
         handle_.prepare(style);
         Edges pad = padding();
         Node& a = *children[0];
@@ -1034,21 +1055,32 @@ public:
         else if ((vertical_ ? e.key == Key::Down : e.key == Key::Right)) moveBy(step);
         else if (e.key == Key::Home) moveTo(0);
         else if (e.key == Key::End) moveTo(1e9f);
+        else if (e.key == Key::Enter && pane_ != Pane::None) toggle();
         else return false;
         return true;
     }
 
     void start(float x, float y) {
+        dragging_open_ = folded() != nullptr;
         float at = vertical_ ? y - handle_.rect.y : x - handle_.rect.x;
         grab_ = std::clamp(at, 0.f, thickness());
     }
 
-    void dragTo(float x, float y) { moveTo((vertical_ ? y - area_.y : x - area_.x) - grab_); }
+    void dragTo(float x, float y) {
+        if (dragging_open_) {
+            *collapsed_ = false;
+            dragging_open_ = false;
+            return;
+        }
+        if (folded()) return;
+        moveTo((vertical_ ? y - area_.y : x - area_.x) - grab_);
+    }
 
-    bool changed() const override { return *ratio_ != shown_ || Node::changed(); }
+    bool changed() const override { return *ratio_ != shown_ || *collapsed_ != shown_collapsed_ || Node::changed(); }
 
     void synced() override {
         shown_ = *ratio_;
+        shown_collapsed_ = *collapsed_;
         Node::synced();
     }
 
@@ -1058,14 +1090,22 @@ private:
         return std::max(0.f, vertical_ ? handle_.outerHeight(0) : handle_.outerWidth(0));
     }
 
+    Node* folded() const {
+        if (!*collapsed_ || pane_ == Pane::None) return nullptr;
+        return children[pane_ == Pane::First ? 0 : 1].get();
+    }
+
     float least(const Node& node) const {
         if (node.layout.hidden) return 0;
+        float given = min_[&node == children[0].get() ? 0 : 1];
+        if (given >= 0) return given;
         float m = vertical_ ? node.resolve(node.layout.min_height, -1, kPaneMin) : node.resolve(node.layout.min_width, -1, kPaneMin);
         return std::max(0.f, m);
     }
 
     std::pair<float, float> sizes(float total) const {
         float room = std::max(0.f, total - thickness());
+        if (Node* hidden = folded()) return hidden == children[0].get() ? std::pair{0.f, room} : std::pair{room, 0.f};
         float low = least(*children[0]);
         float high = std::max(low, room - least(*children[1]));
         float ratio = std::isfinite(*ratio_) ? std::clamp(*ratio_, 0.f, 1.f) : 0.5f;
@@ -1074,6 +1114,7 @@ private:
     }
 
     void moveTo(float first) {
+        if (folded()) return;
         float total = vertical_ ? area_.height : area_.width;
         float room = std::max(0.f, total - thickness());
         if (room <= 0) return;
@@ -1103,6 +1144,12 @@ private:
     bool vertical_;
     float own_ = 0.5f;
     float* ratio_;
+    float min_[2] = {-1, -1};
+    Pane pane_ = Pane::First;
+    bool own_collapsed_ = false;
+    bool* collapsed_ = &own_collapsed_;
+    bool shown_collapsed_ = false;
+    bool dragging_open_ = false;
     SplitHandle handle_;
     Rect area_;
     float grab_ = 0;
@@ -1111,7 +1158,13 @@ private:
 
 Cursor SplitHandle::defaultCursor() const { return owner_.vertical() ? Cursor::ResizeY : Cursor::ResizeX; }
 
-void SplitHandle::press(float x, float y, int, bool) { owner_.start(x, y); }
+void SplitHandle::press(float x, float y, int clicks, bool) {
+    if (clicks == 2) {
+        owner_.toggle();
+        return;
+    }
+    owner_.start(x, y);
+}
 
 void SplitHandle::drag(float x, float y) {
     if (!disabled) owner_.dragTo(x, y);
@@ -4093,6 +4146,14 @@ public:
 
     Node* widget() const { return children.empty() ? nullptr : children.front().get(); }
 
+    void setPaneMin(float first, float second) override {
+        if (Node* child = widget()) child->setPaneMin(first, second);
+    }
+
+    void setCollapsible(Pane pane, bool* collapsed) override {
+        if (Node* child = widget()) child->setCollapsible(pane, collapsed);
+    }
+
     void setIcon(NodePtr icon) override {
         if (Node* child = widget()) child->setIcon(std::move(icon));
     }
@@ -4328,6 +4389,8 @@ void Node::syncParts() {}
 bool Node::checked() const { return false; }
 
 bool Node::expanded() const { return false; }
+
+bool Node::collapsed() const { return false; }
 
 bool Node::shades() const { return false; }
 
@@ -4595,6 +4658,10 @@ bool Node::hasOpenPopup() const {
 
 void Node::setIcon(NodePtr) {}
 
+void Node::setPaneMin(float, float) {}
+
+void Node::setCollapsible(Pane, bool*) {}
+
 void Node::closePopups() {
     for (const NodePtr& child : children) child->closePopups();
 }
@@ -4635,19 +4702,31 @@ Node* Node::hit(float x, float y) {
     return clickable() && rect.contains(x, y) ? this : nullptr;
 }
 
-NodePtr makeColumn() { return std::make_unique<Box>("column", false); }
+NodePtr detail::makeColumn() { return std::make_unique<Box>("column", false); }
 
-NodePtr makeRow() { return std::make_unique<Box>("row", true); }
+NodePtr detail::makeRow() { return std::make_unique<Box>("row", true); }
 
-void addChild(Node& parent, NodePtr child) {
+void detail::addChild(Node& parent, NodePtr child) {
     if (child) parent.children.push_back(std::move(child));
 }
 
-NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
+NodePtr column(std::vector<NodePtr> children) {
+    NodePtr node = makeColumn();
+    for (NodePtr& child : children) addChild(*node, std::move(child));
+    return node;
+}
 
-NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(nullptr, std::move(parts), std::move(on_click)); }
+NodePtr row(std::vector<NodePtr> children) {
+    NodePtr node = makeRow();
+    for (NodePtr& child : children) addChild(*node, std::move(child));
+    return node;
+}
 
-NodePtr makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
+NodePtr detail::makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
+
+NodePtr detail::makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(nullptr, std::move(parts), std::move(on_click)); }
+
+NodePtr detail::makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
 
@@ -4675,9 +4754,9 @@ NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::
     return std::make_unique<Table>(selected, std::move(columns), nullptr, std::move(rows), visible, std::move(on_change), std::move(on_open));
 }
 
-NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(nullptr, std::move(title), std::move(content), open); }
+NodePtr detail::makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(nullptr, std::move(title), std::move(content), open); }
 
-NodePtr makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(icon), std::move(title), std::move(content), open); }
+NodePtr detail::makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(icon), std::move(title), std::move(content), open); }
 
 NodePtr makeSplitter(NodePtr first, NodePtr second, bool vertical, float* ratio) { return std::make_unique<Splitter>(std::move(first), std::move(second), vertical, ratio); }
 
@@ -4711,19 +4790,19 @@ NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void
     return std::make_unique<Combo>(selected, nullptr, std::move(list), std::move(on_change));
 }
 
-NodePtr makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
+NodePtr detail::makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
     return std::make_unique<Slider>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
 }
 
-NodePtr makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
+NodePtr detail::makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
     return std::make_unique<Progress>(std::move(get), std::move(min), std::move(max));
 }
 
-NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(nullptr, std::move(parts), std::move(content)); }
+NodePtr detail::makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(nullptr, std::move(parts), std::move(content)); }
 
-NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(icon), std::move(parts), std::move(content)); }
+NodePtr detail::makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(icon), std::move(parts), std::move(content)); }
 
-NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
+NodePtr detail::makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
 
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
@@ -4737,17 +4816,17 @@ NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::fun
     return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
 }
 
-NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
+NodePtr detail::makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
     return std::make_unique<Dialog>(open, std::move(title), std::move(content), std::move(on_close));
 }
 
-NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget) { return std::make_unique<Tooltip>(std::move(text), std::move(widget)); }
+NodePtr detail::makeTooltip(std::vector<LabelPart> text, NodePtr widget) { return std::make_unique<Tooltip>(std::move(text), std::move(widget)); }
 
-NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
+NodePtr detail::makeTitleBar() { return std::make_unique<TitleBar>(); }
 
-NodePtr makeMenuBar() { return std::make_unique<MenuBar>(); }
+NodePtr detail::makeMenuBar() { return std::make_unique<MenuBar>(); }
 
-NodePtr makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
+NodePtr detail::makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
 
 NodePtr separator() { return std::make_unique<Separator>(); }
 
@@ -4767,9 +4846,9 @@ NodePtr image(const std::string& path) { return std::make_unique<ImageView>(path
 
 NodePtr image(std::string& path) { return std::make_unique<ImageView>(path, &path); }
 
-NodePtr makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
+NodePtr detail::makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
 
-std::string formatNumber(double value) {
+std::string detail::formatNumber(double value) {
     std::string text = std::to_string(value);
     std::size_t point = text.find_first_of(".,");
     if (point == std::string::npos) return text;
@@ -4805,6 +4884,21 @@ NodePtr&& NodePtr::enabled(bool& flag) && {
     return std::move(*this);
 }
 
+NodePtr&& NodePtr::minSize(float first, float second) && {
+    if (*this) (*this)->setPaneMin(first, second);
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::collapsible(Pane pane) && {
+    if (*this) (*this)->setCollapsible(pane, nullptr);
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::collapsible(Pane pane, bool& collapsed) && {
+    if (*this) (*this)->setCollapsible(pane, &collapsed);
+    return std::move(*this);
+}
+
 NodePtr enabled(bool& flag, NodePtr widget) {
     if (widget) widget->enabled_flag = &flag;
     return widget;
@@ -4824,6 +4918,8 @@ NodePtr style(const std::string& names, NodePtr widget) {
     return widget;
 }
 
+namespace detail {
+
 struct StyleWatch {
     std::string path;
     std::vector<std::string> files;
@@ -4837,6 +4933,8 @@ struct StyleWatch {
         return out;
     }
 };
+
+}  // namespace detail
 
 namespace {
 
@@ -4896,7 +4994,7 @@ void Ui::add(NodePtr node) {
     dirty_ = true;
 }
 
-NodePtr makeStatusBar() { return std::make_unique<Box>("statusbar", true); }
+NodePtr detail::makeStatusBar() { return std::make_unique<Box>("statusbar", true); }
 
 void Ui::setStatusBar(NodePtr bar) {
     setHover(nullptr);
