@@ -2918,6 +2918,31 @@ private:
     std::vector<TextLine> lines_;
 };
 
+class ToastBox : public TipBox {
+public:
+    const char* type() const override { return "toast"; }
+
+    bool clickable() const override { return true; }
+
+    void click() override { gone = true; }
+
+    Node* hit(float x, float y) override { return rect.contains(x, y) ? this : nullptr; }
+
+    double due = 0;
+    bool gone = false;
+};
+
+class ToastLayer : public Node {
+public:
+    const char* type() const override { return "toasts"; }
+
+    Node* hit(float x, float y) override {
+        for (auto it = children.rbegin(); it != children.rend(); ++it)
+            if (Node* found = (*it)->hit(x, y)) return found;
+        return nullptr;
+    }
+};
+
 class Wrapper : public Node {
 public:
     explicit Wrapper(NodePtr widget) {
@@ -3602,6 +3627,8 @@ struct StyleWatch {
 namespace {
 
 constexpr double kFrameMs = 16;
+constexpr double kToastLinger = 1000;
+constexpr std::size_t kMaxToasts = 5;
 constexpr double kWatchMs = 500;
 constexpr double kSettleMs = 100;
 
@@ -3670,6 +3697,70 @@ void Ui::setStatusBar(NodePtr bar) {
     status_ = std::move(bar);
     layout();
     dirty_ = true;
+}
+
+void Ui::showToast(std::string text, double milliseconds) {
+    if (!toasts_) toasts_ = std::make_unique<ToastLayer>();
+    auto box = std::make_unique<ToastBox>();
+    box->text = std::move(text);
+    box->due = clock_() + std::max(0.0, milliseconds);
+    toasts_->children.push_back(std::move(box));
+    while (toasts_->children.size() > kMaxToasts) {
+        Node* old = toasts_->children.front().get();
+        if (hovered_ == old) setHover(nullptr);
+        if (pressed_ == old) pressed_ = nullptr;
+        toasts_->children.erase(toasts_->children.begin());
+    }
+    dirty_ = true;
+}
+
+Node* Ui::toastAt(float x, float y) const { return toasts_ ? toasts_->hit(x, y) : nullptr; }
+
+void Ui::dropToasts() {
+    if (!toasts_) return;
+    double now = clock_();
+    auto& list = toasts_->children;
+    for (auto it = list.begin(); it != list.end();) {
+        auto& box = static_cast<ToastBox&>(**it);
+        if (box.hovered && !box.gone) box.due = std::max(box.due, now + kToastLinger);
+        if (box.gone || now >= box.due) {
+            if (hovered_ == &box) hovered_ = nullptr;
+            if (pressed_ == &box) pressed_ = nullptr;
+            it = list.erase(it);
+            dirty_ = true;
+        } else {
+            ++it;
+        }
+    }
+}
+
+void Ui::placeToasts(const TextStyle& base, const Size& view, float bottom) {
+    if (!toasts_ || toasts_->children.empty()) return;
+    toasts_->prepare(base);
+    Edges pad = toasts_->padding();
+    float gap = std::max(0.f, toasts_->resolve(toasts_->layout.row_gap, -1, 0));
+    float y = bottom - pad.bottom;
+    float right = static_cast<float>(view.width) - pad.right;
+    for (auto it = toasts_->children.rbegin(); it != toasts_->children.rend(); ++it) {
+        Node& box = **it;
+        y -= box.rect.height;
+        box.rect.x = std::round(std::max(pad.left, right - box.rect.width));
+        box.rect.y = std::round(y);
+        y -= gap;
+    }
+}
+
+double Ui::toastWait() const {
+    double wait = -1;
+    if (!toasts_) return wait;
+    double now = clock_();
+    for (const NodePtr& node : toasts_->children) {
+        auto& box = static_cast<const ToastBox&>(*node);
+        if (box.hovered) continue;
+        double left = std::max(0.0, box.due - now);
+        wait = wait < 0 ? left : std::min(wait, left);
+    }
+    return wait;
 }
 
 void Ui::setTitleBar(NodePtr bar) {
@@ -3800,6 +3891,7 @@ void Ui::layout() {
     if (title_) title_->updateEnabled(true);
     if (bar_) bar_->updateEnabled(true);
     if (status_) status_->updateEnabled(true);
+    dropToasts();
     animation_.now = clock_();
     if (style_.font == &default_font_ && !style_.bold_font && !bold_tried_ && sheet_->bold()) {
         bold_tried_ = true;
@@ -3809,6 +3901,7 @@ void Ui::layout() {
     if (title_) bars.push_back(title_.get());
     if (bar_) bars.push_back(bar_.get());
     if (status_) bars.push_back(status_.get());
+    if (toasts_ && !toasts_->children.empty()) bars.push_back(toasts_.get());
     sheet_->apply(content, bars, animation_, root_.get());
     if (listOpen() && !reachable(*root_, popup_) && !(title_ && reachable(*title_, popup_)) && !(status_ && reachable(*status_, popup_))) closePopups();
     TextStyle base = content.styled(style_);
@@ -3846,6 +3939,7 @@ void Ui::layout() {
     Rect area{0, below_title, static_cast<float>(view.width), std::max(0.f, static_cast<float>(view.height) - below_title)};
     for (Node* dialog : dialogs_) static_cast<Dialog*>(dialog)->layoutLayer(area);
     if (listOpen()) popup_->layoutOverlay(style_, view);
+    placeToasts(base, view, bottom);
     if (tip_) {
         bool here = false;
         if (dialogs_.empty())
@@ -3986,6 +4080,7 @@ Node* Ui::dialogOf(const Node* node) const {
 bool Ui::inDialog(const Node* node) const { return dialogOf(node) != nullptr; }
 
 Node* Ui::pick(float x, float y) {
+    if (Node* toast = toastAt(x, y)) return toast;
     if (listOpen()) {
         if (popup_->overlayContains(x, y)) return popup_->hitOverlay(x, y);
         return popup_->rect.contains(x, y) ? popup_ : nullptr;
@@ -4281,7 +4376,9 @@ void Ui::handle(const Event& e) {
 void Ui::updateCursor() {
     if (pressed_) return;
     std::vector<const Node*> path;
-    if (mouse_inside_) {
+    if (Node* toast = mouse_inside_ ? toastAt(mouse_x_, mouse_y_) : nullptr)
+        path.push_back(toast);
+    else if (mouse_inside_) {
         const Node* menu = listOpen() ? popup_->hitOverlay(mouse_x_, mouse_y_) : bar_ ? bar_->hitOverlay(mouse_x_, mouse_y_) : nullptr;
         if (menu)
             path.push_back(menu);
@@ -4311,6 +4408,11 @@ void Ui::updateCursor() {
 
 bool Ui::changed() const {
     if (tipDue()) return true;
+    if (toasts_ && !toasts_->children.empty()) {
+        if (toasts_->needsPaint()) return true;
+        double wait = toastWait();
+        if (wait == 0) return true;
+    }
     if (dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint()) || (status_ && status_->needsPaint())) return true;
     for (const Node* dialog : all_dialogs_)
         if (dialog->needsPaint()) return true;
@@ -4365,6 +4467,7 @@ void Ui::paint() {
         if (status_) status_->paintOverlay(list_, base);
     }
     if (bar_) bar_->paintOverlay(list_, base);
+    if (toasts_) toasts_->draw(list_, base);
     if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
     Color back = kBackground;
     std::optional<Color> own = content.look.background;
@@ -4376,6 +4479,7 @@ void Ui::paint() {
     root_->synced();
     if (title_) title_->synced();
     if (status_) status_->synced();
+    if (toasts_) toasts_->synced();
     if (bar_) bar_->synced();
     dirty_ = false;
     updateCursor();
@@ -4433,6 +4537,7 @@ void Ui::run() {
             double left = std::max(0.0, tip_due_ - clock_());
             wait = wait < 0 ? left : std::min(wait, left);
         }
+        if (double left = toastWait(); left >= 0) wait = wait < 0 ? left : std::min(wait, left);
         if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {
             handle(e);
             while (!closed_ && window_.pollEvent(e)) handle(e);

@@ -166,6 +166,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME statusbar COMMAND cx_gui_test_statusbar)
   set_tests_properties(statusbar PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
+  add_executable(cx_gui_test_toast tests/test_toast.cpp)
+  target_link_libraries(cx_gui_test_toast PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME toast COMMAND cx_gui_test_toast)
+  set_tests_properties(toast PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
   add_executable(cx_gui_test_dialog tests/test_dialog.cpp)
   target_link_libraries(cx_gui_test_dialog PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME dialog COMMAND cx_gui_test_dialog)

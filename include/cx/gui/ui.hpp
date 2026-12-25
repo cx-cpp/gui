@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -458,6 +459,12 @@ NodePtr contextmenu(NodePtr widget, Entries... entries) {
     return makeContextMenu(std::move(widget), std::move(list));
 }
 
+template <class T>
+inline constexpr bool is_duration = false;
+
+template <class R, class P>
+inline constexpr bool is_duration<std::chrono::duration<R, P>> = true;
+
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
@@ -471,6 +478,21 @@ public:
     void setTitleBar(NodePtr bar);
     void setMenuBar(NodePtr bar);
     void setStatusBar(NodePtr bar);
+    void showToast(std::string text, double milliseconds = 3000);
+
+    template <class... Args>
+        requires(sizeof...(Args) >= 1)
+    void toast(Args&&... args) {
+        using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
+        constexpr bool timed = is_duration<Last>;
+        constexpr std::size_t count = sizeof...(Args) - (timed ? 1 : 0);
+        auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+        std::string text;
+        [&]<std::size_t... I>(std::index_sequence<I...>) { ((text += labelPart(std::get<I>(std::move(all)))()), ...); }(std::make_index_sequence<count>{});
+        double milliseconds = 3000;
+        if constexpr (timed) milliseconds = std::chrono::duration<double, std::milli>(std::get<count>(all)).count();
+        showToast(std::move(text), milliseconds);
+    }
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
     bool watchStyle(const std::string& path);
@@ -513,6 +535,10 @@ private:
     Node* contextOf(const Node* node);
     bool openContext(Node* wrapper, float x, float y);
     Node* openMenus() const;
+    Node* toastAt(float x, float y) const;
+    void dropToasts();
+    void placeToasts(const TextStyle& base, const Size& view, float bottom);
+    double toastWait() const;
     void aimTip(Node* target);
     void dropTip(bool block);
     bool tipDue() const;
@@ -536,6 +562,7 @@ private:
     NodePtr title_;
     NodePtr bar_;
     NodePtr status_;
+    NodePtr toasts_;
     DrawList list_;
     Font default_font_;
     Font default_bold_;
