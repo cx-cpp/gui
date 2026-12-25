@@ -189,7 +189,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "radioitem", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded", "collapsed"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent", "dirty"};
@@ -348,6 +348,10 @@ const char* const kBaseSheet =
     "radio:disabled:checked::box { background: #d8dce3; }"
     "radio::dot { width: 6px; height: 6px; border-radius: 50%; }"
     "radio:checked::dot { background: #ffffff; }"
+    "radioitem { padding: 6px 8px; border-radius: 6px; }"
+    "radioitem:hover { background: #f1f3f5; }"
+    "radioitem:checked { background: #e8efff; }"
+    "radioitem:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
     "slider { height: 16px; }"
     "slider::track { height: 4px; background: #e3e6eb; border-radius: 2px; }"
     "progress::track { background: #e3e6eb; border-radius: 3px; }"

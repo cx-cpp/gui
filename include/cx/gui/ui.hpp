@@ -206,6 +206,7 @@ void addChild(Node& parent, NodePtr child);
 }  // namespace detail
 NodePtr checkbox(std::string label, bool& value);
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
+NodePtr radio(int& value, int number, NodePtr content, std::function<void()> on_change = nullptr);
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change = nullptr);
 NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change = nullptr);
 NodePtr icon(const std::string& source);

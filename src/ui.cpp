@@ -104,6 +104,7 @@ bool tabStop(const Node& node, bool bar) {
 void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
     if (!node.isEnabled() || node.layout.hidden) return;
     if (tabStop(node, bar) && !(std::string_view(node.type()) == "tabbutton" && !node.checked())) out.push_back(&node);
+    if (std::string_view(node.alias()) == "radioitem") return;
     for (const NodePtr& child : node.children) collectFocusable(*child, out, bar);
 }
 
@@ -1190,6 +1191,52 @@ public:
     bool changed() const override { return checked() != shown_; }
 
     void synced() override { shown_ = checked(); }
+
+private:
+    int& value_;
+    int number_;
+    std::function<void()> on_change_;
+    bool shown_;
+};
+
+class RadioItem : public Box {
+public:
+    RadioItem(int& value, int number, NodePtr content, std::function<void()> on_change)
+        : Box("radio", false), value_(value), number_(number), on_change_(std::move(on_change)), shown_(value == number) {
+        if (content) addChild(*this, std::move(content));
+    }
+
+    const char* alias() const override { return "radioitem"; }
+
+    bool checked() const override { return value_ == number_; }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void click() override {
+        if (value_ == number_) return;
+        value_ = number_;
+        if (on_change_) on_change_();
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt || e.key != Key::Space) return false;
+        if (!e.repeat) click();
+        return true;
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        return this;
+    }
+
+    bool changed() const override { return checked() != shown_ || Box::changed(); }
+
+    void synced() override {
+        shown_ = checked();
+        Box::synced();
+    }
 
 private:
     int& value_;
@@ -5025,6 +5072,8 @@ NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void(
 }
 
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change) { return std::make_unique<Radio>(std::move(label), value, number, std::move(on_change)); }
+
+NodePtr radio(int& value, int number, NodePtr content, std::function<void()> on_change) { return std::make_unique<RadioItem>(value, number, std::move(content), std::move(on_change)); }
 
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change) {
     return std::make_unique<Combo>(selected, &list, std::vector<std::string>(), std::move(on_change));
