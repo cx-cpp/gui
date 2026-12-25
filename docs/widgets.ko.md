@@ -21,7 +21,7 @@
 
 | 항목 | 규칙 |
 |---|---|
-| 반환값 | 모든 위젯 함수는 `std::unique_ptr<Node>`인 `NodePtr`를 반환 |
+| 반환값 | 모든 위젯 함수는 위젯을 가리키는 `std::unique_ptr`인 `NodePtr`를 반환. 위젯 타입 자체는 내부용 |
 | 소유권 | `add`, 담는 위젯, `setMenuBar`가 위젯을 가져감. 넘긴 뒤의 `NodePtr`는 보관하거나 다시 쓰지 않음 |
 | 연결된 변수 | 참조로 넘긴 변수는 화면을 그릴 때마다 읽음. `Ui`보다 오래 살아 있어야 함 |
 | 이어 붙이기 | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 모든 위젯 함수 뒤에 붙일 수 있음. [이어 붙이기](#이어-붙이기)를 보세요. `.minSize()`와 `.collapsible()`은 [hsplit과 vsplit](#hsplit과-vsplit)용 |
@@ -880,7 +880,7 @@ CSS 종류: `statusbar`.
 | `run()` | 창이 닫힐 때까지 실행 |
 | `close()` | `run()`을 끝냄 |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 테스트가 `run()` 없이 `Ui`를 움직일 때 사용합니다.
+`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 테스트가 `run()` 없이 `Ui`를 움직일 때 사용합니다. `drawList`와 `cursor`는 `cx::gui::detail`의 타입을 돌려주며, 버전마다 바뀔 수 있습니다.
 
 ### 알림
 

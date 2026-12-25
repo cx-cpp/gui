@@ -41,6 +41,7 @@
 
 | 변경 | 코드를 옮기는 방법 |
 |---|---|
+| `Node`, `Layout`, `Look`, `DrawList`, `Rect`, `TextStyle`, `Cursor` 같은 내부 타입도 `cx::gui::detail`로 옮김 | 위젯 함수, `Ui`, `Window`, `Renderer`, `Font`, `NodePtr` 같은 공개 타입만 쓰는 프로그램은 바꿀 것 없음. 내부 타입 이름을 쓴 코드는 앞에 `detail::`을 붙임 |
 | `makeButton`, `makeColumn`, `addChild`, `labelPart` 같은 속 함수를 `cx::gui::detail`로 옮겨서 편집기 자동 완성에 안 보임 | `button`, `column` 같은 위젯 함수는 그대로. `makeColumn()`·`makeRow()`와 `addChild`로 만들던 코드는 `std::vector<NodePtr>`에 담아 `column(std::move(list))`나 `row(std::move(list))`로 씀 |
 | 기본 모양이 밝아짐: 흰 창, 어두운 글자, 강조색 `#3b6cf6`. 전에는 어두웠음 | 어두운 모양은 [showcase/assets/dark.css](examples/showcase/assets/dark.css)처럼 `window`와 사용하는 위젯에 `background`와 `color`를 정함. 원하지 않는 기본 규칙은 `all: unset`으로 지울 수 있음 |
 | `slider`가 더 이상 `background`를 막대로, `color`를 손잡이로 쓰지 않음 | `slider::track { background: ... }`와 `slider::thumb { background: ... }`로 씀. 채워진 부분은 `slider::fill` |

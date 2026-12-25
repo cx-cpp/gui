@@ -21,7 +21,7 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 
 | Item | Rule |
 |---|---|
-| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr<Node>` |
+| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr` to the widget. The widget type itself is internal. |
 | Ownership | `add`, a container or `setMenuBar` takes the widget. Do not keep or reuse a `NodePtr` after passing it. |
 | Connected variables | A variable passed by reference is read on every frame. It must live longer than the `Ui`. |
 | Chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` can follow any widget function. See [Chaining](#chaining). `.minSize()` and `.collapsible()` are for [hsplit and vsplit](#hsplit-and-vsplit). |
@@ -880,7 +880,7 @@ CSS type: `statusbar`.
 | `run()` | Runs until the window closes |
 | `close()` | Ends `run()` |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests to drive the `Ui` without `run()`.
+`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests to drive the `Ui` without `run()`. `drawList` and `cursor` return types from `cx::gui::detail`, which may change between versions.
 
 ### toast
 
