@@ -56,7 +56,7 @@ button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; borde
 ## 선택자
 
 ```cpp
-ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
+ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 ```
 
 ```css

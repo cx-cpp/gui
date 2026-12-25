@@ -46,11 +46,78 @@ The build makes the static library `cx_gui` with the alias `cx::gui`. There is n
 
 ### stoke
 
-[stoke](https://github.com/dvdsvds/stoke) 1.3.0 or newer also copies the `assets` folder next to the program.
+[stoke](https://github.com/dvdsvds/stoke) is a C/C++ package manager and build tool. It creates a CMake project, adds libraries from GitHub repositories, and builds and runs the result.
 
-```
-stoke add cx-cpp/gui@main --target cx_gui
-```
+1. Install stoke as its [README](https://github.com/dvdsvds/stoke#installation) describes.
+
+   | System | Installation |
+   |---|---|
+   | Windows | Run `stoke-setup-X.Y.Z.exe` from the [latest release](https://github.com/dvdsvds/stoke/releases/latest) and select **Add stoke to PATH environment variable** |
+   | macOS, Linux | Download the `.tar.gz` file for your system from the [latest release](https://github.com/dvdsvds/stoke/releases/latest) and run the commands below in the download folder |
+
+   ```
+   mkdir -p ~/.local/share
+   tar xzf stoke-*.tar.gz -C ~/.local/share
+   echo 'export PATH="$HOME/.local/share/stoke:$PATH"' >> ~/.bashrc
+   ```
+
+   stoke also needs CMake, a compiler and Git. This library needs CMake 3.21 or newer. Open a new terminal and check the installation with `stoke --version`.
+
+2. Create a project and add the library.
+
+   ```
+   stoke init myapp
+   cd myapp
+   stoke add cx-cpp/gui@main --target cx_gui
+   ```
+
+   `stoke init` creates a C++20 CMake project with `src/main.cpp`. `stoke add` downloads this repository, builds it with your project and links it. `--target cx_gui` names the library target to link.
+
+   | After `@` | Result |
+   |---|---|
+   | `main` or another branch | `stoke update` moves it to the newest commit of the branch |
+   | A tag | `stoke update` moves it to a newer tag of the same form |
+   | A commit hash | Stays at that commit |
+
+   `stoke.lock` records the commit that is used.
+
+3. Replace `src/main.cpp`.
+
+   ```cpp
+   #include <cx/gui/ui.hpp>
+
+   using namespace cx::gui;
+
+   int main() {
+       Window window("myapp", 360, 200);
+       Renderer renderer(window);
+       if (!window.ok() || !renderer.ok()) return 1;
+
+       int count = 0;
+       Ui ui(window, renderer);
+       ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus")));
+       ui.loadStyle("assets/style.css");
+       ui.run();
+   }
+   ```
+
+4. Create `assets/style.css` in the project folder, next to `src/`.
+
+   ```css
+   window { padding: 24px; }
+   button { background: #3b6cf6; color: white; border: none; }
+   ```
+
+   stoke 1.3.0 or newer copies `assets/` next to the program in every build, for example to `.stoke/build/debug/assets/style.css`. This library looks for `assets/style.css` in the current folder and then in the folder of the program, so both places work. Older stoke versions do not copy `assets/`. The program then finds `assets/style.css` only when it runs from the project folder.
+
+5. Build and run.
+
+   ```
+   stoke build
+   stoke run
+   ```
+
+   The first build also compiles SDL3. Build results are in `.stoke/build/`. `stoke watch` builds and runs again when a file changes.
 
 ## Program flow
 

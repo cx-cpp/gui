@@ -56,7 +56,7 @@ The built-in style shows keyboard focus with these rules. Override them to chang
 ## Selectors
 
 ```cpp
-ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
+ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 ```
 
 ```css
