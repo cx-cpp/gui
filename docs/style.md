@@ -443,8 +443,10 @@ A split takes the full width of a `column`. `flex: 1` makes it take the remainin
 | Selector | Target |
 |---|---|
 | `tabs` | Whole widget |
-| `tabbar` | Row of tab buttons |
+| `tabbar` | Row of tab buttons. Tabs that do not fit are clipped and scroll horizontally. |
 | `tabbutton` | Tab button. `:hover` `:checked` `:focus` `:disabled`. |
+| `tabbutton::close` | Close button of a closable tab. `mark-shape`, `:hover` `:active`. |
+| `tabbutton::dirty` | Dot of a tab whose `.dirty()` variable is `true` |
 | `tabpage` | Area of the selected page |
 
 ### dialog

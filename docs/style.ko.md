@@ -443,8 +443,10 @@ Windows에서는 창의 모서리와 그림자를 `window`에 지정합니다.
 | 선택자 | 대상 |
 |---|---|
 | `tabs` | 위젯 전체 |
-| `tabbar` | 탭 버튼이 놓이는 행 |
+| `tabbar` | 탭 버튼이 놓이는 행. 들어가지 않는 탭은 잘리고 가로로 스크롤됩니다. |
 | `tabbutton` | 탭 버튼. `:hover` `:checked` `:focus` `:disabled` |
+| `tabbutton::close` | 닫을 수 있는 탭의 닫기 버튼. `mark-shape`, `:hover` `:active` |
+| `tabbutton::dirty` | `.dirty()` 변수가 `true`인 탭의 점 |
 | `tabpage` | 선택된 페이지 영역 |
 
 ### dialog

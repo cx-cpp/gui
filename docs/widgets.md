@@ -626,12 +626,49 @@ ui.add(
 | `tabs(int&, tab(...)...)` | The variable is the index of the shown page |
 | `tabs(int&, tab(...)..., callback)` | Calls the callback when the user switches pages |
 
+```cpp
+struct File {
+    std::string name;
+    std::string text;
+    bool changed = false;
+};
+
+std::vector<File> files{{"main.cpp", ""}, {"ui.cpp", ""}};
+int page = 0;
+ui.add(
+    tabs(page, files, [&](File& file) {
+        return tab(
+            file.name,
+            textarea("Code", file.text, 20, [&file] { file.changed = true; })
+        )
+            .closable([&files, &file] {
+                files.erase(files.begin() + (&file - files.data()));
+            })
+            .dirty(file.changed);
+    })
+);
+```
+
+| Signature | Description |
+|---|---|
+| `tabs(int&, std::vector<T>&, make)` | One tab for each element of the vector. `make` receives `T&` and returns a `tab(...)`. The vector is bound. |
+| `tabs(int&, std::vector<T>&, make, callback)` | Also calls the callback when the user switches pages |
+| `tab(...).closable(callback)` | Adds a close button to the tab. Clicking the button, or clicking the tab with the middle button, calls the callback. |
+| `tab(...).dirty(bool&)` | Shows a dot while the variable is `true`. On a closable tab, the dot replaces the close button until the pointer is over the tab. |
+
 | Item | Rule |
 |---|---|
 | Hidden pages | Keep their state, are not drawn and are skipped by Tab |
 | Height | Height of the tallest page |
 | Index outside the pages | The first page is shown |
 | Disabled tab | `tab(...).enabled(flag)` or `enabled(flag, tab(...))` |
+| Vector changes | When the size of the vector changes or its storage is reallocated, the tabs are created again by calling `make` for each element. State that exists only inside the widgets of a page, such as the scroll position of a `textarea`, is reset. Elements changed in place update the bound texts without recreating the tabs. |
+| Close callback | Called after the current event has been processed, so the callback can erase the element from the vector. If the callback does not erase it, the tab stays. |
+| Page after closing | Closing a tab before the shown page decrements the variable, so the same page stays shown. Closing the shown tab shows the tab that takes its position, or the new last tab, and calls the `tabs` callback. |
+| Overflow | When the tabs are wider than the widget, the mouse wheel scrolls the row of tabs horizontally. The selected tab is scrolled into view. |
+| Empty vector | No tab and no page are shown |
+| Reordering | Tabs cannot be reordered by dragging |
+| Lifetime | The vector and every variable that `make` binds must outlive the `Ui` |
 
 | Key | Action |
 |---|---|

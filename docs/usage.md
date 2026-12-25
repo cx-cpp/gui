@@ -317,7 +317,7 @@ When reporting a problem, include the operating system, the compiler version, th
 | List, table, tree | Type-to-find for characters other than `a`–`z` and `0`–`9` |
 | Spin | Repeat while a step button is held |
 | Toggle | Animation of the thumb |
-| Tabs | Tabs on the side or bottom, closing and reordering tabs |
+| Tabs | Tabs on the side or bottom, reordering tabs by dragging |
 | Menus | Arrow-key navigation inside a menu, Tab focus on the menu bar |
 | Widgets | Vertical slider, color picker, date picker |
 | Images | Formats other than PNG and JPEG, EXIF orientation, animation |
