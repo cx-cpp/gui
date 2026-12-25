@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle"};
@@ -194,7 +194,7 @@ const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "chec
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
-        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
+        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
         {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
         {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
     for (const auto& [owner, list] : owners)
@@ -296,6 +296,10 @@ const char* const kBaseSheet =
     "collapse:checked::arrow { padding: 2px 0; mark-shape: chevron-down; }"
     "collapse:disabled::arrow { color: #b6bbc4; }"
     "collapse::body { padding: 4px 10px 8px 28px; }"
+    "splitter::handle { width: 1px; height: 1px; background: #e3e6eb; }"
+    "splitter::handle:hover, splitter::handle:active { background: accentcolor; }"
+    "splitter:focus::handle { background: accentcolor; }"
+    "splitter:disabled::handle { background: #eef0f3; }"
     "radio::box { width: 16px; height: 16px; border: 1.5px solid #9aa1ac; border-radius: 50%; background: #ffffff; }"
     "radio:hover::box { border-color: #6b7280; }"
     "radio:checked::box { background: accentcolor; border-color: accentcolor; }"

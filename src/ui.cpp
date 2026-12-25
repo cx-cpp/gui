@@ -847,6 +847,212 @@ private:
     std::string shown_title_;
 };
 
+class Splitter;
+
+class SplitHandle : public Part {
+public:
+    SplitHandle(Splitter& owner) : Part("handle", true), owner_(owner) {}
+
+    bool clickable() const override { return true; }
+
+    Cursor defaultCursor() const override;
+
+    void press(float x, float y, int clicks, bool shift) override;
+
+    void drag(float x, float y) override;
+
+    Node* focusTarget() override;
+
+private:
+    Splitter& owner_;
+};
+
+class Splitter : public Node {
+public:
+    Splitter(NodePtr first, NodePtr second, bool vertical, float* ratio) : vertical_(vertical), ratio_(ratio ? ratio : &own_), handle_(*this) {
+        children.push_back(first ? std::move(first) : makeColumn());
+        children.push_back(second ? std::move(second) : makeColumn());
+        parts = {&handle_};
+        shown_ = *ratio_;
+    }
+
+    const char* type() const override { return "splitter"; }
+
+    const char* alias() const override { return vertical_ ? "vsplit" : "hsplit"; }
+
+    bool vertical() const { return vertical_; }
+
+    bool stretches() const override { return true; }
+
+    bool shrinks(bool) const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    Rect outlineRect() const override { return handle_.rect; }
+
+    void syncParts() override { handle_.disabled = disabled; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        handle_.prepare(style);
+        Edges pad = padding();
+        Node& a = *children[0];
+        Node& b = *children[1];
+        float aw = a.layout.hidden ? 0 : a.natural_width;
+        float bw = b.layout.hidden ? 0 : b.natural_width;
+        float ah = a.layout.hidden ? 0 : a.natural_height;
+        float bh = b.layout.hidden ? 0 : b.natural_height;
+        if (vertical_) {
+            rect.width = std::max(aw, bw) + pad.left + pad.right;
+            rect.height = ah + thickness() + bh + pad.top + pad.bottom;
+        } else {
+            rect.width = aw + thickness() + bw + pad.left + pad.right;
+            rect.height = std::max(ah, bh) + pad.top + pad.bottom;
+        }
+    }
+
+    float heightFor(float width) override {
+        if (width == natural_width) return natural_height;
+        Edges pad = padding();
+        float inner = std::max(0.f, width - pad.left - pad.right);
+        Node& a = *children[0];
+        Node& b = *children[1];
+        if (vertical_) return a.heightFor(inner) + thickness() + b.heightFor(inner) + pad.top + pad.bottom;
+        auto [first, second] = sizes(inner);
+        return std::max(a.heightFor(first), b.heightFor(second)) + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Edges pad = padding();
+        area_ = Rect{x + pad.left, y + pad.top, std::max(0.f, rect.width - pad.left - pad.right), std::max(0.f, rect.height - pad.top - pad.bottom)};
+        Node& a = *children[0];
+        Node& b = *children[1];
+        float t = thickness();
+        auto [first, second] = sizes(vertical_ ? area_.height : area_.width);
+        if (vertical_) {
+            a.rect.width = b.rect.width = area_.width;
+            a.rect.height = first;
+            b.rect.height = second;
+            a.place(area_.x, area_.y);
+            handle_.at(area_.x, area_.y + first, area_.width, t);
+            b.place(area_.x, area_.y + first + t);
+        } else {
+            a.rect.height = b.rect.height = area_.height;
+            a.rect.width = first;
+            b.rect.width = second;
+            a.place(area_.x, area_.y);
+            handle_.at(area_.x + first, area_.y, t, area_.height);
+            b.place(area_.x + first + t, area_.y);
+        }
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        list.pushClip(area_.x, area_.y, area_.width, area_.height);
+        Node::paint(list, style);
+        list.popClip();
+        if (handle_.shown()) handle_.draw(list, style);
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden) return nullptr;
+        if (grabArea().contains(x, y)) return &handle_;
+        return Node::hit(x, y);
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        float step = e.shift ? 50 : 10;
+        if ((vertical_ ? e.key == Key::Up : e.key == Key::Left)) moveBy(-step);
+        else if ((vertical_ ? e.key == Key::Down : e.key == Key::Right)) moveBy(step);
+        else if (e.key == Key::Home) moveTo(0);
+        else if (e.key == Key::End) moveTo(1e9f);
+        else return false;
+        return true;
+    }
+
+    void start(float x, float y) {
+        float at = vertical_ ? y - handle_.rect.y : x - handle_.rect.x;
+        grab_ = std::clamp(at, 0.f, thickness());
+    }
+
+    void dragTo(float x, float y) { moveTo((vertical_ ? y - area_.y : x - area_.x) - grab_); }
+
+    bool changed() const override { return *ratio_ != shown_ || Node::changed(); }
+
+    void synced() override {
+        shown_ = *ratio_;
+        Node::synced();
+    }
+
+private:
+    float thickness() const {
+        if (!handle_.shown()) return 0;
+        return std::max(0.f, vertical_ ? handle_.outerHeight(0) : handle_.outerWidth(0));
+    }
+
+    float least(const Node& node) const {
+        if (node.layout.hidden) return 0;
+        float m = vertical_ ? node.resolve(node.layout.min_height, -1, kPaneMin) : node.resolve(node.layout.min_width, -1, kPaneMin);
+        return std::max(0.f, m);
+    }
+
+    std::pair<float, float> sizes(float total) const {
+        float room = std::max(0.f, total - thickness());
+        float low = least(*children[0]);
+        float high = std::max(low, room - least(*children[1]));
+        float ratio = std::isfinite(*ratio_) ? std::clamp(*ratio_, 0.f, 1.f) : 0.5f;
+        float first = std::round(std::clamp(room * ratio, std::min(low, room), std::min(high, room)));
+        return {first, std::max(0.f, room - first)};
+    }
+
+    void moveTo(float first) {
+        float total = vertical_ ? area_.height : area_.width;
+        float room = std::max(0.f, total - thickness());
+        if (room <= 0) return;
+        float low = least(*children[0]);
+        float high = std::max(low, room - least(*children[1]));
+        first = std::clamp(first, std::min(low, room), std::min(high, room));
+        *ratio_ = first / room;
+    }
+
+    void moveBy(float delta) {
+        auto [first, second] = sizes(vertical_ ? area_.height : area_.width);
+        (void)second;
+        moveTo(first + delta);
+    }
+
+    Rect grabArea() const {
+        if (!handle_.shown() || handle_.disabled) return Rect{};
+        Rect r = handle_.rect;
+        float extra = std::max(0.f, (kGrab - (vertical_ ? r.height : r.width)) / 2);
+        if (vertical_) return Rect{r.x, r.y - extra, r.width, r.height + extra * 2};
+        return Rect{r.x - extra, r.y, r.width + extra * 2, r.height};
+    }
+
+    static constexpr float kPaneMin = 24;
+    static constexpr float kGrab = 7;
+
+    bool vertical_;
+    float own_ = 0.5f;
+    float* ratio_;
+    SplitHandle handle_;
+    Rect area_;
+    float grab_ = 0;
+    float shown_ = 0.5f;
+};
+
+Cursor SplitHandle::defaultCursor() const { return owner_.vertical() ? Cursor::ResizeY : Cursor::ResizeX; }
+
+void SplitHandle::press(float x, float y, int, bool) { owner_.start(x, y); }
+
+void SplitHandle::drag(float x, float y) {
+    if (!disabled) owner_.dragTo(x, y);
+}
+
+Node* SplitHandle::focusTarget() { return &owner_; }
+
 class Radio : public Toggle {
 public:
     Radio(std::string label, int& value, int number, std::function<void()> on_change)
@@ -3270,6 +3476,16 @@ NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Check
 
 NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(title), std::move(content), open); }
 
+NodePtr makeSplitter(NodePtr first, NodePtr second, bool vertical, float* ratio) { return std::make_unique<Splitter>(std::move(first), std::move(second), vertical, ratio); }
+
+NodePtr hsplit(NodePtr first, NodePtr second) { return makeSplitter(std::move(first), std::move(second), false, nullptr); }
+
+NodePtr hsplit(NodePtr first, NodePtr second, float& ratio) { return makeSplitter(std::move(first), std::move(second), false, &ratio); }
+
+NodePtr vsplit(NodePtr first, NodePtr second) { return makeSplitter(std::move(first), std::move(second), true, nullptr); }
+
+NodePtr vsplit(NodePtr first, NodePtr second, float& ratio) { return makeSplitter(std::move(first), std::move(second), true, &ratio); }
+
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
 
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change) { return std::make_unique<Radio>(std::move(label), value, number, std::move(on_change)); }
@@ -4046,6 +4262,8 @@ void Ui::updateCursor() {
         else if (!popupOpen())
             findPath(*root_, mouse_x_, mouse_y_, path);
     }
+    if (!path.empty() && !listOpen())
+        if (Node* picked = pick(mouse_x_, mouse_y_); picked && picked->part_name && picked != path.back()) path.push_back(picked);
     Cursor next = path.empty() ? Cursor::Default : path.back()->defaultCursor();
     if (!path.empty() && path.back()->disabled) next = Cursor::Default;
     for (auto it = path.rbegin(); it != path.rend(); ++it)

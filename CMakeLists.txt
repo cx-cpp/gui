@@ -156,6 +156,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME collapse COMMAND cx_gui_test_collapse)
   set_tests_properties(collapse PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
+  add_executable(cx_gui_test_splitter tests/test_splitter.cpp)
+  target_link_libraries(cx_gui_test_splitter PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME splitter COMMAND cx_gui_test_splitter)
+  set_tests_properties(splitter PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
   add_executable(cx_gui_test_dialog tests/test_dialog.cpp)
   target_link_libraries(cx_gui_test_dialog PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME dialog COMMAND cx_gui_test_dialog)
