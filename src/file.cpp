@@ -47,6 +47,16 @@ std::string findFile(const std::string& folder, const std::string& path) {
     return path;
 }
 
+std::string fullPath(const std::string& path) {
+    try {
+        std::error_code failed;
+        fs::path full = fs::weakly_canonical(toPath(path), failed);
+        if (!failed) return toText(full);
+    } catch (const std::exception&) {
+    }
+    return path;
+}
+
 std::ifstream openFile(const std::string& path) {
     try {
         return std::ifstream(toPath(path), std::ios::binary);

@@ -104,6 +104,69 @@ static void testWatch() {
     CHECK(p.ui.loadStyle("live.css"));
 }
 
+static void testImport() {
+    fs::create_directories("imp/dialogs/more");
+    save("imp/style.css", "window{background:red}\n@import \"dialogs/a.css\";\n");
+    save("imp/dialogs/a.css", "window{background:lime}\n");
+    Page p;
+    CHECK(p.ui.loadStyle("imp/style.css"));
+    CHECK((p.color() == Color{0, 255, 0, 255}));
+    save("imp/style.css", "@import url(dialogs/a.css);\nwindow{background:red}");
+    CHECK(p.ui.loadStyle("imp/style.css"));
+    CHECK((p.color() == Color{255, 0, 0, 255}));
+    save("imp/dialogs/a.css", "@import 'more/c.css';");
+    save("imp/dialogs/more/c.css", "window{background:var(--paint)}");
+    save("imp/style.css", "window{--paint:#010203}\n@import \"dialogs/a.css\";");
+    CHECK(p.ui.loadStyle("imp/style.css"));
+    CHECK(p.ui.styleError().empty());
+    CHECK((p.color() == Color{1, 2, 3, 255}));
+    save("imp/style.css", "@import \"dialogs/none.css\";\nwindow{background:blue}");
+    CHECK(!p.ui.loadStyle("imp/style.css"));
+    CHECK(p.ui.styleError() == "line 1: cannot open the imported file: dialogs/none.css");
+    CHECK((p.color() == Color{0, 0, 255, 255}));
+    save("imp/dialogs/a.css", "window{background:lime;\ncolr:red}");
+    save("imp/style.css", "@import \"dialogs/a.css\";");
+    CHECK(!p.ui.loadStyle("imp/style.css"));
+    CHECK(p.ui.styleError() == "dialogs/a.css line 2: unknown property 'colr'");
+    CHECK((p.color() == Color{0, 255, 0, 255}));
+    save("imp/a.css", "@import \"b.css\";\nwindow{background:red}");
+    save("imp/b.css", "window{background:lime}\n@import \"a.css\";");
+    CHECK(!p.ui.loadStyle("imp/a.css"));
+    CHECK(p.ui.styleError() == "b.css line 2: import cycle: imp/a.css -> b.css -> a.css");
+    CHECK((p.color() == Color{255, 0, 0, 255}));
+    save("imp/self.css", "@import \"self.css\";\nwindow{background:blue}");
+    CHECK(!p.ui.loadStyle("imp/self.css"));
+    CHECK(p.ui.styleError() == "line 1: import cycle: imp/self.css -> self.css");
+    CHECK((p.color() == Color{0, 0, 255, 255}));
+    save("imp/style.css", "@import \"dialogs/a.css\"\nwindow{background:red}");
+    CHECK(!p.ui.loadStyle("imp/style.css"));
+    CHECK(p.ui.styleError().find("line 1: missing ';' after @import") == 0);
+    CHECK((p.color() == Color{255, 0, 0, 255}));
+    save("imp/style.css", "@import \"dialogs/a.css\" screen;\nwindow{background:red}");
+    CHECK(!p.ui.loadStyle("imp/style.css"));
+    CHECK(p.ui.styleError() == "line 1: @import conditions are not supported: 'screen'");
+    fs::remove_all("imp");
+}
+
+static void testWatchImport() {
+    fs::create_directories("wi/parts");
+    save("wi/style.css", "@import \"parts/p.css\";\n@import \"parts/later.css\";");
+    save("wi/parts/p.css", page("red"));
+    Page p;
+    CHECK(!p.ui.watchStyle("wi/style.css"));
+    CHECK((p.color() == Color{255, 0, 0, 255}));
+    sleep(50);
+    save("wi/parts/p.css", page("lime"));
+    CHECK(p.waitReload(1500));
+    CHECK((p.color() == Color{0, 255, 0, 255}));
+    CHECK(!p.waitReload(700));
+    save("wi/parts/later.css", page("blue"));
+    CHECK(p.waitReload(1500));
+    CHECK(p.ui.styleError().empty());
+    CHECK((p.color() == Color{0, 0, 255, 255}));
+    fs::remove_all("wi");
+}
+
 static void testRun() {
     save("run.css", page("red"));
     Page p;
@@ -139,6 +202,8 @@ int main() {
     testFinds(here);
     testDefaultFont();
     testWatch();
+    testImport();
+    testWatchImport();
     testRun();
     fs::current_path(before);
     fs::remove_all(here);

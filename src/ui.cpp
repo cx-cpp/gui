@@ -4826,9 +4826,16 @@ NodePtr style(const std::string& names, NodePtr widget) {
 
 struct StyleWatch {
     std::string path;
-    FileStamp loaded;
-    FileStamp seen;
+    std::vector<std::string> files;
+    std::vector<FileStamp> loaded;
+    std::vector<FileStamp> seen;
     double next = 0;
+
+    std::vector<FileStamp> stamps() const {
+        std::vector<FileStamp> out{stampOf(findFile("", path))};
+        for (const std::string& file : files) out.push_back(stampOf(file));
+        return out;
+    }
 };
 
 namespace {
@@ -5093,28 +5100,31 @@ bool Ui::loadStyle(const std::string& path) {
         style_error_ = "cannot open the style file: " + path;
         return false;
     }
-    std::size_t slash = found.find_last_of("/\\");
-    sheet_->setFolder(slash == std::string::npos ? "" : found.substr(0, slash + 1));
+    sheet_->setOrigin(found, path);
     bool ok = setStyle(std::string(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>()));
-    sheet_->setFolder("");
+    sheet_->setOrigin("", "");
+    if (watch_ && watch_->path == path) {
+        watch_->files = sheet_->imports();
+        watch_->loaded = watch_->seen = watch_->stamps();
+    }
     return ok;
 }
 
 bool Ui::watchStyle(const std::string& path) {
     watch_ = std::make_unique<StyleWatch>();
     watch_->path = path;
-    watch_->loaded = watch_->seen = stampOf(findFile("", path));
+    watch_->loaded = watch_->seen = watch_->stamps();
     watch_->next = steadyTime() + kWatchMs;
     return loadStyle(path);
 }
 
 bool Ui::checkStyle() {
     if (!watch_ || steadyTime() < watch_->next) return false;
-    FileStamp now = stampOf(findFile("", watch_->path));
+    std::vector<FileStamp> now = watch_->stamps();
     bool settled = now == watch_->seen;
     watch_->seen = now;
     watch_->next = steadyTime() + (settled ? kWatchMs : kSettleMs);
-    if (!settled || !now.exists || now == watch_->loaded) return false;
+    if (!settled || !now[0].exists || now == watch_->loaded) return false;
     watch_->loaded = now;
     if (!loadStyle(watch_->path)) std::fprintf(stderr, "cx::gui: %s\n%s\n", watch_->path.c_str(), style_error_.c_str());
     return true;
