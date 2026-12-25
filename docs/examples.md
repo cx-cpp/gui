@@ -123,7 +123,7 @@ input  { flex-grow: 1; padding: 8px 12px; background: white; border: 1px solid #
 button { padding: 8px 16px; background: #2563eb; color: white; border-radius: 8px; font-weight: bold; }
 ```
 
-See [Usage](usage.md#widgets) for the widgets and [Style](style.md) for the CSS.
+See [Widgets](widgets.md) for the widgets and [Style](style.md) for the CSS.
 
 ## Empty window
 

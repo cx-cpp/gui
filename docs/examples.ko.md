@@ -123,7 +123,7 @@ input  { flex-grow: 1; padding: 8px 12px; background: white; border: 1px solid #
 button { padding: 8px 16px; background: #2563eb; color: white; border-radius: 8px; font-weight: bold; }
 ```
 
-위젯은 [사용 방법](usage.ko.md#위젯)에, CSS는 [스타일](style.ko.md)에 있습니다.
+위젯은 [위젯](widgets.ko.md)에, CSS는 [스타일](style.ko.md)에 있습니다.
 
 ## 빈 창
 
