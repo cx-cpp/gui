@@ -46,11 +46,78 @@ target_link_libraries(myapp PRIVATE cx::gui)
 
 ### stoke
 
-[stoke](https://github.com/dvdsvds/stoke) 1.3.0 이상은 `assets` 폴더도 프로그램 옆에 복사합니다.
+[stoke](https://github.com/dvdsvds/stoke)는 C/C++ 패키지 관리자이자 빌드 도구입니다. CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 합니다.
 
-```
-stoke add cx-cpp/gui@main --target cx_gui
-```
+1. stoke의 [README](https://github.com/dvdsvds/stoke#installation)대로 stoke를 설치합니다.
+
+   | 시스템 | 설치 |
+   |---|---|
+   | Windows | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)의 `stoke-setup-X.Y.Z.exe`를 실행하고 **Add stoke to PATH environment variable**을 고름 |
+   | macOS, Linux | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)에서 내 시스템의 `.tar.gz` 파일을 내려받고, 내려받은 폴더에서 아래 명령을 실행 |
+
+   ```
+   mkdir -p ~/.local/share
+   tar xzf stoke-*.tar.gz -C ~/.local/share
+   echo 'export PATH="$HOME/.local/share/stoke:$PATH"' >> ~/.bashrc
+   ```
+
+   stoke에는 CMake, 컴파일러, Git도 필요합니다. 이 라이브러리는 CMake 3.21 이상이 필요합니다. 새 터미널을 열고 `stoke --version`으로 설치를 확인합니다.
+
+2. 프로젝트를 만들고 라이브러리를 추가합니다.
+
+   ```
+   stoke init myapp
+   cd myapp
+   stoke add cx-cpp/gui@main --target cx_gui
+   ```
+
+   `stoke init`은 `src/main.cpp`가 있는 C++20 CMake 프로젝트를 만듭니다. `stoke add`는 이 저장소를 내려받아 프로젝트와 함께 빌드하고 링크합니다. `--target cx_gui`는 링크할 라이브러리 타겟을 정합니다.
+
+   | `@` 뒤 | 결과 |
+   |---|---|
+   | `main`이나 다른 브랜치 | `stoke update`가 그 브랜치의 최신 커밋으로 바꿈 |
+   | 태그 | `stoke update`가 같은 형식의 더 높은 태그로 바꿈 |
+   | 커밋 해시 | 그 커밋에 고정됨 |
+
+   사용하는 커밋은 `stoke.lock`에 기록됩니다.
+
+3. `src/main.cpp`를 바꿉니다.
+
+   ```cpp
+   #include <cx/gui/ui.hpp>
+
+   using namespace cx::gui;
+
+   int main() {
+       Window window("myapp", 360, 200);
+       Renderer renderer(window);
+       if (!window.ok() || !renderer.ok()) return 1;
+
+       int count = 0;
+       Ui ui(window, renderer);
+       ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus")));
+       ui.loadStyle("assets/style.css");
+       ui.run();
+   }
+   ```
+
+4. 프로젝트 폴더의 `src/` 옆에 `assets/style.css`를 만듭니다.
+
+   ```css
+   window { padding: 24px; }
+   button { background: #3b6cf6; color: white; border: none; }
+   ```
+
+   stoke 1.3.0 이상은 빌드할 때마다 `assets/`를 프로그램 옆에 복사합니다. 예: `.stoke/build/debug/assets/style.css`. 이 라이브러리는 `assets/style.css`를 현재 폴더에서 찾고, 없으면 프로그램의 폴더에서 찾으므로 두 곳 모두 됩니다. 그보다 낮은 stoke는 `assets/`를 복사하지 않습니다. 그때는 프로그램을 프로젝트 폴더에서 실행할 때만 `assets/style.css`를 찾습니다.
+
+5. 빌드하고 실행합니다.
+
+   ```
+   stoke build
+   stoke run
+   ```
+
+   첫 빌드에서는 SDL3도 함께 컴파일합니다. 빌드 결과는 `.stoke/build/`에 있습니다. `stoke watch`는 파일이 바뀌면 다시 빌드하고 실행합니다.
 
 ## 프로그램 흐름
 

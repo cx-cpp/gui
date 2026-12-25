@@ -115,7 +115,20 @@ target_link_libraries(myapp PRIVATE cx::gui)
 
 빌드하면 빌드 폴더 안에 정적 라이브러리 `cx_gui`와 별칭 `cx::gui`가 만들어집니다.
 설치 단계는 없고 시스템 폴더에 아무것도 복사하지 않습니다. 위처럼 같은 CMake 빌드에서 링크합니다.
-stoke로 추가하는 방법은 [프로젝트에 추가](docs/usage.ko.md#프로젝트에-추가)에 있습니다.
+
+### stoke로 추가
+
+[stoke](https://github.com/dvdsvds/stoke)는 CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 합니다.
+
+```
+stoke init myapp
+cd myapp
+stoke add cx-cpp/gui@main --target cx_gui
+stoke build
+stoke run
+```
+
+stoke 설치, 커밋 고정, 첫 `main.cpp`, `assets` 폴더는 [stoke](docs/usage.ko.md#stoke)에 있습니다.
 
 ### 이 저장소 빌드
 

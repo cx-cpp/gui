@@ -4,7 +4,7 @@
 
 모든 위젯과 `Ui` 함수의 설명입니다. 모든 이름은 `cx::gui` 네임스페이스에 있고 `<cx/gui/ui.hpp>`에서 가져옵니다.
 
-- [공통 규칙](#공통-규칙)
+- [공통 규칙](#공통-규칙), [이어 붙이기](#이어-붙이기)
 - [글자](#글자): [label](#label), [pick](#pick)
 - [버튼과 선택](#버튼과-선택): [button](#button), [checkbox](#checkbox), [radio](#radio), [toggle](#toggle)
 - [글자 입력](#글자-입력): [input](#input), [textarea](#textarea)
@@ -24,6 +24,7 @@
 | 반환값 | 모든 위젯 함수는 `std::unique_ptr<Node>`인 `NodePtr`를 반환 |
 | 소유권 | `add`, 담는 위젯, `setMenuBar`가 위젯을 가져감. 넘긴 뒤의 `NodePtr`는 보관하거나 다시 쓰지 않음 |
 | 연결된 변수 | 참조로 넘긴 변수는 화면을 그릴 때마다 읽음. `Ui`보다 오래 살아 있어야 함 |
+| 이어 붙이기 | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 모든 위젯 함수 뒤에 붙일 수 있음. [이어 붙이기](#이어-붙이기)를 보세요 |
 | 복사되는 값 | 문자열 리터럴, 임시 값, `const&`나 `&&`로 넘긴 목록은 한 번 복사됨 |
 | 함수 | 사용자가 조작한 뒤 `run()` 안의 메인 스레드에서 실행됨. 코드에서 변수를 바꾸면 실행되지 않음 |
 | 오류 | 위젯 함수는 예외를 던지지 않고 오류를 알리지 않음. 인자 종류가 틀리면 `static_assert` 메시지와 함께 컴파일이 멈춤 |
@@ -40,6 +41,29 @@
 | 숫자 | 정수는 그대로, 실수는 끝의 0을 뺌 |
 | `bool` | `true` 또는 `false` |
 | `pick(flag, yes, no)` | 변수가 `true`이면 `yes`, 아니면 `no` |
+
+### 이어 붙이기
+
+```cpp
+bool never = false;
+ui.add(row(button("Save", [] {}).icon("save"),
+           button("Delete", [] {}).icon("trash").style("danger"),
+           button("Print", [] {}).icon("file").enabled(never).tooltip("Not available")));
+```
+
+| 호출 | 결과 |
+|---|---|
+| `.icon(이름 또는 경로)` | `button`, `item`, `tab`, `toggle`, `checkbox`, `radio`, `collapse`의 글자 앞에 [아이콘](#icon)을 붙임. 다른 위젯은 무시함 |
+| `.style(이름)` | `style(이름, 위젯)`과 같음. 부를 때마다 이름이 더해짐 |
+| `.enabled(bool&)` | `enabled(flag, 위젯)`과 같음 |
+| `.tooltip(조각...)` | `tooltip(조각..., 위젯)`과 같음 |
+
+| 항목 | 규칙 |
+|---|---|
+| 위치 | `icon()`을 포함한 모든 위젯 함수 뒤. 위젯을 그대로 돌려주므로 계속 이어 붙일 수 있음 |
+| 결과 | `std::move` 없이 `row`, `column`, `tabs`, `ui.add` 같은 함수에 바로 넘김 |
+| 순서 | `.tooltip()` 뒤의 `.style()`은 `tooltip()`을 `style()`로 감쌀 때처럼 툴팁 상자에 이름을 줌. `.tooltip()` 뒤의 `.icon()`은 그대로 위젯에 붙음 |
+| 감싸는 방식 | `style(...)`, `enabled(...)`, `tooltip(...)`, `button(icon(...), ...)`처럼 감싸는 방식도 계속 되고 결과도 같음 |
 
 ### 키보드 포커스
 
@@ -90,13 +114,15 @@ ui.add(column(label(pick(playing, "Playing", "Stopped")), button(pick(playing, "
 
 ```cpp
 int count = 0;
-ui.add(row(button("Clicked ", count, " times", [&] { ++count; }), button(icon("save"), "Save", [] {}), button(icon("settings"), [] {})));
+ui.add(row(button("Clicked ", count, " times", [&] { ++count; }),
+           button("Save", [] {}).icon("save"),
+           button(icon("settings"), [] {})));
 ```
 
 | 함수 모양 | 결과 |
 |---|---|
 | `button(조각..., 함수)` | 누르면 함수를 실행. 마지막 인자가 함수 |
-| `button(icon(...), 조각..., 함수)` | 글자 앞에 [아이콘](#icon)을 보여 줌 |
+| `button(조각..., 함수).icon(...)`, `button(icon(...), 조각..., 함수)` | 글자 앞에 [아이콘](#icon)을 보여 줌 |
 | `button(icon(...), 함수)` | 아이콘만 보여 줌 |
 
 아이콘과 글자 사이 간격은 버튼의 `gap`이고, 기본 6 px입니다.
@@ -165,7 +191,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(글자, bool&)` | 변수를 보여 주고 바꾸는 스위치 |
 | `toggle(글자, bool&, 함수)` | 누른 뒤 함수도 실행 |
-| `toggle(icon(...), 글자, bool&)`, `toggle(icon(...), 글자, bool&, 함수)` | 스위치와 글자 사이에 [아이콘](#icon)을 보여 줌 |
+| `toggle(...).icon(...)`, `toggle(icon(...), 글자, bool&[, 함수])` | 스위치와 글자 사이에 [아이콘](#icon)을 보여 줌 |
 
 | 키 | 동작 |
 |---|---|
@@ -524,7 +550,7 @@ ui.add(column(collapse("General", checkbox("Auto save", autosave), open), collap
 | 함수 모양 | 결과 |
 |---|---|
 | `collapse(조각..., 위젯)` | 제목을 눌러 여닫는 구역. 닫힌 채로 시작 |
-| `collapse(icon(...), 조각..., 위젯)` | 화살표와 제목 사이에 [아이콘](#icon)을 보여 줌 |
+| `collapse(...).icon(...)`, `collapse(icon(...), 조각..., 위젯)` | 화살표와 제목 사이에 [아이콘](#icon)을 보여 줌 |
 | `collapse(조각..., 위젯, bool&)` | 열려 있는 동안 변수가 `true` |
 
 제목은 [글자 조각](#글자-조각)으로 만듭니다. 닫힌 내용은 자리를 차지하지 않고 Tab도 건너뜁니다.
@@ -552,7 +578,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | 함수 모양 | 결과 |
 |---|---|
 | `tab(조각..., 위젯)` | 한 페이지. 제목은 [글자 조각](#글자-조각)으로 만듦 |
-| `tab(icon(...), 조각..., 위젯)` | 제목 앞에 [아이콘](#icon)을 보여 줌 |
+| `tab(...).icon(...)`, `tab(icon(...), 조각..., 위젯)` | 제목 앞에 [아이콘](#icon)을 보여 줌 |
 | `tabs(int&, tab(...)...)` | 변수는 보이는 페이지의 번호 |
 | `tabs(int&, tab(...)..., 함수)` | 사용자가 페이지를 바꾸면 실행 |
 
@@ -561,7 +587,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | 숨은 페이지 | 상태를 유지하고, 그리지 않고, Tab이 건너뜀 |
 | 높이 | 가장 높은 페이지의 높이 |
 | 번호가 페이지 밖 | 첫 페이지를 보여 줌 |
-| 비활성 탭 | `enabled(flag, tab(...))` |
+| 비활성 탭 | `tab(...).enabled(flag)` 또는 `enabled(flag, tab(...))` |
 
 | 키 | 동작 |
 |---|---|
@@ -609,12 +635,13 @@ ui.add(column(button("Delete", [&] { ask = true; }),
 
 ```cpp
 int count = 3;
-ui.add(row(tooltip("Save (Ctrl+S)", button("Save", [] {})), tooltip("Files: ", count, button("Clean", [&] { --count; }))));
+ui.add(row(button("Save", [] {}).tooltip("Save (Ctrl+S)"),
+           button("Clean", [&] { --count; }).tooltip("Files: ", count)));
 ```
 
 | 함수 모양 | 결과 |
 |---|---|
-| `tooltip(조각..., 위젯)` | 위젯 아래의 상자에 글자를 보여 줌 |
+| `위젯.tooltip(조각...)`, `tooltip(조각..., 위젯)` | 위젯 아래의 상자에 글자를 보여 줌 |
 
 | 항목 | 규칙 |
 |---|---|
@@ -642,7 +669,7 @@ ui.add(contextmenu(button("Right-click here", [] {}),
                    item("Copy", "Ctrl+C", [&] { last = "copy"; }),
                    separator(),
                    menu("More", item("Rename", [&] { last = "rename"; })),
-                   enabled(never, item("Unavailable", [] {}))));
+                   item("Unavailable", [] {}).enabled(never)));
 ```
 
 | 함수 모양 | 결과 |
@@ -667,31 +694,31 @@ CSS: 감싸개는 `contextmenu`, 그리고 `menu::popup`, `item`, `item::shortcu
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), enabled(agree, button("Send", [] {}))));
+ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
 ```
 
 | 함수 모양 | 결과 |
 |---|---|
-| `enabled(bool&, 위젯)` | 변수가 `false`인 동안 위젯과 그 안의 모든 위젯을 비활성으로 만듦 |
+| `위젯.enabled(bool&)`, `enabled(bool&, 위젯)` | 변수가 `false`인 동안 위젯과 그 안의 모든 위젯을 비활성으로 만듦 |
 
 비활성 위젯은 `:disabled`가 되고, 입력을 받지 않고, Tab이 건너뜁니다.
 
 ### style
 
 ```cpp
-ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
+ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 ```
 
 | 함수 모양 | 결과 |
 |---|---|
-| `style(이름, 위젯)` | 띄어쓰기로 나눈 이름을 위젯에 줌. `#name`은 `#name`으로, 다른 이름은 `.name`으로 선택 |
+| `위젯.style(이름)`, `style(이름, 위젯)` | 띄어쓰기로 나눈 이름을 위젯에 줌. `#name`은 `#name`으로, 다른 이름은 `.name`으로 선택 |
 
 ## 그 밖의 위젯
 
 ### icon
 
 ```cpp
-ui.add(row(icon("save"), style("big", icon("warning")), icon("assets/logo.svg"), icon("assets/logo.png")));
+ui.add(row(icon("save"), icon("warning").style("big"), icon("assets/logo.svg"), icon("assets/logo.png")));
 ```
 
 | 함수 모양 | 결과 |
@@ -785,7 +812,7 @@ ui.setMenuBar(menuBar(
 | `menu(제목, 항목...)` | 메뉴. 메뉴 안에 넣으면 하위 메뉴 |
 | `item(글자, 함수)` | 함수를 실행하는 항목 |
 | `item(글자, 단축키, 함수)` | 단축키가 있는 항목 |
-| `item(icon(...), 글자, 함수)`, `item(icon(...), 글자, 단축키, 함수)` | 글자 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 글자가 같은 위치에 맞춰짐 |
+| `item(...).icon(...)`, `item(icon(...), 글자[, 단축키], 함수)` | 글자 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 글자가 같은 위치에 맞춰짐 |
 | `check(글자, bool&)`, `check(글자, 단축키, bool&)` | 변수를 바꾸는 항목 |
 | `items(std::vector<std::string>&, 함수)` | 문자열마다 항목 하나. 함수는 그 문자열을 받음 |
 | `separator()` | 구분선 |

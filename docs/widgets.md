@@ -4,7 +4,7 @@ English | [한국어](widgets.ko.md)
 
 Reference for every widget and `Ui` function. All names are in the `cx::gui` namespace and come from `<cx/gui/ui.hpp>`.
 
-- [Common rules](#common-rules)
+- [Common rules](#common-rules), [chaining](#chaining)
 - [Text](#text): [label](#label), [pick](#pick)
 - [Buttons and choices](#buttons-and-choices): [button](#button), [checkbox](#checkbox), [radio](#radio), [toggle](#toggle)
 - [Text input](#text-input): [input](#input), [textarea](#textarea)
@@ -24,6 +24,7 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 | Return value | Every widget function returns `NodePtr`, a `std::unique_ptr<Node>` |
 | Ownership | `add`, a container or `setMenuBar` takes the widget. Do not keep or reuse a `NodePtr` after passing it. |
 | Connected variables | A variable passed by reference is read on every frame. It must live longer than the `Ui`. |
+| Chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` can follow any widget function. See [Chaining](#chaining). |
 | Copied values | String literals, temporary values and lists passed as `const&` or `&&` are copied once |
 | Functions | Run on the main thread, inside `run()`, after the user acted. Changing a variable from code does not run them. |
 | Errors | Widget functions do not throw and do not report errors. A wrong type stops compilation with a `static_assert` message. |
@@ -40,6 +41,29 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 | Number | Integers as they are, floating-point values without trailing zeros |
 | `bool` | `true` or `false` |
 | `pick(flag, yes, no)` | `yes` while the flag is `true`, otherwise `no` |
+
+### Chaining
+
+```cpp
+bool never = false;
+ui.add(row(button("Save", [] {}).icon("save"),
+           button("Delete", [] {}).icon("trash").style("danger"),
+           button("Print", [] {}).icon("file").enabled(never).tooltip("Not available")));
+```
+
+| Call | Result |
+|---|---|
+| `.icon(name or path)` | Adds an [icon](#icon) before the text of `button`, `item`, `tab`, `toggle`, `checkbox`, `radio` and `collapse`. Other widgets ignore it. |
+| `.style(names)` | Same as `style(names, widget)`. Each call adds more names. |
+| `.enabled(bool&)` | Same as `enabled(flag, widget)` |
+| `.tooltip(parts...)` | Same as `tooltip(parts..., widget)` |
+
+| Item | Rule |
+|---|---|
+| Where | After any widget function, `icon()` included. The calls return the widget, so they can follow each other. |
+| Result | Goes straight into `row`, `column`, `tabs`, `ui.add` and the other functions, with no `std::move` |
+| Order | `.style()` after `.tooltip()` names the tooltip box, as `style()` around `tooltip()` does. `.icon()` after `.tooltip()` still goes to the widget. |
+| Wrapping | The wrapping forms `style(...)`, `enabled(...)`, `tooltip(...)` and `button(icon(...), ...)` keep working and give the same result |
 
 ### Keyboard focus
 
@@ -90,13 +114,15 @@ ui.add(column(label(pick(playing, "Playing", "Stopped")), button(pick(playing, "
 
 ```cpp
 int count = 0;
-ui.add(row(button("Clicked ", count, " times", [&] { ++count; }), button(icon("save"), "Save", [] {}), button(icon("settings"), [] {})));
+ui.add(row(button("Clicked ", count, " times", [&] { ++count; }),
+           button("Save", [] {}).icon("save"),
+           button(icon("settings"), [] {})));
 ```
 
 | Signature | Result |
 |---|---|
 | `button(parts..., function)` | Runs the function when clicked. The last argument is the function. |
-| `button(icon(...), parts..., function)` | Shows the [icon](#icon) before the text |
+| `button(parts..., function).icon(...)`, `button(icon(...), parts..., function)` | Shows the [icon](#icon) before the text |
 | `button(icon(...), function)` | Shows only the icon |
 
 The space between the icon and the text is the `gap` of the button, 6 px by default.
@@ -165,7 +191,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(text, bool&)` | Switch that shows and changes the variable |
 | `toggle(text, bool&, function)` | Also runs the function after a click |
-| `toggle(icon(...), text, bool&)`, `toggle(icon(...), text, bool&, function)` | Shows the [icon](#icon) between the switch and the text |
+| `toggle(...).icon(...)`, `toggle(icon(...), text, bool&[, function])` | Shows the [icon](#icon) between the switch and the text |
 
 | Key | Action |
 |---|---|
@@ -524,7 +550,7 @@ ui.add(column(collapse("General", checkbox("Auto save", autosave), open), collap
 | Signature | Result |
 |---|---|
 | `collapse(parts..., widget)` | Section with a clickable title. Starts closed. |
-| `collapse(icon(...), parts..., widget)` | Shows the [icon](#icon) between the arrow and the title |
+| `collapse(...).icon(...)`, `collapse(icon(...), parts..., widget)` | Shows the [icon](#icon) between the arrow and the title |
 | `collapse(parts..., widget, bool&)` | The variable is `true` while open |
 
 The title is made of [text parts](#text-parts). Closed contents take no space and Tab skips them.
@@ -552,7 +578,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | Signature | Result |
 |---|---|
 | `tab(parts..., widget)` | One page. The title is made of [text parts](#text-parts). |
-| `tab(icon(...), parts..., widget)` | Shows the [icon](#icon) before the title |
+| `tab(...).icon(...)`, `tab(icon(...), parts..., widget)` | Shows the [icon](#icon) before the title |
 | `tabs(int&, tab(...)...)` | The variable is the index of the shown page |
 | `tabs(int&, tab(...)..., function)` | Runs when the user switches pages |
 
@@ -561,7 +587,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | Hidden pages | Kept with their state, not drawn, skipped by Tab |
 | Height | Height of the tallest page |
 | Index outside the pages | The first page is shown |
-| Disabled tab | `enabled(flag, tab(...))` |
+| Disabled tab | `tab(...).enabled(flag)` or `enabled(flag, tab(...))` |
 
 | Key | Action |
 |---|---|
@@ -609,12 +635,13 @@ ui.add(column(button("Delete", [&] { ask = true; }),
 
 ```cpp
 int count = 3;
-ui.add(row(tooltip("Save (Ctrl+S)", button("Save", [] {})), tooltip("Files: ", count, button("Clean", [&] { --count; }))));
+ui.add(row(button("Save", [] {}).tooltip("Save (Ctrl+S)"),
+           button("Clean", [&] { --count; }).tooltip("Files: ", count)));
 ```
 
 | Signature | Result |
 |---|---|
-| `tooltip(parts..., widget)` | Shows the text in a box below the widget |
+| `widget.tooltip(parts...)`, `tooltip(parts..., widget)` | Shows the text in a box below the widget |
 
 | Item | Rule |
 |---|---|
@@ -642,7 +669,7 @@ ui.add(contextmenu(button("Right-click here", [] {}),
                    item("Copy", "Ctrl+C", [&] { last = "copy"; }),
                    separator(),
                    menu("More", item("Rename", [&] { last = "rename"; })),
-                   enabled(never, item("Unavailable", [] {}))));
+                   item("Unavailable", [] {}).enabled(never)));
 ```
 
 | Signature | Result |
@@ -667,31 +694,31 @@ CSS: `contextmenu` for the wrapper, `menu::popup`, `item`, `item::shortcut`, `it
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), enabled(agree, button("Send", [] {}))));
+ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
 ```
 
 | Signature | Result |
 |---|---|
-| `enabled(bool&, widget)` | Disables the widget and everything inside it while the variable is `false` |
+| `widget.enabled(bool&)`, `enabled(bool&, widget)` | Disables the widget and everything inside it while the variable is `false` |
 
 A disabled widget gets `:disabled`, takes no input and is skipped by Tab.
 
 ### style
 
 ```cpp
-ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
+ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 ```
 
 | Signature | Result |
 |---|---|
-| `style(names, widget)` | Gives the widget names separated by spaces. `#name` is matched by `#name`, other names by `.name`. |
+| `widget.style(names)`, `style(names, widget)` | Gives the widget names separated by spaces. `#name` is matched by `#name`, other names by `.name`. |
 
 ## Other widgets
 
 ### icon
 
 ```cpp
-ui.add(row(icon("save"), style("big", icon("warning")), icon("assets/logo.svg"), icon("assets/logo.png")));
+ui.add(row(icon("save"), icon("warning").style("big"), icon("assets/logo.svg"), icon("assets/logo.png")));
 ```
 
 | Signature | Result |
@@ -785,7 +812,7 @@ ui.setMenuBar(menuBar(
 | `menu(title, entries...)` | Menu, or a submenu when placed inside a menu |
 | `item(text, function)` | Entry that runs a function |
 | `item(text, shortcut, function)` | Entry with a shortcut |
-| `item(icon(...), text, function)`, `item(icon(...), text, shortcut, function)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries line up. |
+| `item(...).icon(...)`, `item(icon(...), text[, shortcut], function)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries line up. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | Entry that switches a variable |
 | `items(std::vector<std::string>&, function)` | One entry for each string. The function gets the string. |
 | `separator()` | Dividing line |

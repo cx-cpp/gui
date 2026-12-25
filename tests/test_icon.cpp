@@ -217,6 +217,64 @@ static void testFiles() {
     std::filesystem::remove_all(folder);
 }
 
+static void testChain() {
+    Window window{"icon", 700, 400};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    double now = 0;
+    ui.setClock([&] { return now; });
+    ui.setFont(font, 16);
+    int clicks = 0;
+    bool never = false;
+    bool on = false;
+    bool open = true;
+    int page = 0;
+    NodePtr save = button("Save", [&] { ++clicks; }).icon("save").style("one").style("two");
+    NodePtr locked = button("Lock", [&] { ++clicks; }).icon("lock").enabled(never);
+    NodePtr tipped = button("Tip", [&] { ++clicks; }).tooltip("Tip ", clicks).icon("refresh");
+    ui.add(column(row(std::move(save), std::move(locked), std::move(tipped), label("plain").icon("save"), icon("trash").style("big")),
+                  toggle("Show", on).icon("eye"),
+                  collapse("Settings", label("inside"), open).icon("settings"),
+                  tabs(page, tab("Home", label("a")).icon("home"), tab("Plain", label("b"))),
+                  style("old", button(icon("user"), "Old", [&] { ++clicks; }))));
+    CHECK(ui.setStyle("window{padding:0} column{gap:0} row{gap:0} button{padding:4px 10px; border-width:0} .one { background: #00ff00; } .two { color: #ff0000; } .big { icon-size: 30px; } .old { color: #0000ff; }"));
+    std::vector<RectCommand> shown = images(ui);
+    int sized16 = 0;
+    bool big = false;
+    for (const RectCommand& r : shown) {
+        sized16 += near(r.width, 16);
+        big = big || near(r.width, 30);
+    }
+    CHECK(sized16 == 7 && big);
+    CHECK(!shown.empty() && solid(shown[0], Color{255, 0, 0, 255}));
+    bool green = false;
+    ui.paint();
+    for (const RectCommand& r : ui.drawList().rects()) green = green || r.color == (Color{0, 255, 0, 255});
+    CHECK(green);
+    bool blue = false;
+    for (const RectCommand& r : shown) blue = blue || solid(r, Color{0, 0, 255, 255});
+    CHECK(blue);
+    const TextCommand* lock = text(ui, "Lock");
+    float lock_x = lock ? lock->x : 0;
+    float lock_y = lock ? lock->y : 0;
+    click(ui, lock_x, lock_y + 8);
+    CHECK(clicks == 0);
+    const TextCommand* tip = text(ui, "Tip");
+    float tip_x = tip ? tip->x : 0;
+    float tip_y = tip ? tip->y : 0;
+    Event move;
+    move.type = EventType::MouseMove;
+    move.x = tip_x + 4;
+    move.y = tip_y + 8;
+    ui.handle(move);
+    ui.paint();
+    now = 600;
+    CHECK(text(ui, "Tip 0") != nullptr);
+    click(ui, tip_x + 4, tip_y + 8);
+    CHECK(clicks == 1);
+    CHECK(ui.iconError().empty());
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("SKIPPED: no test font\n");
@@ -230,6 +288,7 @@ int main() {
     testParts();
     testMenu();
     testFiles();
+    testChain();
     std::printf(failed ? "%d FAILED\n" : "all passed\n", failed);
     return failed ? 1 : 0;
 }

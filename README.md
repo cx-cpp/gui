@@ -115,7 +115,20 @@ target_link_libraries(myapp PRIVATE cx::gui)
 
 The build makes the static library `cx_gui` with the alias `cx::gui` inside your build folder.
 There is no install step and nothing is copied to a system folder. Link it from the same CMake build, as above.
-Adding with stoke is described in [Add to a project](docs/usage.md#add-to-a-project).
+
+### Add with stoke
+
+[stoke](https://github.com/dvdsvds/stoke) creates a CMake project, adds libraries from GitHub repositories, and builds and runs the result.
+
+```
+stoke init myapp
+cd myapp
+stoke add cx-cpp/gui@main --target cx_gui
+stoke build
+stoke run
+```
+
+Installing stoke, pinning a commit, a first `main.cpp` and the `assets` folder are described in [stoke](docs/usage.md#stoke).
 
 ### Build this repository
 
