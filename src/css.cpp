@@ -188,7 +188,7 @@ const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
 const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
-const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded", "collapsed"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
@@ -1564,6 +1564,7 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "root") on = at == 0;
         if (state == "placeholder") on = hint && at + 1 == path.size();
         if (state == "expanded") on = node.expanded();
+        if (state == "collapsed") on = node.collapsed();
         auto is = [&](const NodePtr& child) {
             std::string_view kind = child->type();
             return child.get() == &node || ((kind == "tooltip" || kind == "contextmenu") && !child->children.empty() && child->children.front().get() == &node);

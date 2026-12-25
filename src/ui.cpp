@@ -940,6 +940,24 @@ public:
         children.push_back(second ? std::move(second) : makeColumn());
         parts = {&handle_};
         shown_ = *ratio_;
+        shown_collapsed_ = *collapsed_;
+    }
+
+    void setPaneMin(float first, float second) override {
+        min_[0] = std::max(0.f, first);
+        min_[1] = std::max(0.f, second);
+    }
+
+    void setCollapsible(Pane pane, bool* collapsed) override {
+        pane_ = pane;
+        collapsed_ = collapsed ? collapsed : &own_collapsed_;
+        shown_collapsed_ = *collapsed_;
+    }
+
+    bool collapsed() const override { return folded() != nullptr; }
+
+    void toggle() {
+        if (pane_ != Pane::None && !disabled) *collapsed_ = !*collapsed_;
     }
 
     const char* type() const override { return "splitter"; }
@@ -960,6 +978,7 @@ public:
 
     void measure(const TextStyle& style) override {
         Node::measure(style);
+        if (Node* hidden = folded()) hidden->layout.hidden = true;
         handle_.prepare(style);
         Edges pad = padding();
         Node& a = *children[0];
@@ -1034,21 +1053,32 @@ public:
         else if ((vertical_ ? e.key == Key::Down : e.key == Key::Right)) moveBy(step);
         else if (e.key == Key::Home) moveTo(0);
         else if (e.key == Key::End) moveTo(1e9f);
+        else if (e.key == Key::Enter && pane_ != Pane::None) toggle();
         else return false;
         return true;
     }
 
     void start(float x, float y) {
+        dragging_open_ = folded() != nullptr;
         float at = vertical_ ? y - handle_.rect.y : x - handle_.rect.x;
         grab_ = std::clamp(at, 0.f, thickness());
     }
 
-    void dragTo(float x, float y) { moveTo((vertical_ ? y - area_.y : x - area_.x) - grab_); }
+    void dragTo(float x, float y) {
+        if (dragging_open_) {
+            *collapsed_ = false;
+            dragging_open_ = false;
+            return;
+        }
+        if (folded()) return;
+        moveTo((vertical_ ? y - area_.y : x - area_.x) - grab_);
+    }
 
-    bool changed() const override { return *ratio_ != shown_ || Node::changed(); }
+    bool changed() const override { return *ratio_ != shown_ || *collapsed_ != shown_collapsed_ || Node::changed(); }
 
     void synced() override {
         shown_ = *ratio_;
+        shown_collapsed_ = *collapsed_;
         Node::synced();
     }
 
@@ -1058,14 +1088,22 @@ private:
         return std::max(0.f, vertical_ ? handle_.outerHeight(0) : handle_.outerWidth(0));
     }
 
+    Node* folded() const {
+        if (!*collapsed_ || pane_ == Pane::None) return nullptr;
+        return children[pane_ == Pane::First ? 0 : 1].get();
+    }
+
     float least(const Node& node) const {
         if (node.layout.hidden) return 0;
+        float given = min_[&node == children[0].get() ? 0 : 1];
+        if (given >= 0) return given;
         float m = vertical_ ? node.resolve(node.layout.min_height, -1, kPaneMin) : node.resolve(node.layout.min_width, -1, kPaneMin);
         return std::max(0.f, m);
     }
 
     std::pair<float, float> sizes(float total) const {
         float room = std::max(0.f, total - thickness());
+        if (Node* hidden = folded()) return hidden == children[0].get() ? std::pair{0.f, room} : std::pair{room, 0.f};
         float low = least(*children[0]);
         float high = std::max(low, room - least(*children[1]));
         float ratio = std::isfinite(*ratio_) ? std::clamp(*ratio_, 0.f, 1.f) : 0.5f;
@@ -1074,6 +1112,7 @@ private:
     }
 
     void moveTo(float first) {
+        if (folded()) return;
         float total = vertical_ ? area_.height : area_.width;
         float room = std::max(0.f, total - thickness());
         if (room <= 0) return;
@@ -1103,6 +1142,12 @@ private:
     bool vertical_;
     float own_ = 0.5f;
     float* ratio_;
+    float min_[2] = {-1, -1};
+    Pane pane_ = Pane::First;
+    bool own_collapsed_ = false;
+    bool* collapsed_ = &own_collapsed_;
+    bool shown_collapsed_ = false;
+    bool dragging_open_ = false;
     SplitHandle handle_;
     Rect area_;
     float grab_ = 0;
@@ -1111,7 +1156,13 @@ private:
 
 Cursor SplitHandle::defaultCursor() const { return owner_.vertical() ? Cursor::ResizeY : Cursor::ResizeX; }
 
-void SplitHandle::press(float x, float y, int, bool) { owner_.start(x, y); }
+void SplitHandle::press(float x, float y, int clicks, bool) {
+    if (clicks == 2) {
+        owner_.toggle();
+        return;
+    }
+    owner_.start(x, y);
+}
 
 void SplitHandle::drag(float x, float y) {
     if (!disabled) owner_.dragTo(x, y);
@@ -4093,6 +4144,14 @@ public:
 
     Node* widget() const { return children.empty() ? nullptr : children.front().get(); }
 
+    void setPaneMin(float first, float second) override {
+        if (Node* child = widget()) child->setPaneMin(first, second);
+    }
+
+    void setCollapsible(Pane pane, bool* collapsed) override {
+        if (Node* child = widget()) child->setCollapsible(pane, collapsed);
+    }
+
     void setIcon(NodePtr icon) override {
         if (Node* child = widget()) child->setIcon(std::move(icon));
     }
@@ -4328,6 +4387,8 @@ void Node::syncParts() {}
 bool Node::checked() const { return false; }
 
 bool Node::expanded() const { return false; }
+
+bool Node::collapsed() const { return false; }
 
 bool Node::shades() const { return false; }
 
@@ -4595,6 +4656,10 @@ bool Node::hasOpenPopup() const {
 
 void Node::setIcon(NodePtr) {}
 
+void Node::setPaneMin(float, float) {}
+
+void Node::setCollapsible(Pane, bool*) {}
+
 void Node::closePopups() {
     for (const NodePtr& child : children) child->closePopups();
 }
@@ -4802,6 +4867,21 @@ NodePtr&& NodePtr::style(const std::string& names) && {
 
 NodePtr&& NodePtr::enabled(bool& flag) && {
     *this = cx::gui::enabled(flag, std::move(*this));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::minSize(float first, float second) && {
+    if (*this) (*this)->setPaneMin(first, second);
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::collapsible(Pane pane) && {
+    if (*this) (*this)->setCollapsible(pane, nullptr);
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::collapsible(Pane pane, bool& collapsed) && {
+    if (*this) (*this)->setCollapsible(pane, &collapsed);
     return std::move(*this);
 }
 

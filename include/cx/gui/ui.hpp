@@ -55,6 +55,9 @@ struct TextStyle {
 
 class Node;
 class Motion;
+
+enum class Pane { None, First, Second };
+
 class NodePtr : public std::unique_ptr<Node> {
 public:
     using std::unique_ptr<Node>::unique_ptr;
@@ -62,6 +65,9 @@ public:
     NodePtr&& icon(const std::string& source) &&;
     NodePtr&& style(const std::string& names) &&;
     NodePtr&& enabled(bool& flag) &&;
+    NodePtr&& minSize(float first, float second) &&;
+    NodePtr&& collapsible(Pane pane) &&;
+    NodePtr&& collapsible(Pane pane, bool& collapsed) &&;
     template <class... Parts>
     NodePtr&& tooltip(Parts&&... parts) &&;
 };
@@ -99,6 +105,7 @@ public:
     virtual void syncParts();
     virtual bool checked() const;
     virtual bool expanded() const;
+    virtual bool collapsed() const;
     virtual bool shades() const;
     virtual Cursor defaultCursor() const;
     virtual bool shows(float x, float y) const;
@@ -166,6 +173,8 @@ public:
     virtual bool hasOpenPopup() const;
     virtual void closePopups();
     virtual void setIcon(NodePtr icon);
+    virtual void setPaneMin(float first, float second);
+    virtual void setCollapsible(Pane pane, bool* collapsed);
 };
 
 class StyleSheet;
