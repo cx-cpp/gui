@@ -202,6 +202,21 @@ NodePtr slider(T& value, Min&& min, Max&& max, std::function<void()> on_change =
     return makeSlider(numberPart(value), set, numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)), std::is_integral_v<T> ? 1 : 0, std::move(on_change));
 }
 
+NodePtr makeSpin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change);
+
+template <class T, class Min, class Max, class Step>
+    requires is_number<Step>
+NodePtr spin(T& value, Min&& min, Max&& max, Step step, std::function<void()> on_change = nullptr) {
+    static_assert(is_number<T> && !std::is_const_v<T>, "spin() changes a number variable");
+    auto set = [&value](double next) { value = static_cast<T>(next); };
+    return makeSpin(numberPart(value), set, numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)), static_cast<double>(step), std::is_integral_v<T>, std::move(on_change));
+}
+
+template <class T, class Min, class Max>
+NodePtr spin(T& value, Min&& min, Max&& max, std::function<void()> on_change = nullptr) {
+    return spin(value, std::forward<Min>(min), std::forward<Max>(max), 1, std::move(on_change));
+}
+
 template <class T, class Min, class Max>
 NodePtr progress(T& value, Min&& min, Max&& max) {
     return makeProgress(numberPart(value), numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)));

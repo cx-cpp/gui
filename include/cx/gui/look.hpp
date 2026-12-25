@@ -11,7 +11,7 @@ namespace cx::gui {
 
 enum class TextAlign { Left, Center, Right };
 
-enum class MarkShape { None, Check, Dash, Dot, ChevronDown, ChevronRight, Triangle, Cross };
+enum class MarkShape { None, Check, Dash, Dot, ChevronDown, ChevronRight, Triangle, Cross, ChevronUp, ChevronLeft };
 
 struct Transition {
     std::string property;

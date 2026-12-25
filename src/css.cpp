@@ -186,16 +186,16 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
-const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
         {"radio", " box dot label "},     {"checkbox", " box mark label "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
-        {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "},         {"textarea", " caret selection "},
+        {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
         {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
     for (const auto& [owner, list] : owners)
         if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
@@ -259,13 +259,19 @@ const char* const kBaseSheet =
     "button:hover { background: #eceef2; }"
     "button:active { background: #e1e4e9; }"
     "button:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
-    "input, textarea { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; }"
-    "input:hover, textarea:hover { border-color: #9aa1ac; }"
-    "input:focus, textarea:focus { border-color: accentcolor; }"
-    "input:disabled, textarea:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "input, textarea, spin { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; }"
+    "input:hover, textarea:hover, spin:hover { border-color: #9aa1ac; }"
+    "input:focus, textarea:focus, spin:focus { border-color: accentcolor; }"
+    "input:disabled, textarea:disabled, spin:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
     "input:placeholder, textarea:placeholder { color: #9ca3af; }"
-    "input::caret, textarea::caret { width: 1.5px; }"
-    "input::selection, textarea::selection { background: #cfdcfd; }"
+    "input::caret, textarea::caret, spin::caret { width: 1.5px; }"
+    "input::selection, textarea::selection, spin::selection { background: #cfdcfd; }"
+    "spin::up, spin::down { width: 22px; border-left: 1px solid #e3e6eb; color: #6b7280; stroke-width: 1.5px; }"
+    "spin::up { padding: 5px 7px 2px 7px; mark-shape: chevron-up; border-top-right-radius: 5px; }"
+    "spin::down { padding: 2px 7px 5px 7px; mark-shape: chevron-down; border-bottom-right-radius: 5px; }"
+    "spin::up:hover, spin::down:hover { background: #f1f3f5; color: #1f2328; }"
+    "spin::up:active, spin::down:active { background: #e6e8ec; }"
+    "spin::up:disabled, spin::down:disabled { color: #c4c9d1; background: transparent; }"
     "checkbox::box { width: 16px; height: 16px; border: 1.5px solid #9aa1ac; border-radius: 4px; background: #ffffff; }"
     "checkbox:hover::box { border-color: #6b7280; }"
     "checkbox:checked::box { background: accentcolor; border-color: accentcolor; }"
@@ -915,7 +921,7 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         MarkShape shape{};
         if (!pick<MarkShape>(value,
                              {{"none", MarkShape::None}, {"check", MarkShape::Check}, {"dash", MarkShape::Dash}, {"dot", MarkShape::Dot}, {"chevron-down", MarkShape::ChevronDown},
-                              {"chevron-right", MarkShape::ChevronRight}, {"triangle", MarkShape::Triangle}, {"cross", MarkShape::Cross}},
+                              {"chevron-right", MarkShape::ChevronRight}, {"triangle", MarkShape::Triangle}, {"cross", MarkShape::Cross}, {"chevron-up", MarkShape::ChevronUp}, {"chevron-left", MarkShape::ChevronLeft}},
                              shape))
             return nullptr;
         return [shape](Look& l, bool) { l.mark_shape = shape; };

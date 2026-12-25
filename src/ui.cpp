@@ -77,6 +77,8 @@ Shortcut parseShortcut(const std::string& text) {
 
 bool owns(const Node& node, const Node* target) {
     if (&node == target) return true;
+    for (const Node* part : node.parts)
+        if (part == target) return true;
     for (const NodePtr& child : node.children)
         if (owns(*child, target)) return true;
     return false;

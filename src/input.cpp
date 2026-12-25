@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <utility>
 
@@ -13,6 +14,7 @@ namespace {
 
 constexpr float kInputWidth = 200;
 constexpr float kAreaWidth = 300;
+constexpr float kSpinWidth = 120;
 constexpr float kInputPadX = 8;
 constexpr float kCaretWidth = 1;
 constexpr float kSlack = 0.01f;
@@ -235,7 +237,9 @@ protected:
     Part caret_{"caret"};
     Part select_{"selection"};
 
-    float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right); }
+    virtual float reserved() const { return 0; }
+
+    float innerWidth() const { return std::max(0.f, rect.width - padding().left - padding().right - reserved()); }
 
     float innerHeight() const { return std::max(0.f, rect.height - padding().top - padding().bottom); }
 
@@ -886,7 +890,191 @@ private:
     std::size_t hit_pos_ = 0;
 };
 
+class Spin;
+
+class SpinButton : public Part {
+public:
+    SpinButton(const char* name, Spin& owner, int direction) : Part(name, true), owner_(owner), direction_(direction) {}
+
+    bool clickable() const override { return true; }
+
+    void click() override;
+
+    Node* focusTarget() override;
+
+private:
+    Spin& owner_;
+    int direction_;
+};
+
+struct SpinText {
+    std::string text;
+};
+
+class Spin : private SpinText, public Input {
+public:
+    Spin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change)
+        : Input("", SpinText::text, nullptr), get_(std::move(get)), set_(std::move(set)), min_(std::move(min)), max_(std::move(max)), step_(step > 0 ? step : 1), integral_(integral), on_change_(std::move(on_change)), up_("up", *this, 1), down_("down", *this, -1) {
+        parts = {&caret_, &select_, &up_, &down_};
+        last_ = get_();
+        text = format(last_);
+    }
+
+    const char* type() const override { return "spin"; }
+
+    void syncParts() override {
+        double v = get_();
+        up_.disabled = disabled || v >= high();
+        down_.disabled = disabled || v <= low();
+    }
+
+    void measure(const TextStyle& style) override {
+        double v = get_();
+        if (v != last_) {
+            if (!focused || text == format(last_)) text = format(v);
+            last_ = v;
+        }
+        Input::measure(style);
+        up_.prepare(style);
+        down_.prepare(style);
+        if (hasFont(style)) rect.width = kSpinWidth;
+    }
+
+    void place(float x, float y) override {
+        Input::place(x, y);
+        Edges b = border();
+        float w = buttonWidth();
+        float top = rect.y + b.top;
+        float h = std::max(0.f, rect.height - b.top - b.bottom);
+        float left = rect.x + rect.width - b.right - w;
+        up_.at(left, top, w, std::round(h / 2));
+        down_.at(left, top + std::round(h / 2), w, h - std::round(h / 2));
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Input::paint(list, style);
+        if (up_.shown()) up_.draw(list, style);
+        if (down_.shown()) down_.draw(list, style);
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden) return nullptr;
+        if (up_.shown() && up_.rect.contains(x, y)) return up_.disabled ? static_cast<Node*>(this) : &up_;
+        if (down_.shown() && down_.rect.contains(x, y)) return down_.disabled ? static_cast<Node*>(this) : &down_;
+        return rect.contains(x, y) ? this : nullptr;
+    }
+
+    bool changed() const override { return Input::changed() || get_() != last_; }
+
+    void insertText(const std::string& typed) override {
+        std::string kept;
+        for (char c : typed)
+            if ((c >= '0' && c <= '9') || c == '.' || c == ',' || c == '-' || c == '+') kept += c;
+        if (!kept.empty()) Input::insertText(kept);
+    }
+
+    bool commit() override {
+        bool composed = Input::commit();
+        apply();
+        return composed;
+    }
+
+    bool key(const Event& e, Window& window) override {
+        if (!e.ctrl && !e.alt) {
+            if (e.key == Key::Up || e.key == Key::Down) {
+                stepBy(e.key == Key::Up ? 1 : -1);
+                return true;
+            }
+            if (e.key == Key::PageUp || e.key == Key::PageDown) {
+                stepBy(e.key == Key::PageUp ? 10 : -10);
+                return true;
+            }
+            if (e.key == Key::Enter) {
+                if (!e.repeat) apply();
+                selectAll();
+                return true;
+            }
+        }
+        return Input::key(e, window);
+    }
+
+    void stepBy(int times) {
+        apply();
+        double v = get_() + step_ * times;
+        double places = std::pow(10.0, decimals());
+        if (!integral_) v = std::round(v * places) / places;
+        put(v);
+        selectAll();
+    }
+
+private:
+    float reserved() const override { return buttonWidth(); }
+
+    float buttonWidth() const {
+        float up = up_.shown() ? up_.outerWidth(0) : 0;
+        float down = down_.shown() ? down_.outerWidth(0) : 0;
+        float w = std::max(up, down);
+        return w > 0 ? w : 0;
+    }
+
+    double low() const { return std::min(min_(), max_()); }
+
+    double high() const { return std::max(min_(), max_()); }
+
+    int decimals() const {
+        std::string s = formatNumber(step_);
+        std::size_t point = s.find_first_of(".,");
+        return point == std::string::npos ? 0 : static_cast<int>(s.size() - point - 1);
+    }
+
+    std::string format(double v) const { return integral_ ? formatNumber(std::round(v)) : formatNumber(v); }
+
+    void apply() {
+        std::string s = text;
+        std::replace(s.begin(), s.end(), ',', '.');
+        if (!s.empty() && s.front() == '+') s.erase(0, 1);
+        double v = 0;
+        auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), v);
+        if (s.empty() || error != std::errc() || end != s.data() + s.size() || !std::isfinite(v)) {
+            text = format(get_());
+            return;
+        }
+        put(v);
+    }
+
+    void put(double v) {
+        v = std::clamp(v, low(), high());
+        if (integral_) v = std::round(v);
+        double before = get_();
+        if (v != before) set_(v);
+        last_ = get_();
+        text = format(last_);
+        if (last_ != before && on_change_) on_change_();
+    }
+
+    std::function<double()> get_;
+    std::function<void(double)> set_;
+    std::function<double()> min_;
+    std::function<double()> max_;
+    double step_;
+    bool integral_;
+    std::function<void()> on_change_;
+    double last_ = 0;
+    SpinButton up_;
+    SpinButton down_;
+};
+
+void SpinButton::click() {
+    if (!disabled) owner_.stepBy(direction_);
+}
+
+Node* SpinButton::focusTarget() { return &owner_; }
+
 }  // namespace
+
+NodePtr makeSpin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change) {
+    return std::make_unique<Spin>(std::move(get), std::move(set), std::move(min), std::move(max), step, integral, std::move(on_change));
+}
 
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter) { return std::make_unique<Input>(std::move(hint), value, std::move(on_enter)); }
 
