@@ -178,8 +178,13 @@ Window window("Title", 480, 320, {.resizable = false});
 ## 배치
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})),
-           column(label("Right"), button("B", [] {}))));
+ui.add(row(
+    column(
+        label("Left"),
+        button("A", [] {})),
+    column(
+        label("Right"),
+        button("B", [] {}))));
 ```
 
 `column`은 위젯을 위에서 아래로, `row`는 왼쪽에서 오른쪽으로 놓습니다. 크기, 간격, 정렬은 [CSS](style.ko.md#배치-속성)로 정합니다.

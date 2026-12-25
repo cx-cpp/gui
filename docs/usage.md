@@ -178,8 +178,13 @@ Write the options in the order of the table.
 ## Layout
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})),
-           column(label("Right"), button("B", [] {}))));
+ui.add(row(
+    column(
+        label("Left"),
+        button("A", [] {})),
+    column(
+        label("Right"),
+        button("B", [] {}))));
 ```
 
 `column` places widgets from top to bottom and `row` from left to right. Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).

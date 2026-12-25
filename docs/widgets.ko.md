@@ -509,8 +509,13 @@ struct TreeNode {
 ### column과 row
 
 ```cpp
-ui.add(row(column(label("Left"), button("A", [] {})),
-           column(label("Right"), button("B", [] {}))));
+ui.add(row(
+    column(
+        label("Left"),
+        button("A", [] {})),
+    column(
+        label("Right"),
+        button("B", [] {}))));
 ```
 
 | 함수 모양 | 방향 |
