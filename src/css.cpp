@@ -186,7 +186,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle"};
@@ -194,7 +194,7 @@ const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "chec
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
-        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
+        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
         {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
         {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
     for (const auto& [owner, list] : owners)
@@ -247,6 +247,23 @@ const char* const kBaseSheet =
     "listitem:hover { background: #f1f3f5; }"
     "listitem:checked { background: accentcolor; color: #ffffff; }"
     "listitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
+    "table { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 1px; }"
+    "table:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "table:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "tablehead { background: #f6f7f9; border-bottom: 1px solid #e3e6eb; border-top-left-radius: 5px; border-top-right-radius: 5px; }"
+    "tablecolumn { padding: 7px 10px; gap: 6px; color: #6b7280; font-weight: bold; }"
+    "tablecolumn:hover { background: #eceef2; }"
+    "tablecolumn:active { background: #e1e4e9; }"
+    "tablecolumn:checked { color: #1f2328; }"
+    "tablecolumn::arrow { width: 8px; height: 5px; stroke-width: 1.5px; color: accentcolor; }"
+    "tablecolumn::handle { width: 1px; margin: 6px 0; background: #e3e6eb; }"
+    "tablecolumn::handle:hover, tablecolumn::handle:active { background: accentcolor; }"
+    "tablerow { padding: 6px 0; }"
+    "tablerow:hover { background: #f1f3f5; }"
+    "tablerow:checked { background: #eef2fe; }"
+    "table:focus tablerow:checked { background: accentcolor; color: #ffffff; }"
+    "tablerow:disabled:checked { background: #e6e8ec; color: #9aa1ac; }"
+    "table > scrollbar { margin: 2px; }"
     "dialog { background: #ffffff; border-radius: 8px; padding: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }"
     "dialog::backdrop { background: rgba(0, 0, 0, 0.35); }"
     "dialog::title { font-weight: bold; font-size: 17px; margin-bottom: 12px; }"

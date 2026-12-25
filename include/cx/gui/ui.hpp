@@ -177,6 +177,9 @@ NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void
 NodePtr list(int& selected, std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr list(int& selected, const std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr list(int& selected, std::vector<std::string>&& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, const std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>&& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -2690,6 +2691,608 @@ void ListItem::press(float, float, int clicks, bool) {
 
 Node* ListItem::focusTarget() { return &owner_; }
 
+class Table;
+
+class ColumnGrip : public Part {
+public:
+    ColumnGrip(Table& owner, int column) : Part("handle", true), owner_(owner), column_(column) {}
+
+    bool clickable() const override { return true; }
+
+    Cursor defaultCursor() const override { return Cursor::ResizeX; }
+
+    void press(float x, float y, int clicks, bool shift) override;
+
+    void drag(float x, float y) override;
+
+    Node* focusTarget() override;
+
+private:
+    Table& owner_;
+    int column_;
+    float start_x_ = 0;
+    float start_w_ = 0;
+};
+
+class TableColumn : public Node {
+public:
+    TableColumn(Table& owner, int index, std::string title) : index(index), title(std::move(title)), owner_(owner), arrow_("arrow"), grip_(owner, index) { parts = {&arrow_, &grip_}; }
+
+    const char* type() const override { return "tablecolumn"; }
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, 10, kTextPadY, 10}; }
+
+    bool checked() const override;
+
+    bool clickable() const override { return true; }
+
+    void click() override;
+
+    Node* focusTarget() override;
+
+    void syncParts() override;
+
+    void measure(const TextStyle& style) override {
+        pickArrow();
+        arrow_.prepare(style);
+        grip_.prepare(style);
+        style_ = style;
+        Edges pad = padding();
+        float tw = hasFont(style) ? textWidth(style, title) : kWidgetWidth;
+        rect.width = tw + arrowSpace() + pad.left + pad.right;
+        rect.height = (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Edges pad = padding();
+        float tw = hasFont(style_) ? textWidth(style_, title) : 0;
+        float room = std::max(0.f, rect.width - pad.left - pad.right);
+        float aw = arrow_.shown() ? arrow_.outerWidth(0) : 0;
+        float ah = arrow_.shown() ? arrow_.outerHeight(0) : 0;
+        Edges am = arrow_.margins();
+        float ax = rect.x + pad.left + std::min(tw + gap(), std::max(0.f, room - aw - am.right)) + am.left;
+        arrow_.at(std::round(ax), std::round(rect.y + (rect.height - ah) / 2), aw, ah);
+        float gw = grip_.shown() ? grip_.outerWidth(0) : 0;
+        Edges gm = grip_.margins();
+        grip_.at(std::round(rect.x + rect.width - gw), rect.y + gm.top, gw, std::max(0.f, rect.height - gm.top - gm.bottom));
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Edges pad = padding();
+        list.pushClip(rect.x, rect.y, rect.width, rect.height);
+        if (hasFont(style) && !title.empty()) drawText(list, style, rect.x + pad.left, textTop(*this, style), title, textColor(style, disabled));
+        if (sorted() && arrow_.shown()) arrow_.draw(list, style);
+        list.popClip();
+        if (grip_.shown() && index + 1 < columns()) grip_.draw(list, style);
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        if (index + 1 < columns() && !grip_.disabled && x >= rect.x + rect.width - kGripReach) return &grip_;
+        return this;
+    }
+
+    Node* gripHit(float x, float y) {
+        if (index + 1 >= columns() || grip_.disabled || layout.hidden) return nullptr;
+        return x >= rect.x + rect.width && x < rect.x + rect.width + kGripReach && y >= rect.y && y < rect.y + rect.height ? &grip_ : nullptr;
+    }
+
+    int index;
+    std::string title;
+
+private:
+    static constexpr float kGripReach = 4;
+
+    bool sorted() const;
+    int columns() const;
+    void pickArrow();
+    float gap() const { return std::max(0.f, resolve(layout.column_gap, -1, 6)); }
+    float arrowSpace() const { return arrow_.shown() ? arrow_.outerWidth(0) + gap() : 0; }
+
+    Table& owner_;
+    Part arrow_;
+    ColumnGrip grip_;
+    TextStyle style_;
+};
+
+class TableHead : public Node {
+public:
+    const char* type() const override { return "tablehead"; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        Edges pad = padding();
+        float tallest = 0;
+        for (const NodePtr& child : children) tallest = std::max(tallest, child->natural_height);
+        rect.width = 0;
+        rect.height = tallest + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        list.pushClip(rect.x, rect.y, rect.width, rect.height);
+        for (const NodePtr& child : children) child->draw(list, style);
+        list.popClip();
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        for (const NodePtr& child : children)
+            if (Node* found = static_cast<TableColumn&>(*child).gripHit(x, y)) return found;
+        for (const NodePtr& child : children)
+            if (Node* found = child->hit(x, y)) return found;
+        return this;
+    }
+};
+
+class TableRow : public Node {
+public:
+    TableRow(Table& owner, int index) : index(index), owner_(owner) {}
+
+    const char* type() const override { return "tablerow"; }
+
+    bool checked() const override;
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, 0, kTextPadY, 0}; }
+
+    void measure(const TextStyle& style) override {
+        Edges pad = padding();
+        rect.width = 0;
+        rect.height = (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + pad.top + pad.bottom;
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override;
+
+    bool clickable() const override { return true; }
+
+    void press(float x, float y, int clicks, bool shift) override;
+
+    Node* focusTarget() override;
+
+    int index;
+
+private:
+    Table& owner_;
+};
+
+class Table : public Node {
+public:
+    using Rows = std::vector<std::vector<std::string>>;
+
+    Table(int& value, std::vector<std::string> columns, Rows* rows, Rows own, int visible, std::function<void()> on_change, std::function<void()> on_open)
+        : value_(value), own_(std::move(own)), rows_(rows ? rows : &own_), visible_(std::max(1, visible)), on_change_(std::move(on_change)), on_open_(std::move(on_open)), shown_(value) {
+        auto head = std::make_unique<TableHead>();
+        head_ = head.get();
+        for (std::size_t i = 0; i < columns.size(); ++i) head->children.push_back(std::make_unique<TableColumn>(*this, static_cast<int>(i), std::move(columns[i])));
+        children.push_back(std::move(head));
+        widths_.assign(head_->children.size(), -1);
+        x_.assign(head_->children.size(), 0);
+        w_.assign(head_->children.size(), 0);
+        parts = {&bar_.node()};
+        if (rows) shown_rows_ = *rows;
+        fit();
+    }
+
+    const char* type() const override { return "table"; }
+
+    int count() const { return static_cast<int>(rows_->size()); }
+
+    int columns() const { return static_cast<int>(head_->children.size()); }
+
+    int value() const { return value_; }
+
+    int sortColumn() const { return sort_; }
+
+    bool descending() const { return descending_; }
+
+    int dataAt(int position) const { return position >= 0 && position < static_cast<int>(order_.size()) ? order_[static_cast<std::size_t>(position)] : -1; }
+
+    int positionOf(int data) const {
+        for (std::size_t i = 0; i < order_.size(); ++i)
+            if (order_[i] == data) return static_cast<int>(i);
+        return -1;
+    }
+
+    const std::string& cell(int data, int column) const {
+        static const std::string none;
+        if (data < 0 || data >= count()) return none;
+        const auto& row = (*rows_)[static_cast<std::size_t>(data)];
+        return column >= 0 && column < static_cast<int>(row.size()) ? row[static_cast<std::size_t>(column)] : none;
+    }
+
+    float columnX(int c) const { return x_[static_cast<std::size_t>(c)]; }
+
+    float columnWidth(int c) const { return w_[static_cast<std::size_t>(c)]; }
+
+    const Node& column(int c) const { return *head_->children[static_cast<std::size_t>(c)]; }
+
+    void choose(int data) {
+        if (data < 0 || data >= count()) return;
+        reveal_ = true;
+        if (data == value_) return;
+        value_ = data;
+        revealed_ = data;
+        if (on_change_) on_change_();
+    }
+
+    void openRow(int data) {
+        if (data >= 0 && data < count() && on_open_) on_open_();
+    }
+
+    void sortBy(int c) {
+        if (c == sort_)
+            descending_ = !descending_;
+        else {
+            sort_ = c;
+            descending_ = false;
+        }
+        sortRows();
+        reveal_ = true;
+    }
+
+    float widthOf(int c) const { return w_[static_cast<std::size_t>(c)]; }
+
+    void resize(int c, float width) {
+        widths_[static_cast<std::size_t>(c)] = std::max(kMinColumn, std::round(width));
+        if (c + 1 == columns() - 1) widths_[static_cast<std::size_t>(c + 1)] = -1;
+    }
+
+    void measure(const TextStyle& style) override {
+        fit();
+        Node::measure(style);
+        bar_.prepare(style);
+        style_ = style;
+        Edges pad = padding();
+        natural_.assign(static_cast<std::size_t>(columns()), 0);
+        int sample = std::min(count(), kSampleRows);
+        for (int c = 0; c < columns(); ++c) {
+            float widest = column(c).natural_width;
+            if (hasFont(style)) {
+                Edges cp = column(c).padding();
+                for (int r = 0; r < sample; ++r) widest = std::max(widest, textWidth(style, cell(r, c)) + cp.left + cp.right);
+            }
+            natural_[static_cast<std::size_t>(c)] = std::max(kMinColumn, std::ceil(widest));
+        }
+        float total = 0;
+        for (int c = 0; c < columns(); ++c) total += want(c);
+        content_ = 0;
+        for (std::size_t i = 1; i < children.size(); ++i)
+            if (!children[i]->layout.hidden) content_ += children[i]->natural_height;
+        row_ = children.size() > 1 ? children[1]->natural_height : (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + 2 * kTextPadY;
+        rect.width = total + bar_.space() + pad.left + pad.right;
+        rect.height = head_->natural_height + row_ * static_cast<float>(visible_) + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Rect in = inner();
+        Rect body = bodyRect();
+        if (value_ != revealed_) {
+            revealed_ = value_;
+            reveal_ = true;
+        }
+        int at = positionOf(value_);
+        if (reveal_ && at >= 0) {
+            float top = rowTop(at);
+            float h = children[static_cast<std::size_t>(at) + 1]->natural_height;
+            if (top < offset_) offset_ = top;
+            if (top + h > offset_ + body.height) offset_ = top + h - body.height;
+        }
+        reveal_ = false;
+        clampOffset();
+        float width = std::max(0.f, in.width - (overflows() ? bar_.space() : 0));
+        float cx = in.x;
+        for (int c = 0; c < columns(); ++c) {
+            float w = c + 1 == columns() ? std::max(want(c), in.x + width - cx) : want(c);
+            x_[static_cast<std::size_t>(c)] = cx;
+            w_[static_cast<std::size_t>(c)] = w;
+            head_->children[static_cast<std::size_t>(c)]->rect.width = w;
+            cx += w;
+        }
+        head_->rect.width = in.width;
+        head_->rect.height = head_->natural_height;
+        head_->place(in.x, in.y);
+        Edges hp = head_->padding();
+        for (const NodePtr& col : head_->children) {
+            col->rect.height = std::max(0.f, head_->rect.height - hp.top - hp.bottom);
+            col->place(x_[static_cast<std::size_t>(static_cast<TableColumn&>(*col).index)], in.y + hp.top);
+        }
+        float cy = std::round(body.y - offset_);
+        for (std::size_t i = 1; i < children.size(); ++i) {
+            Node& row = *children[i];
+            if (row.layout.hidden) continue;
+            row.rect.width = width;
+            row.rect.height = row.natural_height;
+            row.place(in.x, cy);
+            cy += row.rect.height;
+        }
+        bar_.place(trackRect(), body.height, content_, offset_);
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Rect body = bodyRect();
+        list.pushClip(body.x, body.y, body.width, body.height);
+        for (std::size_t i = 1; i < children.size(); ++i) {
+            const Node& row = *children[i];
+            if (!row.layout.hidden && row.rect.y < body.y + body.height && row.rect.y + row.rect.height > body.y) row.draw(list, style);
+        }
+        if (overflows()) bar_.draw(list, style, true);
+        list.popClip();
+        Rect in = inner();
+        list.pushClip(in.x, in.y, in.width, in.height);
+        head_->draw(list, style);
+        list.popClip();
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        if (head_->rect.contains(x, y))
+            if (Node* found = head_->hit(x, y)) return found;
+        Rect body = bodyRect();
+        if (!body.contains(x, y) || onBar(x)) return this;
+        for (std::size_t i = 1; i < children.size(); ++i)
+            if (Node* found = children[i]->hit(x, y)) return found;
+        return this;
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void press(float x, float y, int, bool) override {
+        grabbing_ = overflows() && onBar(x) && bodyRect().contains(x, y);
+        if (!grabbing_) return;
+        Rect t = bar_.thumbOf(trackRect(), bodyRect().height, content_, offset_);
+        grab_ = y >= t.y && y < t.y + t.height ? y - t.y : t.height / 2;
+        drag(x, y);
+    }
+
+    void drag(float, float y) override {
+        if (!grabbing_) return;
+        Rect track = trackRect();
+        Rect top = bar_.thumbOf(track, bodyRect().height, content_, 0);
+        float room = bar_.thumbOf(track, bodyRect().height, content_, maxOffset()).y - top.y;
+        if (room <= 0) return;
+        offset_ = (y - grab_ - top.y) / room * maxOffset();
+        clampOffset();
+    }
+
+    bool wheel(float x, float y, float amount) override {
+        if (!rect.contains(x, y) || !overflows()) return false;
+        float before = offset_;
+        offset_ += amount;
+        clampOffset();
+        return offset_ != before;
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        resort();
+        int last = count() - 1;
+        if (last < 0) return false;
+        int at = positionOf(value_);
+        bool none = at < 0;
+        int page = std::max(1, static_cast<int>(bodyRect().height / std::max(1.f, row_)) - 1);
+        switch (e.key) {
+            case Key::Down: choose(dataAt(none ? 0 : std::min(last, at + 1))); return true;
+            case Key::Up: choose(dataAt(none ? last : std::max(0, at - 1))); return true;
+            case Key::Home: choose(dataAt(0)); return true;
+            case Key::End: choose(dataAt(last)); return true;
+            case Key::PageDown: choose(dataAt(none ? 0 : std::min(last, at + page))); return true;
+            case Key::PageUp: choose(dataAt(none ? 0 : std::max(0, at - page))); return true;
+            case Key::Enter:
+                if (!none && !e.repeat) openRow(value_);
+                return !none;
+            default: break;
+        }
+        char letter = 0;
+        if (e.key >= Key::A && e.key <= Key::Z) letter = static_cast<char>('a' + (static_cast<int>(e.key) - static_cast<int>(Key::A)));
+        if (e.key >= Key::Num0 && e.key <= Key::Num9) letter = static_cast<char>('0' + (static_cast<int>(e.key) - static_cast<int>(Key::Num0)));
+        if (!letter) return false;
+        int key_column = sort_ >= 0 ? sort_ : 0;
+        for (int k = 1; k <= count(); ++k) {
+            int p = ((none ? -1 : at) + k) % count();
+            const std::string& text = cell(dataAt(p), key_column);
+            if (!text.empty() && std::tolower(static_cast<unsigned char>(text[0])) == letter) {
+                choose(dataAt(p));
+                break;
+            }
+        }
+        return true;
+    }
+
+    bool changed() const override { return value_ != shown_ || offset_ != shown_offset_ || (rows_ != &own_ && *rows_ != shown_rows_) || Node::changed(); }
+
+    void synced() override {
+        shown_ = value_;
+        shown_offset_ = offset_;
+        if (rows_ != &own_ && *rows_ != shown_rows_) shown_rows_ = *rows_;
+        Node::synced();
+    }
+
+private:
+    static constexpr float kMinColumn = 40;
+    static constexpr int kSampleRows = 200;
+
+    float want(int c) const {
+        float fixed = widths_[static_cast<std::size_t>(c)];
+        return fixed > 0 ? fixed : natural_[static_cast<std::size_t>(c)];
+    }
+
+    Rect inner() const {
+        Edges pad = padding();
+        return Rect{rect.x + pad.left, rect.y + pad.top, std::max(0.f, rect.width - pad.left - pad.right), std::max(0.f, rect.height - pad.top - pad.bottom)};
+    }
+
+    Rect bodyRect() const {
+        Rect in = inner();
+        float head = head_->layout.hidden ? 0 : head_->rect.height;
+        return Rect{in.x, in.y + head, in.width, std::max(0.f, in.height - head)};
+    }
+
+    float barLeft() const {
+        Rect body = bodyRect();
+        return body.x + body.width - bar_.margins().right - bar_.width();
+    }
+
+    bool onBar(float x) const { return overflows() && bar_.shown() && x >= barLeft() - bar_.margins().left; }
+
+    Rect trackRect() const {
+        Rect body = bodyRect();
+        return Rect{barLeft(), body.y, bar_.width(), body.height};
+    }
+
+    float rowTop(int position) const {
+        float top = 0;
+        for (int i = 0; i < position; ++i)
+            if (!children[static_cast<std::size_t>(i) + 1]->layout.hidden) top += children[static_cast<std::size_t>(i) + 1]->natural_height;
+        return top;
+    }
+
+    bool overflows() const { return content_ > bodyRect().height + 0.01f; }
+
+    float maxOffset() const { return overflows() ? content_ - bodyRect().height : 0; }
+
+    void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
+
+    static bool number(const std::string& s, double& out) {
+        if (s.empty()) return false;
+        auto [end, error] = std::from_chars(s.data(), s.data() + s.size(), out);
+        return error == std::errc() && end == s.data() + s.size();
+    }
+
+    void sortRows() {
+        order_.resize(rows_->size());
+        for (std::size_t i = 0; i < order_.size(); ++i) order_[i] = static_cast<int>(i);
+        if (sort_ < 0) return;
+        std::stable_sort(order_.begin(), order_.end(), [&](int a, int b) {
+            const std::string& x = cell(descending_ ? b : a, sort_);
+            const std::string& y = cell(descending_ ? a : b, sort_);
+            double nx = 0;
+            double ny = 0;
+            if (number(x, nx) && number(y, ny)) return nx < ny;
+            return x < y;
+        });
+    }
+
+    void resort() {
+        if (order_.size() == rows_->size() && sorted_from_ == *rows_) return;
+        sortRows();
+        sorted_from_ = *rows_;
+    }
+
+    void fit() {
+        resort();
+        std::size_t want_rows = rows_->size() + 1;
+        while (children.size() > want_rows) {
+            children.back()->hovered = false;
+            spare_.push_back(std::move(children.back()));
+            children.pop_back();
+        }
+        while (children.size() < want_rows) {
+            NodePtr row;
+            if (spare_.empty()) {
+                row = std::make_unique<TableRow>(*this, 0);
+            } else {
+                row = std::move(spare_.back());
+                spare_.pop_back();
+            }
+            static_cast<TableRow&>(*row).index = static_cast<int>(children.size()) - 1;
+            children.push_back(std::move(row));
+        }
+    }
+
+    int& value_;
+    Rows own_;
+    Rows* rows_;
+    int visible_;
+    std::function<void()> on_change_;
+    std::function<void()> on_open_;
+    Rows shown_rows_;
+    Rows sorted_from_;
+    std::vector<int> order_;
+    std::vector<NodePtr> spare_;
+    TableHead* head_ = nullptr;
+    std::vector<float> widths_;
+    std::vector<float> natural_;
+    std::vector<float> x_;
+    std::vector<float> w_;
+    ScrollBar bar_;
+    TextStyle style_;
+    float content_ = 0;
+    float offset_ = 0;
+    float shown_offset_ = 0;
+    float row_ = 0;
+    float grab_ = 0;
+    int sort_ = -1;
+    bool descending_ = false;
+    int shown_;
+    int revealed_ = -2;
+    bool reveal_ = false;
+    bool grabbing_ = false;
+};
+
+void ColumnGrip::press(float x, float, int, bool) {
+    start_x_ = x;
+    start_w_ = owner_.widthOf(column_);
+}
+
+void ColumnGrip::drag(float x, float) {
+    if (!disabled) owner_.resize(column_, start_w_ + x - start_x_);
+}
+
+Node* ColumnGrip::focusTarget() { return &owner_; }
+
+bool TableColumn::checked() const { return owner_.sortColumn() == index; }
+
+bool TableColumn::sorted() const { return owner_.sortColumn() == index; }
+
+int TableColumn::columns() const { return owner_.columns(); }
+
+void TableColumn::click() { owner_.sortBy(index); }
+
+Node* TableColumn::focusTarget() { return &owner_; }
+
+void TableColumn::syncParts() { grip_.disabled = disabled; }
+
+void TableColumn::pickArrow() {
+    if (!arrow_.look.mark_shape) arrow_.look.mark_shape = owner_.descending() ? MarkShape::ChevronDown : MarkShape::ChevronUp;
+}
+
+bool TableRow::checked() const { return owner_.value() == owner_.dataAt(index); }
+
+void TableRow::paint(DrawList& list, const TextStyle& style) const {
+    if (!hasFont(style)) return;
+    int data = owner_.dataAt(index);
+    Color ink = textColor(style, disabled);
+    float y = textTop(*this, style);
+    for (int c = 0; c < owner_.columns(); ++c) {
+        const std::string& text = owner_.cell(data, c);
+        if (text.empty()) continue;
+        Edges cp = owner_.column(c).padding();
+        float x = owner_.columnX(c);
+        float w = owner_.columnWidth(c);
+        list.pushClip(x, rect.y, std::max(0.f, w - cp.right / 2), rect.height);
+        drawText(list, style, x + cp.left, y, text, ink);
+        list.popClip();
+    }
+}
+
+void TableRow::press(float, float, int clicks, bool) {
+    int data = owner_.dataAt(index);
+    owner_.choose(data);
+    if (clicks >= 2) owner_.openRow(data);
+}
+
+Node* TableRow::focusTarget() { return &owner_; }
+
 class Dialog;
 
 class DialogClose : public Part {
@@ -3498,6 +4101,18 @@ NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return s
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>& rows, int visible, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Table>(selected, std::move(columns), &rows, Table::Rows(), visible, std::move(on_change), std::move(on_open));
+}
+
+NodePtr table(int& selected, std::vector<std::string> columns, const std::vector<std::vector<std::string>>& rows, int visible, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Table>(selected, std::move(columns), nullptr, rows, visible, std::move(on_change), std::move(on_open));
+}
+
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>&& rows, int visible, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Table>(selected, std::move(columns), nullptr, std::move(rows), visible, std::move(on_change), std::move(on_open));
+}
 
 NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(title), std::move(content), open); }
 
