@@ -65,9 +65,9 @@ static void testBuiltin() {
     Ui ui{window, renderer};
     ui.setFont(font, 16);
     std::vector<std::string> names{"file", "file-new", "folder", "folder-open", "save", "download", "upload", "copy", "cut", "paste", "undo", "redo", "edit", "trash", "plus", "minus", "close", "check", "search", "refresh", "settings", "filter", "sort", "arrow-up", "arrow-down", "arrow-left", "arrow-right", "chevron-up", "chevron-down", "chevron-left", "chevron-right", "info", "warning", "error", "success", "help", "menu", "more", "home", "user", "lock", "unlock", "eye", "eye-off"};
-    NodePtr line = makeRow();
-    for (const std::string& name : names) addChild(*line, icon(name));
-    ui.add(std::move(line));
+    std::vector<NodePtr> icons;
+    for (const std::string& name : names) icons.push_back(icon(name));
+    ui.add(row(std::move(icons)));
     CHECK(ui.setStyle("window{padding:0} row{gap:2px}"));
     CHECK(ui.iconError().empty());
     std::vector<RectCommand> shown = images(ui);

@@ -264,11 +264,11 @@ static void testBadWindow() {
 }
 
 static void testToText() {
-    CHECK(toText(42) == "42" && toText(-7L) == "-7");
-    CHECK(toText(true) == "true" && toText(false) == "false");
-    CHECK(toText(0.1f) == "0.1" && toText(2.0) == "2" && toText(1234567.5) == "1234567.5");
-    CHECK(toText(100.0) == "100" && toText(-0.0) == "0" && toText(-1.25) == "-1.25");
-    CHECK(toText('x') == "x");
+    CHECK(detail::toText(42) == "42" && detail::toText(-7L) == "-7");
+    CHECK(detail::toText(true) == "true" && detail::toText(false) == "false");
+    CHECK(detail::toText(0.1f) == "0.1" && detail::toText(2.0) == "2" && detail::toText(1234567.5) == "1234567.5");
+    CHECK(detail::toText(100.0) == "100" && detail::toText(-0.0) == "0" && detail::toText(-1.25) == "-1.25");
+    CHECK(detail::toText('x') == "x");
 }
 
 static void testLabelRedraw() {

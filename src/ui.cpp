@@ -20,6 +20,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 struct Shortcut {
@@ -4700,19 +4702,31 @@ Node* Node::hit(float x, float y) {
     return clickable() && rect.contains(x, y) ? this : nullptr;
 }
 
-NodePtr makeColumn() { return std::make_unique<Box>("column", false); }
+NodePtr detail::makeColumn() { return std::make_unique<Box>("column", false); }
 
-NodePtr makeRow() { return std::make_unique<Box>("row", true); }
+NodePtr detail::makeRow() { return std::make_unique<Box>("row", true); }
 
-void addChild(Node& parent, NodePtr child) {
+void detail::addChild(Node& parent, NodePtr child) {
     if (child) parent.children.push_back(std::move(child));
 }
 
-NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
+NodePtr column(std::vector<NodePtr> children) {
+    NodePtr node = makeColumn();
+    for (NodePtr& child : children) addChild(*node, std::move(child));
+    return node;
+}
 
-NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(nullptr, std::move(parts), std::move(on_click)); }
+NodePtr row(std::vector<NodePtr> children) {
+    NodePtr node = makeRow();
+    for (NodePtr& child : children) addChild(*node, std::move(child));
+    return node;
+}
 
-NodePtr makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
+NodePtr detail::makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
+
+NodePtr detail::makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(nullptr, std::move(parts), std::move(on_click)); }
+
+NodePtr detail::makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
 
@@ -4740,9 +4754,9 @@ NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::
     return std::make_unique<Table>(selected, std::move(columns), nullptr, std::move(rows), visible, std::move(on_change), std::move(on_open));
 }
 
-NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(nullptr, std::move(title), std::move(content), open); }
+NodePtr detail::makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(nullptr, std::move(title), std::move(content), open); }
 
-NodePtr makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(icon), std::move(title), std::move(content), open); }
+NodePtr detail::makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(icon), std::move(title), std::move(content), open); }
 
 NodePtr makeSplitter(NodePtr first, NodePtr second, bool vertical, float* ratio) { return std::make_unique<Splitter>(std::move(first), std::move(second), vertical, ratio); }
 
@@ -4776,19 +4790,19 @@ NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void
     return std::make_unique<Combo>(selected, nullptr, std::move(list), std::move(on_change));
 }
 
-NodePtr makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
+NodePtr detail::makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
     return std::make_unique<Slider>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
 }
 
-NodePtr makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
+NodePtr detail::makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
     return std::make_unique<Progress>(std::move(get), std::move(min), std::move(max));
 }
 
-NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(nullptr, std::move(parts), std::move(content)); }
+NodePtr detail::makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(nullptr, std::move(parts), std::move(content)); }
 
-NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(icon), std::move(parts), std::move(content)); }
+NodePtr detail::makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(icon), std::move(parts), std::move(content)); }
 
-NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
+NodePtr detail::makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
 
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
@@ -4802,17 +4816,17 @@ NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::fun
     return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
 }
 
-NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
+NodePtr detail::makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
     return std::make_unique<Dialog>(open, std::move(title), std::move(content), std::move(on_close));
 }
 
-NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget) { return std::make_unique<Tooltip>(std::move(text), std::move(widget)); }
+NodePtr detail::makeTooltip(std::vector<LabelPart> text, NodePtr widget) { return std::make_unique<Tooltip>(std::move(text), std::move(widget)); }
 
-NodePtr makeTitleBar() { return std::make_unique<TitleBar>(); }
+NodePtr detail::makeTitleBar() { return std::make_unique<TitleBar>(); }
 
-NodePtr makeMenuBar() { return std::make_unique<MenuBar>(); }
+NodePtr detail::makeMenuBar() { return std::make_unique<MenuBar>(); }
 
-NodePtr makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
+NodePtr detail::makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
 
 NodePtr separator() { return std::make_unique<Separator>(); }
 
@@ -4832,9 +4846,9 @@ NodePtr image(const std::string& path) { return std::make_unique<ImageView>(path
 
 NodePtr image(std::string& path) { return std::make_unique<ImageView>(path, &path); }
 
-NodePtr makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
+NodePtr detail::makeLabel(std::vector<LabelPart> parts) { return std::make_unique<Label>(std::move(parts)); }
 
-std::string formatNumber(double value) {
+std::string detail::formatNumber(double value) {
     std::string text = std::to_string(value);
     std::size_t point = text.find_first_of(".,");
     if (point == std::string::npos) return text;
@@ -4976,7 +4990,7 @@ void Ui::add(NodePtr node) {
     dirty_ = true;
 }
 
-NodePtr makeStatusBar() { return std::make_unique<Box>("statusbar", true); }
+NodePtr detail::makeStatusBar() { return std::make_unique<Box>("statusbar", true); }
 
 void Ui::setStatusBar(NodePtr bar) {
     setHover(nullptr);
