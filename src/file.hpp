@@ -20,6 +20,7 @@ struct SystemFont {
 
 std::string findFile(const std::string& folder, const std::string& path);
 std::ifstream openFile(const std::string& path);
+std::string fullPath(const std::string& path);
 const SystemFont& systemFont();
 FileStamp stampOf(const std::string& path);
 

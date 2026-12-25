@@ -207,14 +207,16 @@ if (!ui.watchStyle("assets/style.css")) std::printf("%s\n", ui.styleError().c_st
 |---|---|
 | `setStyle(css)` | CSS 문자열을 사용 |
 | `loadStyle(path)` | CSS 파일을 한 번 읽음 |
-| `watchStyle(path)` | 파일이 저장될 때마다 다시 읽음 |
+| `watchStyle(path)` | 그 파일이나 그 파일이 읽어 온 파일이 저장될 때마다 다시 읽음 |
 | `styleError()` | 오류를 줄 번호와 함께 반환 |
 
 앞의 세 함수는 오류가 있으면 `false`를 반환합니다. 오류가 없는 규칙은 그대로 적용됩니다.
 
 모든 위젯은 기본 스타일로 이미 밝은 모양을 가지고 있고, 직접 쓴 CSS는 그 위에 적용됩니다. [스타일](style.ko.md#기본-스타일)을 보세요.
 
-`watchStyle`은 약 500 ms마다 파일을 확인합니다. 나머지 두 함수는 주기적인 작업을 추가하지 않습니다.
+CSS 파일은 `@import`로 다른 CSS 파일을 읽을 수 있습니다. [파일 나누기](style.ko.md#파일-나누기)를 보세요.
+
+`watchStyle`은 약 500 ms마다 그 파일과 읽어 온 파일을 확인합니다. 나머지 두 함수는 주기적인 작업을 추가하지 않습니다.
 
 ## 폰트와 이미지
 

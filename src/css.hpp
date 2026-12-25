@@ -16,7 +16,8 @@ class StyleSheet {
 public:
     StyleSheet();
     void parse(const std::string& css);
-    void setFolder(const std::string& folder) { folder_ = folder; }
+    void setOrigin(const std::string& file, const std::string& name);
+    const std::vector<std::string>& imports() const { return imports_; }
     void apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page = nullptr);
     bool animates() const { return animates_; }
     bool bold() const { return bold_; }
@@ -57,6 +58,8 @@ private:
     void parseDeclaration(const std::string& text, int line, std::vector<Declaration>& out);
     void error(int line, const std::string& message);
     void parseText(const std::string& css);
+    void parseImport(const std::string& text, int line);
+    void importFile(const std::string& written, int line);
     void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
     void applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock);
     void cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables);
@@ -75,6 +78,12 @@ private:
     bool bold_ = false;
     std::string errors_;
     std::string folder_;
+    std::string file_;
+    std::string origin_;
+    std::string origin_name_;
+    std::vector<std::string> chain_;
+    std::vector<std::string> chain_names_;
+    std::vector<std::string> imports_;
 };
 
 }  // namespace cx::gui

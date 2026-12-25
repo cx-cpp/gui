@@ -1192,7 +1192,78 @@ std::string StyleSheet::prepareValue(const std::string& text, int line) {
 
 void StyleSheet::error(int line, const std::string& message) {
     if (!errors_.empty()) errors_ += '\n';
-    errors_ += "line " + std::to_string(line) + ": " + message;
+    errors_ += (file_.empty() ? "" : file_ + " ") + "line " + std::to_string(line) + ": " + message;
+}
+
+void StyleSheet::setOrigin(const std::string& file, const std::string& name) {
+    std::size_t slash = file.find_last_of("/\\");
+    folder_ = slash == std::string::npos ? "" : file.substr(0, slash + 1);
+    origin_ = file.empty() ? "" : fullPath(file);
+    origin_name_ = name;
+}
+
+void StyleSheet::parseImport(const std::string& text, int line) {
+    std::string arg = trim(text);
+    std::string path;
+    std::string rest;
+    if (arg.compare(0, 4, "url(") == 0 || arg.compare(0, 4, "URL(") == 0) {
+        std::size_t close = arg.find(')');
+        if (close == std::string::npos || !parseUrl("url(" + arg.substr(4, close - 3), path)) {
+            error(line, "bad @import '" + arg + "'");
+            return;
+        }
+        rest = trim(arg.substr(close + 1));
+    } else if (!arg.empty() && (arg[0] == '"' || arg[0] == '\'')) {
+        std::size_t close = arg.find(arg[0], 1);
+        if (close == std::string::npos || close == 1) {
+            error(line, "bad @import '" + arg + "'");
+            return;
+        }
+        path = arg.substr(1, close - 1);
+        rest = trim(arg.substr(close + 1));
+    } else {
+        error(line, "bad @import '" + arg + "'");
+        return;
+    }
+    if (!rest.empty()) {
+        error(line, "@import conditions are not supported: '" + rest + "'");
+        return;
+    }
+    importFile(path, line);
+}
+
+void StyleSheet::importFile(const std::string& written, int line) {
+    std::string found = findFile(folder_, written);
+    std::ifstream file = openFile(found);
+    std::string watched = file || folder_.empty() || written.find(':') != std::string::npos || written[0] == '/' ? found : folder_ + written;
+    if (std::find(imports_.begin(), imports_.end(), watched) == imports_.end()) imports_.push_back(watched);
+    if (!file) {
+        error(line, "cannot open the imported file: " + written);
+        return;
+    }
+    std::string key = fullPath(found);
+    std::string shown = written;
+    auto seen = std::find(chain_.begin(), chain_.end(), key);
+    if (seen != chain_.end()) {
+        std::string loop;
+        for (auto it = chain_names_.begin() + (seen - chain_.begin()); it != chain_names_.end(); ++it) loop += *it + " -> ";
+        error(line, "import cycle: " + loop + shown);
+        return;
+    }
+    std::string css((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    if (css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos) animates_ = true;
+    std::string old_folder = folder_;
+    std::string old_file = file_;
+    std::size_t slash = found.find_last_of("/\\");
+    folder_ = slash == std::string::npos ? "" : found.substr(0, slash + 1);
+    file_ = shown;
+    chain_.push_back(key);
+    chain_names_.push_back(shown);
+    parseText(css);
+    chain_.pop_back();
+    chain_names_.pop_back();
+    folder_ = old_folder;
+    file_ = old_file;
 }
 
 StyleSheet::StyleSheet() {
@@ -1209,6 +1280,13 @@ void StyleSheet::parse(const std::string& css) {
     delayed_.clear();
     bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
+    imports_.clear();
+    chain_.clear();
+    chain_names_.clear();
+    if (!origin_.empty()) {
+        chain_.push_back(origin_);
+        chain_names_.push_back(origin_name_);
+    }
     parseText(css);
 }
 
@@ -1238,6 +1316,22 @@ void StyleSheet::parseText(const std::string& css) {
         while (i < text.size() && isSpace(text[i])) line += text[i++] == '\n';
         if (i >= text.size()) break;
         int start_line = line;
+        if (text.size() - i >= 7 && lower(text.substr(i, 7)) == "@import" && (i + 7 == text.size() || !isName(text[i + 7]))) {
+            std::size_t brace = text.find_first_of("{}", i);
+            std::size_t end = text.find(';', i);
+            if (end == std::string::npos || (brace != std::string::npos && brace < end)) {
+                error(start_line, "missing ';' after @import");
+                end = text.find('\n', i);
+                if (end == std::string::npos) end = text.size();
+                parseImport(text.substr(i + 7, end - i - 7), start_line);
+                i = end;
+                continue;
+            }
+            parseImport(text.substr(i + 7, end - i - 7), start_line);
+            line += static_cast<int>(std::count(text.begin() + static_cast<std::ptrdiff_t>(i), text.begin() + static_cast<std::ptrdiff_t>(end), '\n'));
+            i = end + 1;
+            continue;
+        }
         std::size_t open = text.find_first_of("{}", i);
         if (open == std::string::npos) {
             error(start_line, "expected '{' after '" + trim(text.substr(i)) + "'");
@@ -1268,7 +1362,7 @@ void StyleSheet::parseText(const std::string& css) {
         line = body_line + static_cast<int>(std::count(body.begin(), body.end(), '\n'));
         i = close + 1;
     }
-    checkVariables();
+    if (chain_.size() <= (origin_.empty() ? 0u : 1u)) checkVariables();
 }
 
 void StyleSheet::checkVariables() {

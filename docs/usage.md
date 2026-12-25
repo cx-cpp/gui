@@ -207,14 +207,16 @@ if (!ui.watchStyle("assets/style.css")) std::printf("%s\n", ui.styleError().c_st
 |---|---|
 | `setStyle(css)` | Uses CSS text |
 | `loadStyle(path)` | Reads a CSS file once |
-| `watchStyle(path)` | Reads the file again whenever it is saved |
+| `watchStyle(path)` | Reads the file again whenever it or a file it imports is saved |
 | `styleError()` | Returns the errors with line numbers |
 
 The first three functions return `false` when there is an error. Rules without errors still apply.
 
 Every widget already has a light look from a built-in style. Your CSS is applied on top of it. See [Style](style.md#built-in-style).
 
-`watchStyle` checks the file about every 500 ms. The other two functions add no periodic work.
+A CSS file can read other CSS files with `@import`. See [Splitting into files](style.md#splitting-into-files).
+
+`watchStyle` checks the file and its imported files about every 500 ms. The other two functions add no periodic work.
 
 ## Fonts and images
 
