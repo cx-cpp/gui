@@ -37,9 +37,11 @@ The code of this window is in [Examples](docs/examples.md#player).
 | Overlays | `dialog` (modal), `tooltip`, `contextmenu`, toast notifications |
 | Window parts | System title bar or one built from widgets, menu bar with submenus and shortcuts, status bar |
 | Keyboard | Tab and Shift+Tab focus, arrow keys, Enter, Space, Escape, menu key |
+| Building widgets | Widget functions return a `NodePtr`. `.icon()`, `.style()`, `.enabled()` and `.tooltip()` can follow any of them. |
 | Layout | Rows and columns with CSS flexbox properties |
 | Style | CSS selectors, states, widget parts (`checkbox::box`), variables, gradients, shadows, transitions, outlines |
-| Live style | Reloads the CSS file while the program is running |
+| Style files | `@import` splits the CSS into several files. Paths are relative to the importing file. |
+| Live style | Reloads the CSS file and every imported file while the program is running |
 | Icons | 44 built-in SVG icons drawn in the text color, your own SVG or PNG files, icons in buttons, menus, tabs, toggles and sections |
 | Images | PNG and JPEG |
 | Files | Reading and writing files, native open, save and folder dialogs |
@@ -156,7 +158,7 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus"), button("Quit", [&] { ui.close(); })));
     ui.run();
 }
 ```
@@ -191,7 +193,7 @@ The files are listed one by one in [Contributing](CONTRIBUTING.md#project-struct
 |---|---|
 | [Widgets](docs/widgets.md) | Every widget and `Ui` function: arguments, return values, ownership, keyboard, CSS parts and states |
 | [Usage](docs/usage.md) | Program flow, window options, layout, fonts, files, timers, threads, platform differences, troubleshooting, limitations |
-| [Style](docs/style.md) | Selectors, states, parts, properties, values and the built-in style |
+| [Style](docs/style.md) | Selectors, states, parts, properties, values, splitting into files and the built-in style |
 | [Examples](docs/examples.md) | Complete programs with code and screenshots |
 | [Changes](CHANGES.md) | Changes and how to move code to them |
 
