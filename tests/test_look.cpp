@@ -16,6 +16,7 @@ static int failed = 0;
 #define PIXEL(p, x, y, r, g, b) checkPixel(__LINE__, (p).renderer.pixel(x, y), r, g, b)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static void checkPixel(int line, Color c, int r, int g, int b) {
     if (std::abs(c.r - r) <= 1 && std::abs(c.g - g) <= 1 && std::abs(c.b - b) <= 1) return;

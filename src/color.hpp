@@ -5,6 +5,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 bool parseColor(const std::string& text, Color& out);
 Color mix(Color a, Color b, float amount);
 Color fade(Color c, float amount);

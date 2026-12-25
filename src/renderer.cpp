@@ -14,6 +14,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 struct GlyphKey {

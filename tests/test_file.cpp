@@ -17,6 +17,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 namespace fs = std::filesystem;
 
 static void save(const fs::path& path, const std::string& text) { std::ofstream(path, std::ios::binary) << text; }

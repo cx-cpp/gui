@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+namespace detail {
+
 struct Image {
     unsigned id = 0;
     int width = 0;
@@ -35,5 +37,7 @@ struct ImagePlace {
     bool repeat_x = false;
     bool repeat_y = false;
 };
+
+}  // namespace detail
 
 }  // namespace cx::gui

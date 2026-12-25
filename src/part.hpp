@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 class Part : public Node {
 public:
     enum class Kind { Plain, Text, Bar };

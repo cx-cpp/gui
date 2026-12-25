@@ -9,6 +9,8 @@
 
 namespace cx::gui {
 
+namespace detail {
+
 enum class TextAlign { Left, Center, Right };
 
 enum class MarkShape { None, Check, Dash, Dot, ChevronDown, ChevronRight, Triangle, Cross, ChevronUp, ChevronLeft };
@@ -67,5 +69,7 @@ struct Look {
     char outline_ref = 0;
     char color_ref = 0;
 };
+
+}  // namespace detail
 
 }  // namespace cx::gui

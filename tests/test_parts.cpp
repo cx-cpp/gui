@@ -14,6 +14,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
 

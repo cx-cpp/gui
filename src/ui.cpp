@@ -4918,6 +4918,8 @@ NodePtr style(const std::string& names, NodePtr widget) {
     return widget;
 }
 
+namespace detail {
+
 struct StyleWatch {
     std::string path;
     std::vector<std::string> files;
@@ -4931,6 +4933,8 @@ struct StyleWatch {
         return out;
     }
 };
+
+}  // namespace detail
 
 namespace {
 

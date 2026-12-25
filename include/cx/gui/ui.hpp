@@ -21,6 +21,8 @@
 
 namespace cx::gui {
 
+namespace detail {
+
 struct Rect {
     float x = 0;
     float y = 0;
@@ -53,14 +55,18 @@ struct TextStyle {
     float line_px = 0;
 };
 
+}  // namespace detail
+
+namespace detail {
 class Node;
 class Motion;
+}  // namespace detail
 
 enum class Pane { None, First, Second };
 
-class NodePtr : public std::unique_ptr<Node> {
+class NodePtr : public std::unique_ptr<detail::Node> {
 public:
-    using std::unique_ptr<Node>::unique_ptr;
+    using std::unique_ptr<detail::Node>::unique_ptr;
 
     NodePtr&& icon(const std::string& source) &&;
     NodePtr&& style(const std::string& names) &&;
@@ -71,6 +77,8 @@ public:
     template <class... Parts>
     NodePtr&& tooltip(Parts&&... parts) &&;
 };
+
+namespace detail {
 
 class Node {
 public:
@@ -177,8 +185,12 @@ public:
     virtual void setCollapsible(Pane pane, bool* collapsed);
 };
 
+}  // namespace detail
+
+namespace detail {
 class StyleSheet;
 struct StyleWatch;
+}  // namespace detail
 
 NodePtr column(std::vector<NodePtr> children);
 NodePtr row(std::vector<NodePtr> children);
@@ -609,9 +621,9 @@ public:
     void paint();
     bool closed() const;
     void close();
-    const DrawList& drawList() const;
+    const detail::DrawList& drawList() const;
     bool animating() const;
-    Cursor cursor() const;
+    detail::Cursor cursor() const;
     void setClock(std::function<double()> milliseconds);
 
 private:
@@ -623,24 +635,24 @@ private:
     };
     void runTimers();
     void layout();
-    void setHover(Node* node);
-    void setFocus(Node* node);
+    void setHover(detail::Node* node);
+    void setFocus(detail::Node* node);
     void dropLostFocus();
     bool focusNext(bool backwards);
     bool switchTabs(bool backwards);
     bool syncDialogs();
-    bool inDialog(const Node* node) const;
-    Node* dialogOf(const Node* node) const;
-    Node* tipAt(float x, float y);
-    Node* contextAt(float x, float y);
-    Node* contextOf(const Node* node);
-    bool openContext(Node* wrapper, float x, float y);
-    Node* openMenus() const;
-    Node* toastAt(float x, float y) const;
+    bool inDialog(const detail::Node* node) const;
+    detail::Node* dialogOf(const detail::Node* node) const;
+    detail::Node* tipAt(float x, float y);
+    detail::Node* contextAt(float x, float y);
+    detail::Node* contextOf(const detail::Node* node);
+    bool openContext(detail::Node* wrapper, float x, float y);
+    detail::Node* openMenus() const;
+    detail::Node* toastAt(float x, float y) const;
     void dropToasts();
-    void placeToasts(const TextStyle& base, const Size& view, float bottom);
+    void placeToasts(const detail::TextStyle& base, const Size& view, float bottom);
     double toastWait() const;
-    void aimTip(Node* target);
+    void aimTip(detail::Node* target);
     void dropTip(bool block);
     bool tipDue() const;
     void revealFocus();
@@ -651,9 +663,9 @@ private:
     void closePopups();
     void hover(float x, float y, bool moved);
     bool headsForSubmenu(float x, float y);
-    Node* pick(float x, float y);
-    void activate(Node* node, bool from_overlay);
-    void open(Node* node, bool from_overlay);
+    detail::Node* pick(float x, float y);
+    void activate(detail::Node* node, bool from_overlay);
+    void open(detail::Node* node, bool from_overlay);
     Window::FramePart framePart(float x, float y);
     Window::FrameLook frameLook() const;
 
@@ -664,32 +676,32 @@ private:
     NodePtr bar_;
     NodePtr status_;
     NodePtr toasts_;
-    DrawList list_;
+    detail::DrawList list_;
     Font default_font_;
     Font default_bold_;
     bool bold_tried_ = false;
-    TextStyle style_;
-    Node* pressed_ = nullptr;
-    Node* hovered_ = nullptr;
-    Node* focused_ = nullptr;
-    Node* popup_ = nullptr;
-    std::vector<Node*> dialogs_;
-    std::vector<Node*> before_;
-    std::vector<Node*> all_dialogs_;
-    Node* tip_ = nullptr;
+    detail::TextStyle style_;
+    detail::Node* pressed_ = nullptr;
+    detail::Node* hovered_ = nullptr;
+    detail::Node* focused_ = nullptr;
+    detail::Node* popup_ = nullptr;
+    std::vector<detail::Node*> dialogs_;
+    std::vector<detail::Node*> before_;
+    std::vector<detail::Node*> all_dialogs_;
+    detail::Node* tip_ = nullptr;
     double tip_due_ = 0;
     bool tip_open_ = false;
     bool tip_blocked_ = false;
-    Rect text_area_;
+    detail::Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;
     bool aiming_ = false;
     bool mouse_inside_ = false;
-    Cursor cursor_ = Cursor::Default;
-    Animation animation_;
+    detail::Cursor cursor_ = detail::Cursor::Default;
+    detail::Animation animation_;
     std::function<double()> clock_;
-    std::unique_ptr<StyleSheet> sheet_;
-    std::unique_ptr<StyleWatch> watch_;
+    std::unique_ptr<detail::StyleSheet> sheet_;
+    std::unique_ptr<detail::StyleWatch> watch_;
     std::vector<Timer> timers_;
     std::string style_error_;
     mutable std::string icon_error_;

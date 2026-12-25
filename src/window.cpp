@@ -19,6 +19,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 struct DialogRequest {

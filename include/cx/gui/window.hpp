@@ -24,7 +24,9 @@ struct FileFilter {
     std::string pattern;
 };
 
+namespace detail {
 enum class FileDialog { Open, OpenMany, Save, Folder };
+}  // namespace detail
 
 struct Size {
     int width = 0;
@@ -56,9 +58,9 @@ public:
     void startTextInput();
     void stopTextInput();
     void clearComposition();
-    void setCursor(Cursor cursor);
+    void setCursor(detail::Cursor cursor);
     void setTextArea(float x, float y, float width, float height);
-    void showFileDialog(FileDialog kind, const std::vector<FileFilter>& filters, const std::string& location, std::function<void(std::vector<std::string>)> done);
+    void showFileDialog(detail::FileDialog kind, const std::vector<FileFilter>& filters, const std::string& location, std::function<void(std::vector<std::string>)> done);
 
 private:
     friend class Renderer;

@@ -15,6 +15,7 @@ static int failed = 0;
     } while (0)
 
 using namespace cx::gui;
+using namespace cx::gui::detail;
 
 static Event mouse(EventType type, float x, float y, MouseButton b = MouseButton::Left) {
     Event e;

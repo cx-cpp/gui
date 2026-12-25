@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 namespace {
 
 constexpr int kColorUnit = -2;

@@ -6,6 +6,8 @@
 
 namespace cx::gui {
 
+using namespace detail;
+
 void DrawList::rect(float x, float y, float width, float height, Color color) {
     items_.push_back({false, rects_.size(), clip()});
     rects_.push_back({x, y, width, height, faded(color)});
