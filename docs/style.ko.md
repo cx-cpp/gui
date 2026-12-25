@@ -9,6 +9,7 @@
 - [부분](#부분)
 - [값](#값)
 - [변수](#변수)
+- [파일 나누기](#파일-나누기)
 - [배치 속성](#배치-속성)
 - [모양 속성](#모양-속성)
 - [글자 속성](#글자-속성)
@@ -156,6 +157,45 @@ button { background: var(--main); }
 
 변수는 해당 위젯과 그 안의 모든 위젯에 적용됩니다.
 
+## 파일 나누기
+
+`@import`는 그 자리에서 다른 CSS 파일을 읽습니다.
+
+```
+assets/
+  style.css
+  dialogs/
+    settings.css
+```
+
+```css
+@import "dialogs/settings.css";
+window { padding: 20px; }
+```
+
+```css
+dialog { padding: 24px; }
+dialog::title { font-weight: bold; }
+```
+
+| 규칙 | 내용 |
+|---|---|
+| 쓰는 법 | `@import "file.css";`, `@import 'file.css';`, `@import url(file.css);`. `;`가 꼭 있어야 함 |
+| 경로 | `@import`를 쓴 파일 기준. 읽어 온 파일 안의 `url()`도 그 파일 기준 |
+| 순서 | 읽어 온 파일의 규칙이 `@import` 자리에 들어간 것처럼 적용되어, 같은 무게면 뒤에 있는 규칙이 이김. `@import`는 파일 맨 위가 아니어도 됨 |
+| 안쪽 import | 됨 |
+| 변수 | 한 파일에서 만든 변수를 다른 파일에서 쓸 수 있음 |
+| `watchStyle` | 읽어 온 파일도 전부 지켜봄. 그중 하나만 저장해도 스타일 전체를 다시 읽음. 없는 파일도 지켜봐서, 그 파일을 만들면 다시 읽음 |
+| `setStyle(css)` | 그 안의 `@import`는 현재 폴더, 그다음 프로그램 폴더 기준 |
+
+| 문제 | `styleError()` 메시지 | 결과 |
+|---|---|---|
+| 파일이 없음 | `line 1: cannot open the imported file: dialogs/none.css` | 나머지 스타일은 적용됨 |
+| 서로 import함 | `b.css line 2: import cycle: assets/a.css -> b.css -> a.css` | 고리를 닫는 `@import`는 건너뜀 |
+| `;`가 없음 | `line 1: missing ';' after @import` | 그 줄은 import로, 다음 줄은 규칙으로 읽음 |
+| 경로 뒤 media·layer | `line 1: @import conditions are not supported: 'screen'` | 그 `@import`는 건너뜀 |
+| 읽어 온 파일 안 오류 | `dialogs/settings.css line 3: unknown property 'colr'` | 줄 번호는 그 파일 기준. 이름은 `@import`에 쓴 경로 |
+
 ## 배치 속성
 
 | 속성 | 값 |
@@ -247,7 +287,7 @@ button:hover { background: #1d4ed8; }
 | 구분 | 항목 |
 |---|---|
 | 배치 | `grid`, `float`, `position: relative`, `position: fixed` |
-| 규칙 | `@media`, `@import`, `@keyframes`, 중첩 규칙 |
+| 규칙 | `@media`, `@keyframes`, media·layer 조건이 붙은 `@import`, 중첩 규칙 |
 | 선택자 | `::before`, `::after`, [부분](#부분)에 없는 부분, `:nth-child()`, `+`, `~`, `[attribute]` |
 | 효과 | `transform`, `filter`, 안쪽 그림자, `radial-gradient`, `solid`가 아닌 `border-style` |
 | 글자 | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |

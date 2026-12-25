@@ -9,6 +9,7 @@ The style uses CSS syntax for the widgets of this library. It is not a web page.
 - [Parts](#parts)
 - [Values](#values)
 - [Variables](#variables)
+- [Splitting into files](#splitting-into-files)
 - [Layout properties](#layout-properties)
 - [Look properties](#look-properties)
 - [Text properties](#text-properties)
@@ -156,6 +157,45 @@ button { background: var(--main); }
 
 A variable applies to the widget and everything inside it.
 
+## Splitting into files
+
+`@import` reads another CSS file at that place.
+
+```
+assets/
+  style.css
+  dialogs/
+    settings.css
+```
+
+```css
+@import "dialogs/settings.css";
+window { padding: 20px; }
+```
+
+```css
+dialog { padding: 24px; }
+dialog::title { font-weight: bold; }
+```
+
+| Rule | Detail |
+|---|---|
+| Forms | `@import "file.css";`, `@import 'file.css';`, `@import url(file.css);`. The `;` is required. |
+| Path | Relative to the file that has the `@import`. A `url()` inside the imported file is relative to that file too. |
+| Order | The rules of the imported file take the place of the `@import`, so a later rule with the same weight wins. `@import` can stand anywhere in a file, not only at the top. |
+| Imports inside imports | Allowed |
+| Variables | A variable defined in one file can be used in another |
+| `watchStyle` | Also watches every imported file. Saving one of them reloads the whole style. A missing imported file is watched too, so creating it reloads the style. |
+| `setStyle(css)` | An `@import` there is relative to the current folder, then the folder of the program |
+
+| Problem | Message in `styleError()` | What happens |
+|---|---|---|
+| File not found | `line 1: cannot open the imported file: dialogs/none.css` | The rest of the style applies |
+| Files that import each other | `b.css line 2: import cycle: assets/a.css -> b.css -> a.css` | The `@import` that closes the loop is skipped |
+| Missing `;` | `line 1: missing ';' after @import` | The line is read as an import, the next line as a rule |
+| Media or layer after the path | `line 1: @import conditions are not supported: 'screen'` | The `@import` is skipped |
+| Error inside an imported file | `dialogs/settings.css line 3: unknown property 'colr'` | The line number counts in that file. The name is the path written in the `@import`. |
+
 ## Layout properties
 
 | Property | Values |
@@ -247,7 +287,7 @@ The window is redrawn continuously only while a transition is running.
 | Kind | Items |
 |---|---|
 | Layout | `grid`, `float`, `position: relative`, `position: fixed` |
-| Rules | `@media`, `@import`, `@keyframes`, nested rules |
+| Rules | `@media`, `@keyframes`, `@import` with a media or layer condition, nested rules |
 | Selectors | `::before`, `::after`, parts not listed in [Parts](#parts), `:nth-child()`, `+`, `~`, `[attribute]` |
 | Effects | `transform`, `filter`, inset shadows, `radial-gradient`, `border-style` other than `solid` |
 | Text | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |
