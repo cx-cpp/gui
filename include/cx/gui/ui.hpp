@@ -1,4 +1,5 @@
 #pragma once
+#include <chrono>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -70,6 +71,9 @@ public:
     const bool* enabled_flag = nullptr;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
+    std::vector<Node*> parts;
+    const char* part_name = nullptr;
+    bool authored = false;
     std::vector<std::string> names;
     Layout layout;
     Look look;
@@ -81,7 +85,10 @@ public:
     float font_size = 16;
 
     virtual const char* type() const;
+    virtual const char* alias() const;
+    virtual void syncParts();
     virtual bool checked() const;
+    virtual bool expanded() const;
     virtual bool shades() const;
     virtual Cursor defaultCursor() const;
     virtual bool shows(float x, float y) const;
@@ -100,7 +107,7 @@ public:
     void drawBox(DrawList& list, const TextStyle& style, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image = true) const;
     void drawFill(DrawList& list, const Rect& area, std::optional<Color> fill, const GradientPtr& gradient, const Edges& widths, bool with_image) const;
     void drawBorder(DrawList& list, const TextStyle& style, const Rect& area, const Edges& widths) const;
-    BoxShape shapeOf(const Rect& area) const;
+    virtual BoxShape shapeOf(const Rect& area) const;
     void draw(DrawList& list, const TextStyle& parent) const;
     void prepare(const TextStyle& parent);
     TextStyle styled(const TextStyle& parent) const;
@@ -124,6 +131,7 @@ public:
     virtual bool focusable() const;
     virtual Rect outlineRect() const;
     virtual bool takesText() const;
+    virtual bool hasHint() const;
     virtual Rect caret() const;
     virtual void press(float x, float y, int clicks, bool shift);
     virtual void drag(float x, float y);
@@ -134,6 +142,7 @@ public:
     virtual void compose(const std::string& text);
     virtual bool commit();
     virtual bool key(const Event& e, Window& window);
+    virtual Node* focusTarget();
 
     virtual bool opensPopup() const;
     virtual void openPopup();
@@ -155,10 +164,34 @@ NodePtr makeColumn();
 NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
+NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
+NodePtr toggle(std::string label, bool& value, std::function<void()> on_change = nullptr);
+NodePtr hsplit(NodePtr first, NodePtr second);
+NodePtr hsplit(NodePtr first, NodePtr second, float& ratio);
+NodePtr vsplit(NodePtr first, NodePtr second);
+NodePtr vsplit(NodePtr first, NodePtr second, float& ratio);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
+NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);
+NodePtr list(int& selected, std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr list(int& selected, const std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr list(int& selected, std::vector<std::string>&& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+struct TreeNode {
+    std::string text;
+    std::vector<TreeNode> children;
+    bool open = false;
+    int id = -1;
+    bool operator==(const TreeNode&) const = default;
+};
+
+NodePtr tree(int& selected, std::vector<TreeNode>& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr tree(int& selected, const std::vector<TreeNode>& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr tree(int& selected, std::vector<TreeNode>&& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, const std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>&& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr scroll(float height, NodePtr content);
 NodePtr image(const std::string& path);
 NodePtr image(std::string& path);
@@ -188,6 +221,21 @@ NodePtr slider(T& value, Min&& min, Max&& max, std::function<void()> on_change =
             value = static_cast<T>(next);
     };
     return makeSlider(numberPart(value), set, numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)), std::is_integral_v<T> ? 1 : 0, std::move(on_change));
+}
+
+NodePtr makeSpin(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, bool integral, std::function<void()> on_change);
+
+template <class T, class Min, class Max, class Step>
+    requires is_number<Step>
+NodePtr spin(T& value, Min&& min, Max&& max, Step step, std::function<void()> on_change = nullptr) {
+    static_assert(is_number<T> && !std::is_const_v<T>, "spin() changes a number variable");
+    auto set = [&value](double next) { value = static_cast<T>(next); };
+    return makeSpin(numberPart(value), set, numberPart(std::forward<Min>(min)), numberPart(std::forward<Max>(max)), static_cast<double>(step), std::is_integral_v<T>, std::move(on_change));
+}
+
+template <class T, class Min, class Max>
+NodePtr spin(T& value, Min&& min, Max&& max, std::function<void()> on_change = nullptr) {
+    return spin(value, std::forward<Min>(min), std::forward<Max>(max), 1, std::move(on_change));
 }
 
 template <class T, class Min, class Max>
@@ -258,6 +306,112 @@ NodePtr button(Args&&... args) {
     return makeButton(std::move(list), std::function<void()>(std::get<count>(std::move(all))));
 }
 
+NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content);
+NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+NodePtr tab(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args) - 1;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
+    return makeTab(std::move(list), std::move(std::get<count>(all)));
+}
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr tabs(int& value, Args&&... args) {
+    using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
+    constexpr bool callback = !std::is_same_v<Last, NodePtr>;
+    constexpr std::size_t count = sizeof...(Args) - (callback ? 1 : 0);
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<NodePtr> pages;
+    pages.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) {
+        static_assert((std::is_same_v<std::remove_cvref_t<std::tuple_element_t<I, std::tuple<Args...>>>, NodePtr> && ...), "tabs() takes tab() widgets and an optional function");
+        (pages.push_back(std::move(std::get<I>(all))), ...);
+    }(std::make_index_sequence<count>{});
+    std::function<void()> on_change;
+    if constexpr (callback) on_change = std::function<void()>(std::get<count>(std::move(all)));
+    return makeTabs(value, std::move(pages), std::move(on_change));
+}
+
+NodePtr makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr dialog(bool& open, Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args);
+    using Last = std::remove_cvref_t<std::tuple_element_t<count - 1, std::tuple<Args...>>>;
+    constexpr bool callback = !std::is_same_v<Last, NodePtr>;
+    static_assert(!callback || count >= 2, "dialog() takes a title, a widget and an optional function");
+    constexpr std::size_t body = callback ? (count >= 2 ? count - 2 : 0) : count - 1;
+    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "dialog() takes a title, a widget and an optional function");
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> title;
+    title.reserve(body);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (title.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
+    std::function<void()> on_close;
+    if constexpr (callback) on_close = std::function<void()>(std::get<count - 1>(std::move(all)));
+    return makeDialog(open, std::move(title), std::move(std::get<body>(all)), std::move(on_close));
+}
+
+NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+NodePtr tooltip(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args) - 1;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
+    return makeTooltip(std::move(list), std::move(std::get<count>(all)));
+}
+
+NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr collapse(Args&&... args) {
+    using Last = std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>;
+    constexpr bool bound = std::is_same_v<Last, bool&>;
+    constexpr std::size_t body = sizeof...(Args) - (bound ? 2 : 1);
+    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "collapse() takes a title, a widget and an optional bool");
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(body);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
+    bool* open = nullptr;
+    if constexpr (bound) open = &std::get<sizeof...(Args) - 1>(all);
+    return makeCollapse(std::move(list), std::move(std::get<body>(all)), open);
+}
+
+NodePtr makeStatusBar();
+
+template <class... Args>
+NodePtr statusbar(Args&&... args) {
+    NodePtr node = makeStatusBar();
+    std::vector<LabelPart> text;
+    auto flush = [&] {
+        if (!text.empty()) addChild(*node, makeLabel(std::move(text)));
+        text.clear();
+    };
+    auto add = [&]<class A>(A&& arg) {
+        if constexpr (std::is_same_v<std::remove_cvref_t<A>, NodePtr>) {
+            flush();
+            addChild(*node, std::move(arg));
+        } else {
+            text.push_back(labelPart(std::forward<A>(arg)));
+        }
+    };
+    (add(std::forward<Args>(args)), ...);
+    flush();
+    return node;
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
@@ -310,6 +464,22 @@ NodePtr menu(std::string title, Entries... entries) {
     return node;
 }
 
+NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries);
+
+template <class... Entries>
+NodePtr contextmenu(NodePtr widget, Entries... entries) {
+    static_assert((std::is_same_v<Entries, NodePtr> && ...), "contextmenu() takes a widget and items");
+    std::vector<NodePtr> list;
+    (list.push_back(std::move(entries)), ...);
+    return makeContextMenu(std::move(widget), std::move(list));
+}
+
+template <class T>
+inline constexpr bool is_duration = false;
+
+template <class R, class P>
+inline constexpr bool is_duration<std::chrono::duration<R, P>> = true;
+
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
@@ -322,6 +492,30 @@ public:
     void add(NodePtr node);
     void setTitleBar(NodePtr bar);
     void setMenuBar(NodePtr bar);
+    void setStatusBar(NodePtr bar);
+    void showToast(std::string text, double milliseconds = 3000);
+    void openFile(std::function<void(const std::string&)> done);
+    void openFile(std::vector<FileFilter> filters, std::function<void(const std::string&)> done);
+    void openFiles(std::function<void(const std::vector<std::string>&)> done);
+    void openFiles(std::vector<FileFilter> filters, std::function<void(const std::vector<std::string>&)> done);
+    void saveFile(std::function<void(const std::string&)> done);
+    void saveFile(std::string name, std::function<void(const std::string&)> done);
+    void saveFile(std::vector<FileFilter> filters, std::string name, std::function<void(const std::string&)> done);
+    void openFolder(std::function<void(const std::string&)> done);
+
+    template <class... Args>
+        requires(sizeof...(Args) >= 1)
+    void toast(Args&&... args) {
+        using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
+        constexpr bool timed = is_duration<Last>;
+        constexpr std::size_t count = sizeof...(Args) - (timed ? 1 : 0);
+        auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+        std::string text;
+        [&]<std::size_t... I>(std::index_sequence<I...>) { ((text += labelPart(std::get<I>(std::move(all)))()), ...); }(std::make_index_sequence<count>{});
+        double milliseconds = 3000;
+        if constexpr (timed) milliseconds = std::chrono::duration<double, std::milli>(std::get<count>(all)).count();
+        showToast(std::move(text), milliseconds);
+    }
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
     bool watchStyle(const std::string& path);
@@ -355,6 +549,22 @@ private:
     void setFocus(Node* node);
     void dropLostFocus();
     bool focusNext(bool backwards);
+    bool switchTabs(bool backwards);
+    bool syncDialogs();
+    bool inDialog(const Node* node) const;
+    Node* dialogOf(const Node* node) const;
+    Node* tipAt(float x, float y);
+    Node* contextAt(float x, float y);
+    Node* contextOf(const Node* node);
+    bool openContext(Node* wrapper, float x, float y);
+    Node* openMenus() const;
+    Node* toastAt(float x, float y) const;
+    void dropToasts();
+    void placeToasts(const TextStyle& base, const Size& view, float bottom);
+    double toastWait() const;
+    void aimTip(Node* target);
+    void dropTip(bool block);
+    bool tipDue() const;
     void revealFocus();
     void updateCursor();
     bool changed() const;
@@ -374,6 +584,8 @@ private:
     NodePtr root_;
     NodePtr title_;
     NodePtr bar_;
+    NodePtr status_;
+    NodePtr toasts_;
     DrawList list_;
     Font default_font_;
     Font default_bold_;
@@ -383,6 +595,13 @@ private:
     Node* hovered_ = nullptr;
     Node* focused_ = nullptr;
     Node* popup_ = nullptr;
+    std::vector<Node*> dialogs_;
+    std::vector<Node*> before_;
+    std::vector<Node*> all_dialogs_;
+    Node* tip_ = nullptr;
+    double tip_due_ = 0;
+    bool tip_open_ = false;
+    bool tip_blocked_ = false;
     Rect text_area_;
     float mouse_x_ = 0;
     float mouse_y_ = 0;

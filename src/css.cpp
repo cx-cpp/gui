@@ -186,9 +186,189 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option"};
-const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent"};
+const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
+
+bool hasPart(const std::string& type, const std::string& part) {
+    static const std::pair<const char*, const char*> owners[] = {
+        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"treeitem", " indent arrow "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
+        {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
+        {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
+    for (const auto& [owner, list] : owners)
+        if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
+    return type.empty();
+}
+
+const char* const kBaseSheet =
+    "window { background: #ffffff; color: #1f2328; accent-color: #3b6cf6; }"
+    "*:disabled { color: #b6bbc4; }"
+    "titlebar { background: #f3f4f6; border-bottom: 1px solid #e3e6eb; }"
+    "titlebutton { width: 40px; font-size: 10px; }"
+    "titlebar::minimize:hover, titlebar::maximize:hover { background: #e5e7eb; }"
+    "titlebar::minimize:active, titlebar::maximize:active { background: #d8dce3; }"
+    "titlebar::close:hover { background: #c42b1c; color: #ffffff; }"
+    "titlebar::close:active { background: #a52619; color: #ffffff; }"
+    "menubar { background: #f3f4f6; border-bottom: 1px solid #e3e6eb; }"
+    "menubar > menu { padding: 6px 10px; border-radius: 4px; }"
+    "menubar > menu:hover { background: #e8ebf0; }"
+    "menu::popup, combo::popup { background: #ffffff; border: 1px solid #d8dce3; border-radius: 8px; padding: 4px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08); }"
+    "menu::popup { margin-top: 2px; }"
+    "menu menu::popup { margin: 0 2px; }"
+    "combo::popup { margin-top: 4px; margin-bottom: 4px; }"
+    "item, option { padding: 6px 10px; border-radius: 4px; }"
+    "option:checked { background: #eef2fe; }"
+    "item:hover, option:hover { background: accentcolor; color: #ffffff; }"
+    "item:disabled { color: #a3a9b3; }"
+    "item::shortcut { color: #6b7280; }"
+    "item:hover::shortcut { color: #ffffff; }"
+    "item:disabled::shortcut { color: #a3a9b3; }"
+    "item::arrow { width: 6px; height: 10px; stroke-width: 1.5px; mark-shape: chevron-right; color: #6b7280; }"
+    "item:hover::arrow { color: #ffffff; }"
+    "item::mark, option::mark { width: 10px; height: 8px; stroke-width: 2px; mark-shape: check; color: transparent; }"
+    "item:checked::mark { color: currentcolor; }"
+    "option:checked::mark { color: accentcolor; }"
+    "option:checked:hover::mark { color: #ffffff; }"
+    "separator { color: #e3e6eb; }"
+    "tabbar { gap: 0; border-bottom: 1px solid #e3e6eb; }"
+    "tabbutton { padding: 7px 14px; color: #6b7280; border-bottom: 2px solid transparent; }"
+    "tabbutton:hover { color: #1f2328; }"
+    "tabbutton:checked { color: #1f2328; border-bottom-color: accentcolor; }"
+    "tabbutton:focus { outline: 2px solid accentcolor; outline-offset: -2px; }"
+    "tabbutton:disabled { color: #b6bbc4; }"
+    "tabpage { padding-top: 12px; }"
+    "list { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 4px; }"
+    "list:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "list:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "list > scrollbar { margin-left: 4px; }"
+    "listitem { padding: 6px 10px; border-radius: 4px; }"
+    "listitem:hover { background: #f1f3f5; }"
+    "listitem:checked { background: accentcolor; color: #ffffff; }"
+    "listitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
+    "table { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 1px; }"
+    "table:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "table:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "tablehead { background: #f6f7f9; border-bottom: 1px solid #e3e6eb; border-top-left-radius: 5px; border-top-right-radius: 5px; }"
+    "tablecolumn { padding: 7px 10px; gap: 6px; color: #6b7280; font-weight: bold; }"
+    "tablecolumn:hover { background: #eceef2; }"
+    "tablecolumn:active { background: #e1e4e9; }"
+    "tablecolumn:checked { color: #1f2328; }"
+    "tablecolumn::arrow { width: 8px; height: 5px; stroke-width: 1.5px; color: accentcolor; }"
+    "tablecolumn::handle { width: 1px; margin: 6px 0; background: #e3e6eb; }"
+    "tablecolumn::handle:hover, tablecolumn::handle:active { background: accentcolor; }"
+    "tablerow { padding: 6px 0; }"
+    "tablerow:hover { background: #f1f3f5; }"
+    "tablerow:checked { background: #eef2fe; }"
+    "table:focus tablerow:checked { background: accentcolor; color: #ffffff; }"
+    "tablerow:disabled:checked { background: #e6e8ec; color: #9aa1ac; }"
+    "table > scrollbar { margin: 2px; }"
+    "tree { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 4px; }"
+    "tree:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "tree:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "tree > scrollbar { margin-left: 4px; }"
+    "treeitem { padding: 5px 8px; gap: 6px; border-radius: 4px; }"
+    "treeitem:hover { background: #f1f3f5; }"
+    "treeitem:checked { background: accentcolor; color: #ffffff; }"
+    "treeitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
+    "treeitem::indent { width: 16px; }"
+    "treeitem::arrow { width: 10px; height: 10px; padding: 1px 3px; stroke-width: 1.5px; color: #6b7280; }"
+    "treeitem:expanded::arrow { padding: 3px 1px; }"
+    "treeitem:checked::arrow { color: #ffffff; }"
+    "dialog { background: #ffffff; border-radius: 8px; padding: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }"
+    "dialog::backdrop { background: rgba(0, 0, 0, 0.35); }"
+    "dialog::title { font-weight: bold; font-size: 17px; margin-bottom: 12px; }"
+    "dialog::close { width: 24px; height: 24px; padding: 6px; margin-left: 12px; margin-bottom: 12px; mark-shape: cross; stroke-width: 1.5px; color: #6b7280; border-radius: 4px; }"
+    "dialog::close:hover { background: #f1f3f5; color: #1f2328; }"
+    "dialog::close:active { background: #e3e6eb; }"
+    "dialog::close:focus { outline: 2px solid accentcolor; outline-offset: 1px; }"
+    "tooltip { background: #1f2937; color: #ffffff; font-size: 13px; font-weight: normal; padding: 6px 8px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); max-width: 280px; show-delay: 500ms; }"
+    "button { background: #f6f7f9; border: 1px solid #d0d4db; border-radius: 6px; padding: 5px 11px; }"
+    "button:hover { background: #eceef2; }"
+    "button:active { background: #e1e4e9; }"
+    "button:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "input, textarea, spin { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; }"
+    "input:hover, textarea:hover, spin:hover { border-color: #9aa1ac; }"
+    "input:focus, textarea:focus, spin:focus { border-color: accentcolor; }"
+    "input:disabled, textarea:disabled, spin:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "input:placeholder, textarea:placeholder { color: #9ca3af; }"
+    "input::caret, textarea::caret, spin::caret { width: 1.5px; }"
+    "input::selection, textarea::selection, spin::selection { background: #cfdcfd; }"
+    "spin::up, spin::down { width: 22px; border-left: 1px solid #e3e6eb; color: #6b7280; stroke-width: 1.5px; }"
+    "spin::up { padding: 5px 7px 2px 7px; mark-shape: chevron-up; border-top-right-radius: 5px; }"
+    "spin::down { padding: 2px 7px 5px 7px; mark-shape: chevron-down; border-bottom-right-radius: 5px; }"
+    "spin::up:hover, spin::down:hover { background: #f1f3f5; color: #1f2328; }"
+    "spin::up:active, spin::down:active { background: #e6e8ec; }"
+    "spin::up:disabled, spin::down:disabled { color: #c4c9d1; background: transparent; }"
+    "checkbox::box { width: 16px; height: 16px; border: 1.5px solid #9aa1ac; border-radius: 4px; background: #ffffff; }"
+    "checkbox:hover::box { border-color: #6b7280; }"
+    "checkbox:checked::box { background: accentcolor; border-color: accentcolor; }"
+    "checkbox:focus::box { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "checkbox:disabled::box { background: #e6e8ec; border-color: #d8dce3; }"
+    "checkbox::mark { width: 10px; height: 8px; stroke-width: 2px; mark-shape: check; color: transparent; }"
+    "checkbox:checked::mark { color: #ffffff; }"
+    "checkbox:disabled:checked::mark { color: #b6bbc4; }"
+    "toggle::track { width: 34px; height: 20px; padding: 2px; border-radius: 10px; background: #d0d4db; }"
+    "toggle:hover::track { background: #b6bbc4; }"
+    "toggle:checked::track { background: accentcolor; }"
+    "toggle:focus::track { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "toggle:disabled::track { background: #e6e8ec; }"
+    "toggle:disabled:checked::track { background: #b9cdfb; }"
+    "toggle::thumb { width: 16px; height: 16px; border-radius: 8px; background: #ffffff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2); }"
+    "toggle:disabled::thumb { background: #f6f7f9; box-shadow: none; }"
+    "collapse::header { padding: 8px 10px; gap: 8px; border-radius: 6px; font-weight: bold; }"
+    "collapse:hover::header { background: #f1f3f5; }"
+    "collapse:active::header { background: #e6e8ec; }"
+    "collapse:focus::header { outline: 2px solid accentcolor; }"
+    "collapse::arrow { width: 10px; height: 10px; padding: 0 2px; stroke-width: 1.5px; mark-shape: chevron-right; color: #6b7280; }"
+    "collapse:checked::arrow { padding: 2px 0; mark-shape: chevron-down; }"
+    "collapse:disabled::arrow { color: #b6bbc4; }"
+    "collapse::body { padding: 4px 10px 8px 28px; }"
+    "splitter::handle { width: 1px; height: 1px; background: #e3e6eb; }"
+    "splitter::handle:hover, splitter::handle:active { background: accentcolor; }"
+    "splitter:focus::handle { background: accentcolor; }"
+    "splitter:disabled::handle { background: #eef0f3; }"
+    "toasts { padding: 16px; gap: 8px; }"
+    "toast { background: #1f2328; color: #ffffff; font-size: 14px; font-weight: normal; padding: 10px 14px; border-radius: 8px; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16); max-width: 320px; }"
+    "toast:hover { background: #2d333b; }"
+    "statusbar { padding: 4px 12px; gap: 16px; align-items: center; background: #f3f4f6; border-top: 1px solid #e3e6eb; color: #6b7280; font-size: 13px; }"
+    "radio::box { width: 16px; height: 16px; border: 1.5px solid #9aa1ac; border-radius: 50%; background: #ffffff; }"
+    "radio:hover::box { border-color: #6b7280; }"
+    "radio:checked::box { background: accentcolor; border-color: accentcolor; }"
+    "radio:focus::box { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "radio:disabled::box { background: #f3f4f6; border-color: #d8dce3; }"
+    "radio:disabled:checked::box { background: #d8dce3; }"
+    "radio::dot { width: 6px; height: 6px; border-radius: 50%; }"
+    "radio:checked::dot { background: #ffffff; }"
+    "slider { height: 16px; }"
+    "slider::track { height: 4px; background: #e3e6eb; border-radius: 2px; }"
+    "progress::track { background: #e3e6eb; border-radius: 3px; }"
+    "slider::fill, progress::fill { background: accentcolor; border-radius: 999px; }"
+    "slider::thumb { width: 16px; height: 16px; border-radius: 50%; background: #ffffff; border: 2px solid accentcolor; }"
+    "slider:hover::thumb { background: #f3f6ff; }"
+    "slider:active::thumb { background: #e8efff; }"
+    "slider:focus::thumb { box-shadow: 0 0 0 3px rgba(59, 108, 246, 0.25); }"
+    "combo { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 5px 11px; }"
+    "combo:hover { background: #ffffff; border-color: #9aa1ac; }"
+    "combo:focus { border-color: accentcolor; }"
+    "combo:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "combo::arrow { width: 10px; height: 6px; stroke-width: 1.5px; mark-shape: chevron-down; color: #6b7280; }"
+    "scrollbar { width: 5px; margin-left: 8px; background: transparent; }"
+    "scrollbar::thumb { min-height: 20px; background: #c4c9d1; border-radius: 3px; }"
+    "scrollbar:hover::thumb { background: #9aa1ac; }"
+    "scrollbar:active::thumb { background: #6b7280; }"
+    "window > scrollbar { margin-left: 0; margin-right: 2px; }"
+    "combo > scrollbar, textarea > scrollbar { margin-left: 0; }";
+
+char colorRef(const std::string& s) { return s == "currentcolor" ? 'c' : s == "accentcolor" ? 'a' : 0; }
+
+bool parseColorOrRef(const std::string& s, Color& out, char& ref) {
+    ref = colorRef(s);
+    if (!ref) return parseColor(s, out);
+    out = Color{0, 0, 0, 0};
+    return true;
+}
 
 template <std::size_t N>
 bool oneOf(const std::string& s, const char* const (&list)[N]) {
@@ -338,7 +518,7 @@ bool fourValues(std::vector<T>& v) {
     return true;
 }
 
-bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& width, std::optional<Color>& color) {
+bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& width, std::optional<Color>& color, char& ref) {
     if (parts.empty() || parts.size() > 3) return false;
     bool style = false;
     for (const std::string& part : parts) {
@@ -352,7 +532,7 @@ bool parseBorder(const std::vector<std::string>& parts, std::optional<Length>& w
             }
         } else if (!width && parseLength(part, length, 0)) {
             width = length;
-        } else if (!color && parseColor(part, c)) {
+        } else if (!color && parseColorOrRef(part, c, ref)) {
             color = c;
         } else {
             return false;
@@ -619,12 +799,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
             if (!parseImageBackground(value, b)) return nullptr;
             return [b](Look& l, bool state) {
                 l.background = b.color;
+                l.background_ref = 0;
                 l.gradient = nullptr;
                 l.image = b.image;
                 l.image_fit = b.fit;
                 l.background_state = state;
                 if (!state) {
                     l.base_background = b.color;
+                    l.base_background_ref = 0;
                     l.base_gradient = nullptr;
                 }
             };
@@ -635,22 +817,29 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
                 l.image_fit = ImageFit{};
                 Color clear{0, 0, 0, 0};
                 l.background = clear;
+                l.background_ref = 0;
                 l.gradient = gradient;
                 l.background_state = state;
                 if (!state) {
                     l.base_background = clear;
+                    l.base_background_ref = 0;
                     l.base_gradient = gradient;
                 }
             };
+        char ref = 0;
         if (name == "background" && value == "none")
             color = Color{0, 0, 0, 0};
-        else if (!parseColor(value, color))
+        else if (!parseColorOrRef(value, color, ref))
             return nullptr;
         bool only_color = name == "background-color";
-        return [color, only_color](Look& l, bool state) {
+        return [color, only_color, ref](Look& l, bool state) {
             l.background = color;
+            l.background_ref = ref;
             l.background_state = state;
-            if (!state) l.base_background = color;
+            if (!state) {
+                l.base_background = color;
+                l.base_background_ref = ref;
+            }
             if (only_color) return;
             l.gradient = nullptr;
             l.image = nullptr;
@@ -746,9 +935,16 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         return [c](Look& l, bool) { l.cursor = c; };
     }
     if (name == "color") {
-        if (!parseColor(value, color)) return nullptr;
-        return [color](Look& l, bool state) {
+        char ref = 0;
+        if (!parseColorOrRef(value, color, ref)) return nullptr;
+        if (ref == 'c')
+            return [](Look& l, bool) {
+                l.color.reset();
+                l.color_ref = 0;
+            };
+        return [color, ref](Look& l, bool state) {
             l.color = color;
+            l.color_ref = ref;
             l.color_state = state;
         };
     }
@@ -763,6 +959,25 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         Length size;
         if (!parseLength(value, size, kPercent) || size.value <= 0) return nullptr;
         return [size](Look& l, bool) { l.font_size = size; };
+    }
+    if (name == "stroke-width") {
+        Length width;
+        if (!parseLength(value, width, 0)) return nullptr;
+        return [width](Look& l, bool) { l.stroke_width = width; };
+    }
+    if (name == "show-delay") {
+        float ms = 0;
+        if (!parseTime(value, ms) || ms < 0) return nullptr;
+        return [ms](Look& l, bool) { l.show_delay = ms; };
+    }
+    if (name == "mark-shape") {
+        MarkShape shape{};
+        if (!pick<MarkShape>(value,
+                             {{"none", MarkShape::None}, {"check", MarkShape::Check}, {"dash", MarkShape::Dash}, {"dot", MarkShape::Dot}, {"chevron-down", MarkShape::ChevronDown},
+                              {"chevron-right", MarkShape::ChevronRight}, {"triangle", MarkShape::Triangle}, {"cross", MarkShape::Cross}, {"chevron-up", MarkShape::ChevronUp}, {"chevron-left", MarkShape::ChevronLeft}},
+                             shape))
+            return nullptr;
+        return [shape](Look& l, bool) { l.mark_shape = shape; };
     }
     if (name == "font-weight") {
         std::string unit;
@@ -821,10 +1036,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     }
     if (name == "border-color") {
         std::vector<Color> v(parts.size());
+        std::vector<char> refs(parts.size());
         for (std::size_t i = 0; i < parts.size(); ++i)
-            if (!parseColor(parts[i], v[i])) return nullptr;
-        if (!fourValues(v)) return nullptr;
-        return [v](Look& l, bool) { std::copy(v.begin(), v.end(), l.border_color); };
+            if (!parseColorOrRef(parts[i], v[i], refs[i])) return nullptr;
+        if (!fourValues(v) || !fourValues(refs)) return nullptr;
+        return [v, refs](Look& l, bool) {
+            std::copy(v.begin(), v.end(), l.border_color);
+            std::copy(refs.begin(), refs.end(), l.border_ref);
+        };
     }
     if (name == "border-style") {
         if (value == "solid") return [](Look&, bool) {};
@@ -834,10 +1053,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
     if (name == "outline") {
         std::optional<Length> width;
         std::optional<Color> c;
-        if (!parseBorder(parts, width, c)) return nullptr;
+        char ref = 0;
+        if (!parseBorder(parts, width, c, ref)) return nullptr;
         return [=](Look& l, bool) {
             l.outline_width = *width;
             l.outline_color = c;
+            l.outline_ref = ref;
         };
     }
     if (name == "outline-width") {
@@ -846,8 +1067,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         return [v](Look& l, bool) { l.outline_width = v; };
     }
     if (name == "outline-color") {
-        if (!parseColor(value, color)) return nullptr;
-        return [color](Look& l, bool) { l.outline_color = color; };
+        char ref = 0;
+        if (!parseColorOrRef(value, color, ref)) return nullptr;
+        return [color, ref](Look& l, bool) {
+            l.outline_color = color;
+            l.outline_ref = ref;
+        };
     }
     if (name == "outline-style") {
         if (value != "solid" && value != "none") return nullptr;
@@ -870,11 +1095,13 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (name == side) {
             std::optional<Length> width;
             std::optional<Color> c;
-            if (!parseBorder(parts, width, c)) return nullptr;
+            char ref = 0;
+            if (!parseBorder(parts, width, c, ref)) return nullptr;
             return [=](Look& l, bool) {
                 for (int k = first; k <= last; ++k) {
                     l.border_width[k] = *width;
                     l.border_color[k] = c;
+                    l.border_ref[k] = ref;
                 }
             };
         }
@@ -884,8 +1111,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
             return [i, v](Look& l, bool) { l.border_width[i] = v; };
         }
         if (i >= 0 && name == side + "-color") {
-            if (!parseColor(value, color)) return nullptr;
-            return [i, color](Look& l, bool) { l.border_color[i] = color; };
+            char ref = 0;
+            if (!parseColorOrRef(value, color, ref)) return nullptr;
+            return [i, color, ref](Look& l, bool) {
+                l.border_color[i] = color;
+                l.border_ref[i] = ref;
+            };
         }
     }
     known = false;
@@ -893,6 +1124,14 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
 }
 
 std::function<void(Layout&, Look&, bool)> makeSetter(const std::string& name, const std::string& value, bool& known) {
+    if (name == "all") {
+        known = true;
+        if (value != "unset" && value != "initial" && value != "revert") return nullptr;
+        return [](Layout& s, Look& l, bool) {
+            s = Layout{};
+            l = Look{};
+        };
+    }
     if (auto look = parseLook(name, value, known)) return [look](Layout&, Look& l, bool state) { look(l, state); };
     if (known) return nullptr;
     if (auto layout = parseProperty(name, value, known)) return [layout](Layout& l, Look&, bool) { layout(l); };
@@ -944,14 +1183,24 @@ void StyleSheet::error(int line, const std::string& message) {
     errors_ += "line " + std::to_string(line) + ": " + message;
 }
 
+StyleSheet::StyleSheet() {
+    parsing_base_ = true;
+    parseText(kBaseSheet);
+    parsing_base_ = false;
+    errors_.clear();
+}
+
 void StyleSheet::parse(const std::string& css) {
-    rules_.clear();
+    rules_.erase(std::remove_if(rules_.begin(), rules_.end(), [](const Rule& rule) { return !rule.base; }), rules_.end());
     errors_.clear();
     resolved_.clear();
     delayed_.clear();
     bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
+    parseText(css);
+}
 
+void StyleSheet::parseText(const std::string& css) {
     std::string text = css.compare(0, 3, "\xEF\xBB\xBF") == 0 ? css.substr(3) : css;
     int line = 1;
     for (std::size_t i = 0; i < text.size();) {
@@ -1045,6 +1294,7 @@ void StyleSheet::parseRule(const std::string& selectors, const std::string& body
             return;
         }
         rule.declarations = declarations;
+        rule.base = parsing_base_;
         parsed.push_back(std::move(rule));
     }
     rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
@@ -1076,6 +1326,39 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
             rule.weight += 1;
         }
         while (i < s.size() && (s[i] == '.' || s[i] == '#' || s[i] == ':')) {
+            if (s.compare(i, 2, "::") == 0) {
+                i += 2;
+                std::string part = lower(name());
+                if (!oneOf(part, kParts)) {
+                    why = "unknown part '::" + part + "'";
+                    return false;
+                }
+                if (!hasPart(c.type, part)) {
+                    why = "'" + c.type + "' has no part '::" + part + "'";
+                    return false;
+                }
+                std::size_t rest = i;
+                while (rest < s.size() && s[rest] == ':') {
+                    i = rest + 1;
+                    std::string state = lower(name());
+                    if (!oneOf(state, kPartStates)) {
+                        why = "unknown state ':" + state + "' after '::" + part + "'";
+                        return false;
+                    }
+                    rule.part_states.push_back(state);
+                    rule.weight += 100;
+                    rest = i;
+                }
+                while (rest < s.size() && isSpace(s[rest])) ++rest;
+                if (rest < s.size()) {
+                    why = "'::" + part + "' must come last in '" + s + "'";
+                    return false;
+                }
+                i = rest;
+                rule.part = part;
+                rule.weight += 1;
+                break;
+            }
             char kind = s[i++];
             std::string n = name();
             if (n.empty()) return false;
@@ -1092,7 +1375,9 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
             rule.weight += kind == '#' ? 10000 : 100;
         }
         if (i == start) return false;
-        rule.state = std::any_of(c.states.begin(), c.states.end(), [](const std::string& state) { return state == "hover" || state == "active" || state == "disabled"; });
+        auto lively = [](const std::string& state) { return state == "hover" || state == "active" || state == "disabled"; };
+        rule.state = std::any_of(c.states.begin(), c.states.end(), lively) || std::any_of(rule.part_states.begin(), rule.part_states.end(), lively);
+        rule.hint = std::find(c.states.begin(), c.states.end(), "placeholder") != c.states.end();
         rule.selector.push_back(std::move(c));
         bool space = false;
         while (i < s.size() && isSpace(s[i])) {
@@ -1158,9 +1443,9 @@ void StyleSheet::parseDeclaration(const std::string& text, int line, std::vector
         error(line, "unknown property '" + name + "'");
 }
 
-bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at) {
+bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path, std::size_t at, bool hint) {
     const Node& node = *path[at];
-    if (!c.type.empty() && c.type != node.type()) return false;
+    if (!c.type.empty() && c.type != node.type() && c.type != node.alias()) return false;
     for (const std::string& name : c.names)
         if (std::find(node.names.begin(), node.names.end(), name) == node.names.end()) return false;
     for (const std::string& state : c.states) {
@@ -1168,19 +1453,25 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "hover") on = (node.hovered || node.open) && !node.disabled;
         if (state == "active") on = node.pressed && !node.disabled;
         if (state == "focus") on = node.focused;
-        if (state == "disabled") on = node.disabled;
+        if (state == "disabled") on = node.disabled && std::string_view(node.type()) != "tooltip";
         if (state == "checked") on = node.checked();
         if (state == "root") on = at == 0;
-        if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.front().get() == &node;
-        if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && path[at - 1]->children.back().get() == &node;
+        if (state == "placeholder") on = hint && at + 1 == path.size();
+        if (state == "expanded") on = node.expanded();
+        auto is = [&](const NodePtr& child) {
+            std::string_view kind = child->type();
+            return child.get() == &node || ((kind == "tooltip" || kind == "contextmenu") && !child->children.empty() && child->children.front().get() == &node);
+        };
+        if (at > 0 && state == "first-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.front());
+        if (at > 0 && state == "last-child") on = !path[at - 1]->children.empty() && is(path[at - 1]->children.back());
         if (!on) return false;
     }
     return true;
 }
 
-bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path) {
+bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path, bool hint) {
     std::function<bool(std::size_t, std::size_t)> from = [&](std::size_t part, std::size_t at) {
-        if (!matches(rule.selector[part], path, at)) return false;
+        if (!matches(rule.selector[part], path, at, hint)) return false;
         if (part == 0) return true;
         if (rule.selector[part].combinator == '>') return at > 0 && from(part - 1, at - 1);
         for (std::size_t up = at; up-- > 0;)
@@ -1190,25 +1481,76 @@ bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path)
     return from(rule.selector.size() - 1, path.size() - 1);
 }
 
-void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& clock) {
+void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page) {
     std::vector<const Node*> path;
     Variables none;
     applyTo(root, path, none, clock);
-    if (bars.empty()) return;
+    if (bars.empty() && !page) return;
     path.push_back(&root);
     Variables shared;
     for (const Rule* rule : matching(path))
         for (const Declaration& d : rule->declarations)
             if (!d.set && d.name.compare(0, 2, "--") == 0) shared[d.name] = d.value;
     for (Node* bar : bars) applyTo(*bar, path, shared, clock);
+    if (page) applyParts(*page, path, shared, clock);
 }
 
-std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path) const {
+std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path, bool hint, const std::string& part, const Node* part_node) const {
+    auto states = [&](const Rule& rule) {
+        for (const std::string& state : rule.part_states) {
+            if (!part_node) return false;
+            bool on = false;
+            if (state == "hover") on = (part_node->hovered || part_node->open) && !part_node->disabled;
+            if (state == "active") on = part_node->pressed && !part_node->disabled;
+            if (state == "focus") on = part_node->focused;
+            if (state == "disabled") on = part_node->disabled;
+            if (state == "checked") on = part_node->checked() || (part_node->part_name && !path.empty() && path.back()->checked());
+            if (!on) return false;
+        }
+        return true;
+    };
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
-        if (matches(rule, path)) found.push_back(&rule);
-    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->weight < b->weight; });
+        if (rule.hint == hint && rule.part == part && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
+    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
     return found;
+}
+
+void StyleSheet::cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables) {
+    for (bool important : {false, true})
+        for (const Rule* rule : found)
+            for (const Declaration& d : rule->declarations) {
+                if (d.important != important) continue;
+                if (d.set)
+                    d.set(layout, look, rule->state);
+                else if (d.name.compare(0, 2, "--") != 0)
+                    if (Setter set = setterFor(d, variables)) set(layout, look, rule->state);
+            }
+}
+
+void StyleSheet::applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock) {
+    for (Node* part : node.parts) {
+        part->disabled = node.disabled;
+        if (part->clickable()) continue;
+        part->hovered = node.hovered;
+        part->pressed = node.pressed;
+        part->focused = node.focused;
+        part->open = node.open;
+    }
+    node.syncParts();
+    for (Node* part : node.parts) {
+        part->layout = Layout{};
+        part->look = Look{};
+        bool named = part->part_name != nullptr;
+        if (!named) path.push_back(part);
+        std::vector<const Rule*> found = matching(path, false, named ? part->part_name : "", part);
+        part->authored = std::any_of(found.begin(), found.end(), [](const Rule* rule) { return !rule->base; });
+        cascade(found, part->layout, part->look, variables);
+        glideLayout(*part, clock);
+        if (named) continue;
+        applyParts(*part, path, variables, clock);
+        path.pop_back();
+    }
 }
 
 void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock) {
@@ -1218,8 +1560,17 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         for (const NodePtr& child : node.children) applyTo(*child, path, inherited, clock);
         return;
     }
-    path.push_back(&node);
-    std::vector<const Rule*> found = matching(path);
+    std::vector<const Rule*> found;
+    if (node.part_name && !path.empty()) {
+        found = matching(path, false, node.part_name, &node);
+        path.push_back(&node);
+        std::vector<const Rule*> own = matching(path);
+        found.insert(found.end(), own.begin(), own.end());
+        std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
+    } else {
+        path.push_back(&node);
+        found = matching(path);
+    }
     auto each = [&](auto&& use) {
         for (bool important : {false, true})
             for (const Rule* rule : found)
@@ -1237,16 +1588,28 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         }
         own[d.name] = d.value;
     });
-    each([&](const Rule& rule, const Declaration& d) {
-        if (d.set)
-            d.set(node.layout, node.look, rule.state);
-        else if (d.name.compare(0, 2, "--") != 0)
-            if (Setter set = setterFor(d, *variables)) set(node.layout, node.look, rule.state);
-    });
+    cascade(found, node.layout, node.look, *variables);
     glideLayout(node, clock);
-
+    if (node.hasHint()) {
+        Layout layout;
+        Look look;
+        cascade(matching(path, true), layout, look, *variables);
+        node.look.hint = look.color;
+    }
+    applyParts(node, path, *variables, clock);
+    std::string_view kind = node.type();
+    if (kind == "contextmenu" && !node.children.empty()) {
+        path.pop_back();
+        applyTo(*node.children.front(), path, *variables, clock);
+        path.push_back(&node);
+        for (std::size_t i = 1; i < node.children.size(); ++i) applyTo(*node.children[i], path, *variables, clock);
+        path.pop_back();
+        return;
+    }
+    bool see_through = kind == "tooltip";
+    if (see_through) path.pop_back();
     for (const NodePtr& child : node.children) applyTo(*child, path, *variables, clock);
-    path.pop_back();
+    if (!see_through) path.pop_back();
 }
 
 }  // namespace cx::gui

@@ -4,7 +4,9 @@ English | [한국어](style.ko.md)
 
 The style uses CSS syntax for the widgets of this library. It is not a web page.
 
+- [Built-in style](#built-in-style)
 - [Selectors](#selectors)
+- [Parts](#parts)
 - [Values](#values)
 - [Variables](#variables)
 - [Layout properties](#layout-properties)
@@ -14,10 +16,46 @@ The style uses CSS syntax for the widgets of this library. It is not a web page.
 - [Differences from the web](#differences-from-the-web)
 - [Unsupported CSS](#unsupported-css)
 
+## Built-in style
+
+Every widget already has a light look from a style built into the library. Your CSS is applied on top of it, so a rule only needs the properties you change.
+
+Your rules always win over built-in rules, whatever their specificity. For example `checkbox::box { background: #222; }` also replaces the built-in color of the checked box, so write `checkbox:checked::box` as well when you change it. The full built-in style is the text `kBaseSheet` in `src/css.cpp`.
+
+| Item | Built-in value |
+|---|---|
+| Background, text | `#ffffff`, `#1f2328` |
+| Accent | `accent-color: #3b6cf6` on `window` |
+| Borders | `#c9ced6` and `#d0d4db`, thin lines `#e3e6eb` |
+| Corners | 6 px for boxes, 4 px for checkboxes and list rows, 8 px for pop-ups and dialogs |
+
+To draw a widget or a part from nothing, remove the built-in rules for it with `all: unset`.
+
+```css
+button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; border-radius: 18px; }
+```
+
+A dark look is made by your own CSS. There is no built-in dark style.
+
+The built-in style shows keyboard focus with these rules. Override them to change or hide the focus mark.
+
+| Widget | Built-in focus rule |
+|---|---|
+| `button` | `button:focus` outline |
+| `checkbox`, `radio` | `checkbox:focus::box`, `radio:focus::box` outline |
+| `toggle` | `toggle:focus::track` outline |
+| `input`, `textarea`, `spin`, `combo` | Border in the accent color |
+| `slider` | `slider:focus::thumb` shadow |
+| `list`, `table`, `tree` | Outline around the widget |
+| `tabbutton` | Outline inside the tab |
+| `collapse` | `collapse:focus::header` outline |
+| `hsplit`, `vsplit` | `splitter:focus::handle` in the accent color |
+| Close button of `dialog` | `dialog::close:focus` outline |
+
 ## Selectors
 
 ```cpp
-style("card #main", column(label("Title"), button("OK", [] {})))
+ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
 ```
 
 ```css
@@ -39,12 +77,62 @@ button { background: #2563eb; }
 
 | Kind | Names |
 |---|---|
-| Types | `window` `column` `row` `label` `button` `checkbox` `input` `slider` `progress` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
-| States | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
+| Types | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` |
+| States | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
 
 More specific selectors and `!important` take priority, as in CSS.
 
 `:hover` and `:active` apply to widgets that can be clicked.
+
+| State | On while |
+|---|---|
+| `:checked` | A checkbox, radio, toggle or menu check is on, a list, table or tree row is selected, a tab or combo item is chosen, a table is sorted by the column, a collapse is open |
+| `:expanded` | A tree folder or a collapse is open |
+| `:placeholder` | The hint of an empty `input` or `textarea` is shown. It styles the hint text. |
+
+`hsplit` and `vsplit` also match `splitter`. A tooltip and the widget part of a context menu do not appear in selectors, so `row > button` still matches a wrapped button.
+
+## Parts
+
+A part is a piece inside a widget, written after `::`. A part takes the same properties as a widget, such as `width`, `height`, `background`, `border`, `border-radius`, `box-shadow`, `padding`, `margin` and `opacity`.
+
+```css
+checkbox::box { width: 18px; height: 18px; border-radius: 9px; }
+checkbox:checked::box { background: #22c55e; border-color: #22c55e; }
+slider:hover::thumb { background: #e8efff; }
+dialog::close:hover { background: #fee2e2; }
+```
+
+| Form | Meaning |
+|---|---|
+| `type::part` | Part of the widget |
+| `type:state::part` | Part while the widget has the state |
+| `type::part:state` | Part while the part has the state. The parts `::up` `::down` `::handle` `::close` `::minimize` `::maximize` can be clicked and have their own state. Other parts share the state of the widget. |
+
+| Widget | Parts |
+|---|---|
+| `checkbox` | `::box` `::mark` `::label` |
+| `radio` | `::box` `::dot` `::label` |
+| `toggle` | `::track` `::thumb` `::label` |
+| `slider` | `::track` `::fill` `::thumb` |
+| `progress` | `::track` `::fill` |
+| `input` `textarea` | `::caret` `::selection` |
+| `spin` | `::up` `::down` `::caret` `::selection` |
+| `combo` | `::arrow` `::popup` |
+| `option` | `::mark` |
+| `scrollbar` | `::thumb` |
+| `menu` | `::popup` `::arrow` `::shortcut` |
+| `item` | `::shortcut` `::arrow` `::mark` |
+| `titlebar` | `::minimize` `::maximize` `::close` |
+| `dialog` | `::backdrop` `::title` `::close` `::body` |
+| `collapse` | `::header` `::arrow` `::body` |
+| `hsplit` `vsplit` `splitter` | `::handle` |
+| `tablecolumn` | `::arrow` `::handle` |
+| `treeitem` | `::indent` `::arrow` |
+
+Marks and arrows are drawn with `mark-shape`, in the `color` of the part, inside the `padding` of the part.
+
+The other widgets, such as `listitem`, `tabbutton`, `tablerow` and `toast`, are ordinary widgets and are styled by type.
 
 ## Values
 
@@ -54,6 +142,7 @@ More specific selectors and `!important` take priority, as in CSS.
 | Color | CSS color names, `#rgb` `#rgba` `#rrggbb` `#rrggbbaa`, `rgb()` `rgba()` `hsl()` `hsla()`, `transparent` |
 | Gradient | `linear-gradient(to right, red, blue)` |
 | Image | `url(photo.png)` |
+| Color keywords | `currentcolor` is the text color, `accentcolor` is the `accent-color` |
 
 `%` is not available for `padding`, `margin`, `gap` and `border-width`.
 
@@ -102,11 +191,16 @@ A variable applies to the widget and everything inside it.
 | `opacity` | `0` to `1`, or `%` |
 | `object-fit` | `fill` `cover` `contain` `none` `scale-down` |
 | `object-position` | Same as `background-position` |
-| `accent-color` | Color of check marks and the filled part of `slider` and `progress` |
-| `scrollbar-color` | Handle color, then track color |
+| `accent-color` | Accent used by `accentcolor` in the built-in style |
+| `scrollbar-color` | Handle color, then track color. Used when no rule sets `scrollbar` or `scrollbar::thumb`. |
+| `outline` and `outline-width` `outline-color` `outline-style` `outline-offset` | Line outside the border. Style `solid` or `none`. The offset can be negative. |
+| `mark-shape` | `none` `check` `dash` `dot` `cross` `triangle` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
+| `stroke-width` | Line width of `mark-shape` |
+| `show-delay` | Time before a `tooltip` shows, such as `500ms` |
+| `all` | `unset`, `initial` or `revert` removes every property set before, including the built-in style |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |
 
-In a `slider`, `background` is the bar and `color` is the handle. The handle is 8 px larger than `height`.
+The bar, the filled part and the handle of a `slider` are its parts. See [Parts](#parts).
 
 ## Text properties
 
@@ -152,8 +246,8 @@ The window is redrawn continuously only while a transition is running.
 |---|---|
 | Layout | `grid`, `float`, `position: relative`, `position: fixed` |
 | Rules | `@media`, `@import`, `@keyframes`, nested rules |
-| Selectors | `::before`, `::after`, `:nth-child()`, `+`, `~`, `[attribute]` |
-| Effects | `transform`, `filter`, inset shadows, `radial-gradient` |
+| Selectors | `::before`, `::after`, parts not listed in [Parts](#parts), `:nth-child()`, `+`, `~`, `[attribute]` |
+| Effects | `transform`, `filter`, inset shadows, `radial-gradient`, `border-style` other than `solid` |
 | Text | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |
 | Values | `calc()`, `rem`, `vw`, `vh` |
 

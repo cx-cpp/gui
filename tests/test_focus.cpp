@@ -206,12 +206,12 @@ static void testOutline() {
     CHECK(ring && ring->shape.border[0] == 3 && ring->shape.border[3] == 3 && ring->shape.radius[0] == 9 && ring->shape.radius[2] == 9);
 
     CHECK(ui.setStyle("button{color:#123456} button:focus{outline:2px}"));
-    ring = box(ui, 6, 6, 164, 32);
-    CHECK(ring && ring->color == (Color{0x12, 0x34, 0x56, 255}) && ring->shape.border[1] == 2 && ring->shape.radius[0] == 0);
+    ring = box(ui, 4, 4, 168, 36);
+    CHECK(ring && ring->color == (Color{0x12, 0x34, 0x56, 255}) && ring->shape.border[1] == 2 && ring->shape.radius[0] == 10);
 
     CHECK(ui.setStyle("button:focus{outline-style:solid; outline-color:#00ff00}"));
-    ring = box(ui, 7, 7, 162, 30);
-    CHECK(ring && ring->color == (Color{0, 255, 0, 255}) && ring->shape.border[0] == 1);
+    ring = box(ui, 4, 4, 168, 36);
+    CHECK(ring && ring->color == (Color{0, 255, 0, 255}) && ring->shape.border[0] == 2);
 
     CHECK(ui.setStyle("button:focus{outline-width:4px; outline-style:solid; outline-color:#00ff00; outline-offset:-6px}"));
     ring = box(ui, 10, 10, 156, 24);
@@ -239,14 +239,14 @@ static void testShapes() {
     Ui ui(window, renderer);
     bool on = false;
     ui.add(column(checkbox("c", on), button("b", nullptr)));
-    CHECK(ui.setStyle("checkbox:focus{outline:2px solid #ff0000} button{border:1px solid}"));
+    CHECK(ui.setStyle("checkbox:focus::box{outline:2px solid #ff0000} button{border:1px solid}"));
     const RectCommand* edge = box(ui, 8, 44, 160, 28, true);
     CHECK(edge && edge->shape.border[0] == 1 && edge->color != (Color{91, 140, 255, 255}));
     key(ui, Key::Tab);
-    const RectCommand* ring = box(ui, 10, 10, 24, 24);
+    const RectCommand* ring = box(ui, 8, 10, 24, 24);
     CHECK(ring && ring->shape.border[0] == 2 && ring->color == (Color{255, 0, 0, 255}));
     key(ui, Key::Tab);
-    CHECK(!box(ui, 10, 10, 24, 24));
+    CHECK(!box(ui, 8, 10, 24, 24));
     edge = box(ui, 8, 44, 160, 28, true);
     CHECK(edge && edge->shape.border[0] == 1 && edge->color == (Color{91, 140, 255, 255}));
 }

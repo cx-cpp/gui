@@ -53,4 +53,5 @@ button:disabled, item:disabled { opacity: 0.45; }
 .primary:hover { background: var(--strong); }
 .nav { background: transparent; border-width: 0; text-align: left; }
 .nav:hover { background: var(--field); }
-checkbox { background: var(--field); border: 1px solid var(--line); border-radius: 5px; }
+checkbox::box { background: var(--field); border: 1px solid var(--line); border-radius: 5px; }
+checkbox:checked::box { background: var(--main); border-color: var(--main); }

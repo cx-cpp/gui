@@ -1,0 +1,43 @@
+# Changes
+
+English | [한국어](CHANGES.ko.md)
+
+There is no numbered release yet. Changes are grouped by release, newest first. Inside a group, items are listed in the order they were added.
+
+## Not released yet
+
+### Added
+
+| Item | Detail |
+|---|---|
+| `button` text parts and `pick` | Button text can show variables. `pick(flag, yes, no)` picks one of two texts. |
+| `combo` | Drop-down list bound to an `int` |
+| Keyboard focus | Tab and Shift+Tab move between widgets. CSS `outline` and `outline-*` properties. |
+| `textarea` | Text input with several lines. `:placeholder` state for `input` and `textarea`. |
+| `radio` | Radio buttons that share an `int` |
+| Widget parts | Selectors such as `checkbox::box`, `slider::thumb`, `menu::popup`. `all: unset`, `currentcolor`, `accentcolor`, `mark-shape`, `stroke-width`. |
+| Built-in light style | Every widget has a default look written in CSS, which your CSS overrides |
+| `tabs` | Pages with a row of tab buttons |
+| `list` | Scrolling list with one selected row |
+| `dialog` | Modal dialog with a backdrop |
+| `tooltip` | Text shown after the pointer rests on a widget. CSS `show-delay`. |
+| `contextmenu` | Menu opened by right click, Shift+F10 or the menu key. `Key::Menu`. |
+| `spin` | Number input with step buttons |
+| `toggle` | On and off switch bound to a `bool` |
+| `collapse` | Section that opens and closes. `:expanded` state. |
+| `hsplit`, `vsplit` | Two panes with a draggable handle |
+| `statusbar` | Bar fixed to the bottom of the window |
+| `toast` | Notifications that stack in the corner and close by themselves |
+| `table` | Rows and columns with sorting and resizable columns |
+| `tree` | Rows that expand and collapse. `TreeNode`. |
+| File dialogs | `openFile`, `openFiles`, `saveFile`, `openFolder`, `FileFilter` |
+
+### Breaking changes
+
+| Change | How to move your code |
+|---|---|
+| The built-in look is now light: white window, dark text, accent `#3b6cf6`. It was dark before. | For a dark look, set `background` and `color` on `window` and on the widgets you use, as in [showcase/assets/dark.css](examples/showcase/assets/dark.css). Rules of the built-in style that you do not want can be removed with `all: unset`. |
+| `slider` no longer uses `background` for the bar and `color` for the handle | Write `slider::track { background: ... }` and `slider::thumb { background: ... }`. The filled part is `slider::fill`. |
+| `height` on `slider` is the height of the whole widget, not of the bar | Set the bar height with `slider::track { height: ... }` |
+| `background`, `border` and `border-radius` on `checkbox` style the whole row, not the square | Write them on `checkbox::box`, and the checked square on `checkbox:checked::box` |
+| Buttons, checkboxes and the other widgets in [Keyboard focus](docs/widgets.md#keyboard-focus) now take focus with Tab and draw an outline | To hide or change the outline, override the built-in focus rules, for example `button:focus { outline: none; }` and `checkbox:focus::box { outline: none; }`. Each widget's focus rule is listed in [Built-in style](docs/style.md#built-in-style). |

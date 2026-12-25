@@ -44,7 +44,7 @@ static const RectCommand* box(const Ui& ui, float x, float y, float width, float
 }
 
 static const char* const kSheet =
-    "window { padding: 20px; gap: 20px; } slider { width: 114px; height: 6px; background: #101010; accent-color: #ff0000; color: #00ff00; }"
+    "window { padding: 20px; gap: 20px; } slider { width: 114px; height: 6px; background: #101010; accent-color: #ff0000; } slider::track { height: auto; } slider::thumb { width: 14px; height: 14px; border: none; background: #00ff00; }"
     "progress { width: 200px; height: 10px; background: #202020; accent-color: #0000ff; }";
 
 struct Fixture {

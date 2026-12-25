@@ -11,6 +11,8 @@ namespace cx::gui {
 
 enum class TextAlign { Left, Center, Right };
 
+enum class MarkShape { None, Check, Dash, Dot, ChevronDown, ChevronRight, Triangle, Cross, ChevronUp, ChevronLeft };
+
 struct Transition {
     std::string property;
     float duration = 0;
@@ -38,6 +40,7 @@ struct Look {
     std::optional<Color> accent;
     std::optional<ScrollColors> scrollbar;
     std::optional<Color> color;
+    std::optional<Color> hint;
     std::optional<Color> border_color[4];
     Length border_width[4];
     Length radius[4];
@@ -45,6 +48,9 @@ struct Look {
     std::optional<Color> outline_color;
     Length outline_offset;
     Length font_size;
+    Length stroke_width;
+    std::optional<MarkShape> mark_shape;
+    std::optional<float> show_delay;
     std::optional<TextAlign> align;
     std::optional<bool> bold;
     std::optional<bool> wrap;
@@ -54,6 +60,11 @@ struct Look {
     float opacity = 1;
     bool background_state = false;
     bool color_state = false;
+    char background_ref = 0;
+    char base_background_ref = 0;
+    char border_ref[4] = {0, 0, 0, 0};
+    char outline_ref = 0;
+    char color_ref = 0;
 };
 
 }  // namespace cx::gui

@@ -10,7 +10,6 @@ inline constexpr float kPadding = 8;
 inline constexpr float kGap = 8;
 inline constexpr float kWidgetWidth = 160;
 inline constexpr float kWidgetHeight = 28;
-inline constexpr float kBoxSize = 20;
 inline constexpr float kBoxMargin = 4;
 inline constexpr float kBoxGap = 8;
 inline constexpr float kTextPadX = 12;
@@ -24,8 +23,6 @@ inline constexpr float kTitleWidth = 80;
 inline constexpr float kCheckIndent = 20;
 inline constexpr int kAimDelayMs = 300;
 
-inline constexpr float kScrollBar = 10;
-inline constexpr float kScrollThumb = 20;
 inline constexpr float kScrollStep = 48;
 
 inline constexpr Color kBackground{11, 12, 15, 255};
@@ -43,8 +40,6 @@ inline constexpr float kTitleButtonWidth = 46;
 inline constexpr float kTitleHeight = 34;
 inline constexpr float kSliderWidth = 140;
 inline constexpr float kSliderHeight = 6;
-inline constexpr float kSliderExtra = 8;
-inline constexpr float kArrowSize = 9;
 inline constexpr float kSmallCorner = 4;
 inline constexpr float kFrameEdge = 5;
 inline constexpr float kFrameCorner = 12;

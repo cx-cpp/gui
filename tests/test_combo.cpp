@@ -59,6 +59,10 @@ static bool has(const std::vector<RectCommand>& rects, float x, float y, float w
     return false;
 }
 
+static const std::string kClassic =
+    "* { all: unset; } menu::popup { all: unset; background: #22252c; border: 1px solid #464b55; padding: 4px 0; margin: -1px; } combo::popup { all: unset; background: #22252c; border: 1px solid #464b55; padding: 4px 0; } combo::arrow { all: unset; width: 9px; height: 5px; mark-shape: triangle; }"
+    "option:hover { background: #4b505a; } scrollbar, scrollbar::thumb { all: unset; } scrollbar { width: 10px; } scrollbar::thumb { min-height: 20px; background: #3c4048; } ";
+
 static const float kBoxX = 88;
 static const float kBoxY = 22;
 static float optionY(int i) { return 55 + 28 * static_cast<float>(i); }
@@ -75,6 +79,7 @@ struct Fixture {
         std::function<void()> on_change;
         if (with_function) on_change = [this] { ++changes; };
         ui.add(column(combo(quality, {"Low", "Medium", "High"}, on_change), button("B", [this] { ++presses; })));
+        ui.setStyle(kClassic);
         ui.paint();
     }
 
@@ -86,8 +91,7 @@ struct Fixture {
 static void testLayout() {
     Fixture f;
     CHECK(has(f.rects(), 8, 8, 160, 28));
-    CHECK(has(f.rects(), 147, 20, 9, 1));
-    CHECK(has(f.rects(), 151, 24, 1, 1));
+    CHECK(has(f.rects(), 147, 20, 9, 5));
     CHECK(has(f.rects(), 8, 44, 160, 28));
     CHECK(!f.panel());
     CHECK(!f.ui.needsRedraw());
@@ -100,7 +104,7 @@ static void testOpenClick() {
     f.paint();
     CHECK(f.panel());
     CHECK(has(f.rects(), 9, 69, 160, 28));
-    CHECK(has(f.rects(), 21, 77, 12, 12));
+    CHECK(has(f.rects(), 147, 79, 10, 8));
     CHECK(colorIs(f.renderer.pixel(50, 50), 34, 37, 44));
     CHECK(colorIs(f.renderer.pixel(50, 80), 75, 80, 90));
 
@@ -114,7 +118,7 @@ static void testOpenClick() {
 
     click(f.ui, kBoxX, kBoxY);
     f.paint();
-    CHECK(has(f.rects(), 21, 105, 12, 12));
+    CHECK(has(f.rects(), 147, 107, 10, 8));
     click(f.ui, 88, optionY(2));
     CHECK(f.quality == 2);
     CHECK(f.changes == 1);
@@ -163,6 +167,7 @@ static void testOutsideClickBlocks() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int value = 0;
     int presses = 0;
     ui.add(row(combo(value, {"A", "B"}), button("Go", [&] { ++presses; })));
@@ -259,15 +264,15 @@ static void testVariable() {
     CHECK(!f.ui.needsRedraw());
     click(f.ui, kBoxX, kBoxY);
     f.paint();
-    CHECK(has(f.rects(), 21, 49, 12, 12));
+    CHECK(has(f.rects(), 147, 51, 10, 8));
     f.quality = 2;
     CHECK(f.ui.needsRedraw());
     f.paint();
-    CHECK(has(f.rects(), 21, 105, 12, 12));
-    CHECK(!has(f.rects(), 21, 49, 12, 12));
+    CHECK(has(f.rects(), 147, 107, 10, 8));
+    CHECK(!has(f.rects(), 147, 51, 10, 8));
     f.quality = -1;
     f.paint();
-    CHECK(!has(f.rects(), 21, 49, 12, 12) && !has(f.rects(), 21, 77, 12, 12) && !has(f.rects(), 21, 105, 12, 12));
+    CHECK(!has(f.rects(), 147, 51, 10, 8) && !has(f.rects(), 147, 79, 10, 8) && !has(f.rects(), 147, 107, 10, 8));
     CHECK(!f.ui.needsRedraw());
     key(f.ui, Key::Down);
     key(f.ui, Key::Enter);
@@ -294,6 +299,7 @@ static void testLinkedList() {
     Window window{"combo", 300, 260};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int device = 0;
     std::string chosen;
     std::vector<std::string> devices = {"Speakers", "Headphones"};
@@ -354,6 +360,7 @@ static void testLongList() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int value = 0;
     std::vector<std::string> list;
     for (int i = 0; i < 20; ++i) list.push_back("Item " + std::to_string(i));
@@ -389,6 +396,7 @@ static void testAbove() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int value = 0;
     ui.add(column(button("1", [] {}), button("2", [] {}), button("3", [] {}), button("4", [] {}), combo(value, {"A", "B", "C"})));
     ui.paint();
@@ -403,6 +411,7 @@ static void testEnabled() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int value = 0;
     bool on = true;
     ui.add(column(enabled(on, combo(value, {"A", "B", "C"}))));
@@ -432,6 +441,7 @@ static void testMenuBar() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     int value = 0;
     int news = 0;
     ui.setMenuBar(menuBar(menu("File", item("New", [&] { ++news; }))));
@@ -453,7 +463,7 @@ static void testMenuBar() {
 
 static void testStyle() {
     Fixture f;
-    CHECK(f.ui.setStyle("combo { background: #102030; border-width: 1px; border-color: #ff0000 } option:hover { background: #00ff00 } option:checked { color: #0000ff }"));
+    CHECK(f.ui.setStyle(kClassic + "combo { background: #102030; border-width: 1px; border-color: #ff0000 } combo::popup { background: #102030 } option:hover { background: #00ff00 } option:checked { color: #0000ff }"));
     f.paint();
     CHECK(colorIs(f.renderer.pixel(50, 20), 16, 32, 48));
     CHECK(colorIs(f.renderer.pixel(8, 20), 255, 0, 0));
@@ -480,6 +490,7 @@ static void testText() {
     Window window{"combo", 300, 200};
     Renderer renderer{window};
     Ui ui{window, renderer};
+    ui.setStyle(kClassic);
     Font font;
     CHECK(font.load(path));
     ui.setFont(font, 16);

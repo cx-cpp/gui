@@ -15,16 +15,62 @@
 
 #include <algorithm>
 #include <utility>
+#include <vector>
 
 namespace cx::gui {
 
 namespace {
+
+struct DialogRequest {
+    std::vector<std::string> names;
+    std::vector<std::string> patterns;
+    std::vector<SDL_DialogFileFilter> filters;
+    std::string location;
+    std::function<void(std::vector<std::string>)> done;
+    std::vector<std::string> result;
+};
+
+Uint32 dialogEvent() {
+    static Uint32 type = SDL_RegisterEvents(1);
+    return type;
+}
+
+void SDLCALL dialogDone(void* data, const char* const* files, int) {
+    auto* request = static_cast<DialogRequest*>(data);
+    if (files)
+        for (const char* const* f = files; *f; ++f) request->result.emplace_back(*f);
+    SDL_Event e{};
+    e.type = dialogEvent();
+    e.user.data1 = request;
+    if (!SDL_PushEvent(&e)) delete request;
+}
+
+std::string cleanPattern(const std::string& pattern) {
+    std::string out;
+    std::string part;
+    auto flush = [&] {
+        std::size_t start = part.find_first_not_of(" *.");
+        std::size_t end = part.find_last_not_of(' ');
+        std::string item = start == std::string::npos ? (part.find('*') != std::string::npos ? "*" : "") : part.substr(start, end - start + 1);
+        if (!item.empty()) out += (out.empty() ? "" : ";") + item;
+        part.clear();
+    };
+    for (char c : pattern) {
+        if (c == ';' || c == ',')
+            flush();
+        else
+            part += c;
+    }
+    flush();
+    return out.empty() ? "*" : out;
+}
 
 Key toKey(SDL_Keycode k) {
     auto offset = [k](SDL_Keycode first, Key key) { return static_cast<Key>(static_cast<int>(key) + static_cast<int>(k - first)); };
     if (k >= SDLK_A && k <= SDLK_Z) return offset(SDLK_A, Key::A);
     if (k >= SDLK_0 && k <= SDLK_9) return offset(SDLK_0, Key::Num0);
     if (k >= SDLK_F1 && k <= SDLK_F12) return offset(SDLK_F1, Key::F1);
+    if (k == SDLK_APPLICATION) return Key::Menu;
     switch (k) {
         case SDLK_ESCAPE: return Key::Escape;
         case SDLK_RETURN:
@@ -68,6 +114,13 @@ bool convert(const SDL_Event& s, Event& e) {
 #ifdef __APPLE__
     if (mod & SDL_KMOD_GUI) e.ctrl = true;
 #endif
+    if (s.type == dialogEvent() && s.user.data1) {
+        auto* request = static_cast<DialogRequest*>(s.user.data1);
+        if (request->done) request->done(std::move(request->result));
+        delete request;
+        e.type = EventType::Expose;
+        return true;
+    }
     switch (s.type) {
         case SDL_EVENT_QUIT:
         case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
@@ -293,6 +346,28 @@ std::string Window::clipboard() const {
     std::string out = text ? text : "";
     SDL_free(text);
     return out;
+}
+
+void Window::showFileDialog(FileDialog kind, const std::vector<FileFilter>& filters, const std::string& location, std::function<void(std::vector<std::string>)> done) {
+    auto* request = new DialogRequest;
+    request->done = std::move(done);
+    request->location = location;
+    for (const FileFilter& f : filters) {
+        request->names.push_back(f.name.empty() ? f.pattern : f.name);
+        request->patterns.push_back(cleanPattern(f.pattern));
+    }
+    for (std::size_t i = 0; i < request->names.size(); ++i) request->filters.push_back(SDL_DialogFileFilter{request->names[i].c_str(), request->patterns[i].c_str()});
+    dialogEvent();
+    SDL_Window* parent = impl_ ? impl_->window : nullptr;
+    const SDL_DialogFileFilter* list = request->filters.empty() ? nullptr : request->filters.data();
+    int count = static_cast<int>(request->filters.size());
+    const char* where = request->location.empty() ? nullptr : request->location.c_str();
+    switch (kind) {
+        case FileDialog::Open: SDL_ShowOpenFileDialog(dialogDone, request, parent, list, count, where, false); break;
+        case FileDialog::OpenMany: SDL_ShowOpenFileDialog(dialogDone, request, parent, list, count, where, true); break;
+        case FileDialog::Save: SDL_ShowSaveFileDialog(dialogDone, request, parent, list, count, where); break;
+        case FileDialog::Folder: SDL_ShowOpenFolderDialog(dialogDone, request, parent, where, false); break;
+    }
 }
 
 void Window::setClipboard(const std::string& text) {

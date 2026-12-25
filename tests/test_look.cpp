@@ -33,7 +33,7 @@ struct Page {
         root = node.get();
         ui.add(std::move(node));
         if (bar) ui.setMenuBar(std::move(bar));
-        if (!ui.setStyle(css)) {
+        if (!ui.setStyle(css.empty() ? css : "button{border:none; border-radius:0; padding:6px 12px} " + css)) {
             std::printf("FAILED style: %s\n", ui.styleError().c_str());
             ++failed;
         }
@@ -94,14 +94,14 @@ static void testStates() {
     CHECK(!p.ui.needsRedraw());
 
     bool on = false;
-    Page d(column(enabled(on, b()), checkbox("c", on)), "window{padding:0} button{background:#646464} button:disabled{background:#050505} checkbox:checked{background:#00ff00}");
+    Page d(column(enabled(on, b()), checkbox("c", on)), "window{padding:0} button{background:#646464} button:disabled{background:#050505} checkbox:checked::box{background:#00ff00}");
     PIXEL(d, 5, 5, 5, 5, 5);
     on = true;
     CHECK(d.ui.needsRedraw());
     d.ui.paint();
     PIXEL(d, 5, 5, 100, 100, 100);
-    PIXEL(d, 5, 40, 0, 255, 0);
-    PIXEL(d, 150, 40, 11, 12, 15);
+    PIXEL(d, 12, 45, 0, 255, 0);
+    PIXEL(d, 150, 40, 255, 255, 255);
 }
 
 static void testBorder() {
@@ -191,7 +191,7 @@ static void testScrollBox() {
     PIXEL(p, 0, 30, 255, 0, 0);
     PIXEL(p, 5, 5, 32, 32, 32);
     PIXEL(p, 20, 5, 32, 32, 32);
-    PIXEL(p, 20, 14, 60, 64, 72);
+    PIXEL(p, 20, 14, 246, 247, 249);
     PIXEL(p, 20, 75, 32, 32, 32);
     Event e;
     e.type = EventType::MouseWheel;
@@ -200,13 +200,13 @@ static void testScrollBox() {
     p.ui.handle(e);
     p.ui.paint();
     PIXEL(p, 20, 5, 32, 32, 32);
-    PIXEL(p, 20, 70, 60, 64, 72);
+    PIXEL(p, 20, 70, 246, 247, 249);
     PIXEL(p, 20, 74, 32, 32, 32);
 }
 
 static void testWindowAndMenu() {
     int runs = 0;
-    Page p(column(b()), "window{background:#102030} menubar{background:#eeeeee} menu{background:#fafafa; border:2px solid #ff0000} menu:active{background:#00ff00} item:hover{background:#0000ff} .gone{display:none}",
+    Page p(column(b()), "window{background:#102030} menubar{background:#eeeeee} menu{background:#fafafa} menu::popup{background:#fafafa; border:2px solid #ff0000; border-radius:0; box-shadow:none} menu:active{background:#00ff00} item:hover{background:#0000ff} .gone{display:none}",
            menuBar(menu("File", item("New", [&] { ++runs; }), style("gone", item("Hidden", nullptr)), item("Quit", nullptr)), menu("Edit")));
     PIXEL(p, 250, 150, 16, 32, 48);
     PIXEL(p, 2, 14, 238, 238, 238);
@@ -217,9 +217,9 @@ static void testWindowAndMenu() {
     p.mouse(EventType::MouseUp, 20, 14);
     PIXEL(p, 20, 26, 219, 219, 219);
     PIXEL(p, 50, 45, 250, 250, 250);
-    PIXEL(p, 3, 50, 255, 0, 0);
-    PIXEL(p, 20, 93, 255, 0, 0);
-    PIXEL(p, 20, 97, 16, 32, 48);
+    PIXEL(p, 4, 50, 255, 0, 0);
+    PIXEL(p, 20, 96, 255, 0, 0);
+    PIXEL(p, 20, 99, 16, 32, 48);
     p.mouse(EventType::MouseMove, 50, 45);
     PIXEL(p, 50, 45, 0, 0, 255);
     p.mouse(EventType::MouseDown, 50, 45);
@@ -247,7 +247,7 @@ static bool testText() {
     CHECK(t[0].size == 20 && t[0].color == (Color{16, 32, 48, 255}));
     CHECK(std::abs(t[0].x + font.measure("aa", 20) - 200) < 1);
     CHECK(t[1].size == 30 && t[1].color == (Color{255, 0, 0, 255}) && t[1].x == 12);
-    CHECK(t[2].color == (Color{16, 32, 48, 128}));
+    CHECK(t[2].color == (Color{182, 187, 196, 255}));
     CHECK(t[3].color == (Color{0, 255, 0, 255}));
     CHECK(std::abs(t[4].x + font.measure("hint", 20) / 2 - 100) < 1);
     CHECK(t[5].size == 10);
@@ -276,10 +276,10 @@ static bool testText() {
 static void testDefaultsUntouched() {
     std::string v;
     Page p(column(b(), input("h", v)), "");
-    PIXEL(p, 10, 10, 60, 64, 72);
-    PIXEL(p, 8, 44, 70, 75, 85);
-    PIXEL(p, 9, 45, 34, 37, 44);
-    PIXEL(p, 290, 190, 11, 12, 15);
+    PIXEL(p, 20, 20, 246, 247, 249);
+    PIXEL(p, 8, 58, 201, 206, 214);
+    PIXEL(p, 20, 58, 255, 255, 255);
+    PIXEL(p, 290, 190, 255, 255, 255);
 }
 
 int main() {

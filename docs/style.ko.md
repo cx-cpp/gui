@@ -4,7 +4,9 @@
 
 스타일은 이 라이브러리의 위젯에 CSS 문법을 사용합니다. 웹 페이지가 아닙니다.
 
+- [기본 스타일](#기본-스타일)
 - [선택자](#선택자)
+- [부분](#부분)
 - [값](#값)
 - [변수](#변수)
 - [배치 속성](#배치-속성)
@@ -14,10 +16,46 @@
 - [웹과 다른 점](#웹과-다른-점)
 - [지원하지 않는 CSS](#지원하지-않는-css)
 
+## 기본 스타일
+
+모든 위젯은 라이브러리에 들어 있는 스타일로 이미 밝은 모양을 가지고 있습니다. 직접 쓴 CSS는 그 위에 적용되므로, 규칙에는 바꿀 속성만 쓰면 됩니다.
+
+직접 쓴 규칙은 구체성과 관계없이 항상 기본 규칙보다 우선합니다. 예를 들어 `checkbox::box { background: #222; }`는 체크된 상자의 기본 색도 바꾸므로, 이 속성을 바꿀 때는 `checkbox:checked::box`도 함께 씁니다. 기본 스타일 전체는 `src/css.cpp`의 `kBaseSheet` 문자열에 있습니다.
+
+| 항목 | 기본값 |
+|---|---|
+| 배경, 글자 | `#ffffff`, `#1f2328` |
+| 강조색 | `window`의 `accent-color: #3b6cf6` |
+| 테두리 | `#c9ced6`, `#d0d4db`, 얇은 선 `#e3e6eb` |
+| 모서리 | 상자 6 px, 체크박스와 목록 줄 4 px, 팝업과 대화상자 8 px |
+
+위젯이나 부분을 처음부터 그리려면 `all: unset`으로 그 기본 규칙을 지웁니다.
+
+```css
+button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; border-radius: 18px; }
+```
+
+어두운 모양은 직접 쓴 CSS로 만듭니다. 기본 어두운 스타일은 없습니다.
+
+기본 스타일은 키보드 포커스를 아래 규칙으로 표시합니다. 포커스 표시를 바꾸거나 없애려면 이 규칙을 덮어씁니다.
+
+| 위젯 | 기본 포커스 규칙 |
+|---|---|
+| `button` | `button:focus` 외곽선 |
+| `checkbox`, `radio` | `checkbox:focus::box`, `radio:focus::box` 외곽선 |
+| `toggle` | `toggle:focus::track` 외곽선 |
+| `input`, `textarea`, `spin`, `combo` | 강조색 테두리 |
+| `slider` | `slider:focus::thumb` 그림자 |
+| `list`, `table`, `tree` | 위젯 둘레의 외곽선 |
+| `tabbutton` | 탭 안쪽의 외곽선 |
+| `collapse` | `collapse:focus::header` 외곽선 |
+| `hsplit`, `vsplit` | 강조색 `splitter:focus::handle` |
+| `dialog`의 닫기 버튼 | `dialog::close:focus` 외곽선 |
+
 ## 선택자
 
 ```cpp
-style("card #main", column(label("Title"), button("OK", [] {})))
+ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
 ```
 
 ```css
@@ -39,12 +77,62 @@ button { background: #2563eb; }
 
 | 구분 | 이름 |
 |---|---|
-| 종류 | `window` `column` `row` `label` `button` `checkbox` `input` `slider` `progress` `image` `scroll` `titlebar` `titlebutton` `menubar` `menu` `item` |
-| 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:first-child` `:last-child` `:root` |
+| 종류 | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` |
+| 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
 
 CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
 
 `:hover`와 `:active`는 누를 수 있는 위젯에 적용됩니다.
+
+| 상태 | 켜지는 때 |
+|---|---|
+| `:checked` | 체크박스, 라디오, 토글, 메뉴 체크가 켜짐, 목록·표·트리 줄이 선택됨, 탭이나 콤보 항목이 선택됨, 표가 그 열로 정렬됨, collapse가 열림 |
+| `:expanded` | 트리 폴더나 collapse가 열림 |
+| `:placeholder` | 빈 `input`이나 `textarea`에 안내 글자가 보임. 안내 글자를 꾸밈 |
+
+`hsplit`과 `vsplit`은 `splitter`에도 해당합니다. 툴팁과 우클릭 메뉴의 위젯 부분은 선택자에 나타나지 않으므로, 감싼 버튼에도 `row > button`이 그대로 적용됩니다.
+
+## 부분
+
+부분은 위젯 안의 조각이며 `::` 뒤에 씁니다. 부분에는 `width`, `height`, `background`, `border`, `border-radius`, `box-shadow`, `padding`, `margin`, `opacity` 같은 위젯과 같은 속성을 사용합니다.
+
+```css
+checkbox::box { width: 18px; height: 18px; border-radius: 9px; }
+checkbox:checked::box { background: #22c55e; border-color: #22c55e; }
+slider:hover::thumb { background: #e8efff; }
+dialog::close:hover { background: #fee2e2; }
+```
+
+| 형식 | 뜻 |
+|---|---|
+| `type::part` | 위젯의 부분 |
+| `type:state::part` | 위젯이 그 상태일 때의 부분 |
+| `type::part:state` | 부분이 그 상태일 때의 부분. `::up` `::down` `::handle` `::close` `::minimize` `::maximize`는 누를 수 있어서 자기 상태를 가짐. 다른 부분은 위젯의 상태를 따름 |
+
+| 위젯 | 부분 |
+|---|---|
+| `checkbox` | `::box` `::mark` `::label` |
+| `radio` | `::box` `::dot` `::label` |
+| `toggle` | `::track` `::thumb` `::label` |
+| `slider` | `::track` `::fill` `::thumb` |
+| `progress` | `::track` `::fill` |
+| `input` `textarea` | `::caret` `::selection` |
+| `spin` | `::up` `::down` `::caret` `::selection` |
+| `combo` | `::arrow` `::popup` |
+| `option` | `::mark` |
+| `scrollbar` | `::thumb` |
+| `menu` | `::popup` `::arrow` `::shortcut` |
+| `item` | `::shortcut` `::arrow` `::mark` |
+| `titlebar` | `::minimize` `::maximize` `::close` |
+| `dialog` | `::backdrop` `::title` `::close` `::body` |
+| `collapse` | `::header` `::arrow` `::body` |
+| `hsplit` `vsplit` `splitter` | `::handle` |
+| `tablecolumn` | `::arrow` `::handle` |
+| `treeitem` | `::indent` `::arrow` |
+
+표시와 화살표는 `mark-shape`로, 부분의 `color`로, 부분의 `padding` 안쪽에 그립니다.
+
+`listitem`, `tabbutton`, `tablerow`, `toast` 같은 다른 위젯은 일반 위젯이며 종류 이름으로 꾸밉니다.
 
 ## 값
 
@@ -54,6 +142,7 @@ CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
 | 색 | CSS 색 이름, `#rgb` `#rgba` `#rrggbb` `#rrggbbaa`, `rgb()` `rgba()` `hsl()` `hsla()`, `transparent` |
 | 그라데이션 | `linear-gradient(to right, red, blue)` |
 | 이미지 | `url(photo.png)` |
+| 색 키워드 | `currentcolor`는 글자 색, `accentcolor`는 `accent-color` |
 
 `padding`, `margin`, `gap`, `border-width`에는 `%`를 사용할 수 없습니다.
 
@@ -102,11 +191,16 @@ button { background: var(--main); }
 | `opacity` | `0`부터 `1`, 또는 `%` |
 | `object-fit` | `fill` `cover` `contain` `none` `scale-down` |
 | `object-position` | `background-position`과 같음 |
-| `accent-color` | 체크 표시, `slider`와 `progress`의 채워진 부분의 색 |
-| `scrollbar-color` | 손잡이 색, 바탕 색 순서 |
+| `accent-color` | 기본 스타일에서 `accentcolor`로 쓰는 강조색 |
+| `scrollbar-color` | 손잡이 색, 바탕 색 순서. `scrollbar`나 `scrollbar::thumb` 규칙이 없을 때 사용 |
+| `outline`과 `outline-width` `outline-color` `outline-style` `outline-offset` | 테두리 바깥의 선. 모양은 `solid` 또는 `none`. 간격은 음수도 됨 |
+| `mark-shape` | `none` `check` `dash` `dot` `cross` `triangle` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
+| `stroke-width` | `mark-shape` 선의 두께 |
+| `show-delay` | `tooltip`이 뜨기까지의 시간. 예: `500ms` |
+| `all` | `unset`, `initial`, `revert`는 앞에서 정한 모든 속성을 지움. 기본 스타일도 포함 |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |
 
-`slider`에서 `background`는 막대, `color`는 손잡이의 색입니다. 손잡이는 `height`보다 8px 큽니다.
+`slider`의 막대, 채워진 부분, 손잡이는 부분입니다. [부분](#부분)을 보세요.
 
 ## 글자 속성
 
@@ -152,8 +246,8 @@ button:hover { background: #1d4ed8; }
 |---|---|
 | 배치 | `grid`, `float`, `position: relative`, `position: fixed` |
 | 규칙 | `@media`, `@import`, `@keyframes`, 중첩 규칙 |
-| 선택자 | `::before`, `::after`, `:nth-child()`, `+`, `~`, `[attribute]` |
-| 효과 | `transform`, `filter`, 안쪽 그림자, `radial-gradient` |
+| 선택자 | `::before`, `::after`, [부분](#부분)에 없는 부분, `:nth-child()`, `+`, `~`, `[attribute]` |
+| 효과 | `transform`, `filter`, 안쪽 그림자, `radial-gradient`, `solid`가 아닌 `border-style` |
 | 글자 | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |
 | 값 | `calc()`, `rem`, `vw`, `vh` |
 

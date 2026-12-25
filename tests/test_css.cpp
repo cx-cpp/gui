@@ -162,7 +162,7 @@ static void testAbsoluteClicksOnTop() {
     e.type = EventType::MouseUp;
     ui.handle(e);
     CHECK(top == 1 && under == 0);
-    CHECK(ui.drawList().rects().size() == 2);
+    CHECK(ui.drawList().rects().size() == 4);
 }
 
 static void testDisplayNone() {
@@ -175,7 +175,7 @@ static void testDisplayNone() {
     ui.add(column(style("gone", input("a", a)), input("c", c), style("gone", label(n)), enabled(on, style("auto", button("x", nullptr)))));
     ui.setStyle(".gone{display:none} .auto:disabled{display:none}");
     ui.paint();
-    CHECK(ui.drawList().rects().size() == 3);
+    CHECK(ui.drawList().rects().size() == 4);
     n = 2;
     CHECK(!ui.needsRedraw());
     Event e;
@@ -192,7 +192,7 @@ static void testDisplayNone() {
     CHECK(ui.needsRedraw());
     ui.paint();
     CHECK(!ui.needsRedraw());
-    CHECK(ui.drawList().rects().size() == before - 1);
+    CHECK(ui.drawList().rects().size() == before - 2);
     on = true;
     CHECK(ui.needsRedraw());
     ui.paint();
@@ -248,16 +248,16 @@ static void testStates() {
 static void testScroll() {
     Page p(row(style("list", scroll(50, column(b(), b(), b(), b("wide")))), b("r")), "window{padding:0} row{height:100px} .list{flex:1; height:100%} .wide{width:100%}");
     RECT(p.at(0), 0, 0, 432, 100);
-    RECT(p.at(0)->children[0], 0, 0, 414, 136);
-    RECT(p.at(0)->children[0]->children[3], 0, 108, 414, 28);
+    RECT(p.at(0)->children[0], 0, 0, 419, 136);
+    RECT(p.at(0)->children[0]->children[3], 0, 108, 419, 28);
     Page q(column(b(), style("rest", scroll(5000, column(b(), b(), b(), b(), b(), b(), b(), b())))), "window{padding:0} column{height:200px} .rest > column{height:auto}");
     RECT(q.at(1), 0, 36, 160, 164);
 }
 
 static void testPageScrollsWithStyle() {
     Page p(column(b(), b("big")), "window{padding:0} .big{height:500px; align-self:stretch}", 300, 200);
-    RECT(p.root, 0, 0, 290, 536);
-    RECT(p.at(1), 0, 36, 290, 500);
+    RECT(p.root, 0, 0, 293, 536);
+    RECT(p.at(1), 0, 36, 293, 500);
 }
 
 static void testErrors() {

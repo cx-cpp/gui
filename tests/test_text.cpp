@@ -234,7 +234,7 @@ static void testUi(const std::string& latin) {
     ui.add(column(button("Hi", [&] { ++clicks; }), checkbox("Ok", flag)));
     ui.paint();
     CHECK(ui.drawList().texts().empty());
-    CHECK(ui.drawList().rects().size() == 2);
+    CHECK(ui.drawList().rects().size() == 4);
 
     ui.setFont(font, 16);
     CHECK(ui.needsRedraw());
@@ -244,16 +244,16 @@ static void testUi(const std::string& latin) {
     float ok = font.measure("Ok", 16);
     const auto& rects = ui.drawList().rects();
     const auto& texts = ui.drawList().texts();
-    CHECK(rects.size() == 2);
+    CHECK(rects.size() == 4);
     CHECK(texts.size() == 2);
     CHECK(near(rects[0].width, hi + 24) && near(rects[0].height, 28));
     CHECK(near(rects[0].x, 8) && near(rects[0].y, 8));
-    CHECK(near(rects[1].x, 12) && near(rects[1].y, 48));
+    CHECK(near(rects[2].x, 12) && near(rects[2].y, 50));
     CHECK(texts[0].text == "Hi" && texts[0].size == 16);
     CHECK(near(texts[0].x, 20) && near(texts[0].y, 14));
     CHECK(texts[1].text == "Ok");
-    CHECK(near(texts[1].x, 8 + 4 + 20 + 8) && near(texts[1].y, 44 + 6));
-    CHECK(ui.drawList().items().size() == 4);
+    CHECK(near(texts[1].x, 8 + 4 + 16 + 8) && near(texts[1].y, 44 + 6));
+    CHECK(ui.drawList().items().size() == 6);
 
     CHECK(!ui.needsRedraw());
     ui.handle(mouse(EventType::MouseDown, 20, 20));
