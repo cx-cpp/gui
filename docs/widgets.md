@@ -44,11 +44,15 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 ### Method chaining
 
 ```cpp
+bool changed = true;
 ui.add(
     row(
-        button("Save", [] {}).icon("save"),
-        button("Delete", [] {}).icon("trash").style("danger"),
-        button("Print", [] {})
+        button("Save")
+            .icon("save")
+            .enabled([&] { return changed; })
+            .onClick([&] { changed = false; }),
+        button("Delete").icon("trash").style("danger"),
+        button("Print")
             .icon("file")
             .enabled(false)
             .tooltip("Not available")
@@ -60,7 +64,11 @@ ui.add(
 |---|---|
 | `.icon(name or path)` | Adds an [icon](#icon) before the text of `button`, `item`, `tab`, `toggle`, `checkbox`, `radio` and `collapse`. Other widgets ignore it. |
 | `.style(names)` | Same as `style(names, widget)`. Each call adds names. |
-| `.enabled(bool&)`, `.enabled(bool)` | Same as `enabled(flag, widget)` and `enabled(value, widget)` |
+| `.enabled(bool&)`, `.enabled(bool)`, `.enabled(condition)` | Same as the [enabled](#enabled) forms |
+| `.onClick(callback)` | `button`, `item`: called on a click or a shortcut |
+| `.onChange(callback)` | Called after the user changes the value: `checkbox`, `check`, `radio`, `toggle`, `slider`, `spin`, `input`, `textarea`, `combo`, `list`, `table`, `tree`, `tabs` |
+| `.onSubmit(callback)` | `input`: called when Enter is pressed |
+| `.onOpen(callback)` | `list`, `table`, `tree`: called on a double click or Enter |
 | `.tooltip(text...)` | Same as `tooltip(text..., widget)` |
 | `.minSize(first, second)`, `.collapsible(...)` | Only for [hsplit and vsplit](#hsplit-and-vsplit) |
 
@@ -70,6 +78,7 @@ ui.add(
 | Result | Can be passed directly to `row`, `column`, `tabs`, `ui.add` and other functions without `std::move` |
 | Order | `.style()` after `.tooltip()` names the tooltip box, like `style()` around `tooltip()`. `.icon()` after `.tooltip()` still applies to the widget. |
 | Wrapping forms | `style(...)`, `enabled(...)`, `tooltip(...)` and `button(icon(...), ...)` give the same result |
+| Callbacks | A callback passed as the last argument runs first, then each chained callback in the order of the calls. A widget without the event ignores the method. |
 
 ### Keyboard focus
 
@@ -126,6 +135,7 @@ int count = 0;
 ui.add(
     row(
         button("Clicked ", count, " times", [&] { ++count; }),
+        button("Reset").onClick([&] { count = 0; }),
         button("Save", [] {}).icon("save"),
         button(icon("settings"), [] {})
     )
@@ -134,6 +144,7 @@ ui.add(
 
 | Signature | Description |
 |---|---|
+| `button(text...)` | Button without a callback. `.onClick()` adds one. |
 | `button(text..., callback)` | Calls the callback when clicked. The last argument is the callback. |
 | `button(text..., callback).icon(...)`, `button(icon(...), text..., callback)` | Shows an [icon](#icon) before the text |
 | `button(icon(...), callback)` | Shows only the icon |
@@ -238,13 +249,14 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 
 ```cpp
 std::string name;
-ui.add(input("Name", name, [&] { ui.toast("Hello, ", name); }));
+ui.add(input("Name", name).onSubmit([&] { ui.toast("Hello, ", name); }));
 ```
 
 | Signature | Description |
 |---|---|
 | `input(hint, std::string&)` | Single-line text input. The hint is shown while the text is empty. |
-| `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed |
+| `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed. Same as `.onSubmit(callback)`. |
+| `input(...).onChange(callback)` | Calls the callback after each edit |
 
 When Enter is pressed during Hangul IME composition, the composed character is inserted first and the callback is called once.
 
@@ -813,11 +825,16 @@ The entries are the same as in the [menu bar](#menu-bar): `item`, `check`, `item
 
 ```cpp
 bool agree = false;
+std::string notes;
 ui.add(
     column(
         checkbox("Agree", agree),
-        button("Send", [] {}).enabled(agree),
-        button("Print", [] {}).enabled(false)
+        textarea("Notes", notes),
+        button("Send").enabled(agree),
+        button("Clear")
+            .enabled([&] { return !notes.empty(); })
+            .onClick([&] { notes.clear(); }),
+        button("Print").enabled(false)
     )
 );
 ```
@@ -826,8 +843,11 @@ ui.add(
 |---|---|
 | `widget.enabled(bool&)`, `enabled(bool&, widget)` | Disables the widget and its descendants while the variable is `false` |
 | `widget.enabled(bool)`, `enabled(bool, widget)` | Fixes the state to the value. `false` disables the widget and its descendants. |
+| `widget.enabled(condition)`, `enabled(condition, widget)` | Disables the widget and its descendants while the condition returns `false`. The condition is a function that takes no arguments and returns `bool`. |
 
-A variable binds the state. A value such as `false`, `true` or `a && b` is read once when the widget is created, and later changes to `a` or `b` have no effect.
+A variable binds the state. A value such as `false`, `true` or `a && b` is read once when the widget is created, and later changes to `a` or `b` have no effect. A condition is called each time the window is drawn and each time input or a shortcut is handled, so it reflects later changes. Keep a condition short and free of side effects.
+
+Each `.enabled()` call replaces the previous one on the same widget.
 
 A disabled widget has the `:disabled` pseudo-class, receives no input and is skipped by Tab. A disabled menu `item` or `menu` also ignores its shortcut.
 
@@ -923,13 +943,13 @@ ui.setMenuBar(
     menuBar(
         menu(
             "File",
-            item("New", "Ctrl+N", [&] { opened.clear(); }),
+            item("New", "Ctrl+N").onClick([&] { opened.clear(); }),
             menu(
                 "Recent",
                 items(recent, [&](const std::string& path) { opened = path; })
             ),
             separator(),
-            item("Quit", [&] { ui.close(); })
+            item("Quit").onClick([&] { ui.close(); })
         ),
         menu("View", check("Dark", "Ctrl+D", dark))
     )
@@ -940,6 +960,7 @@ ui.setMenuBar(
 |---|---|
 | `menuBar(menus...)` | Menu bar for `setMenuBar` |
 | `menu(title, entries...)` | Menu, or a submenu inside a menu |
+| `item(text)`, `item(text, shortcut)` | Entry without a callback. `.onClick()` adds one. |
 | `item(text, callback)` | Entry that calls the callback |
 | `item(text, shortcut, callback)` | Entry with a shortcut |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries are aligned. |
