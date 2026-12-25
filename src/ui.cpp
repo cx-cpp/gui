@@ -218,6 +218,7 @@ private:
     NodePtr icon_;
     std::vector<LabelPart> parts_;
     std::function<void()> on_click_;
+    void addOnClick(std::function<void()> f) override { chain(on_click_, std::move(f)); }
     std::string shown_;
     std::string text_;
 };
@@ -534,6 +535,7 @@ private:
     std::function<void(double)> set_;
     double step_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     Part thumb_;
 };
 
@@ -660,7 +662,12 @@ public:
 
     bool checked() const override { return value_; }
 
-    void click() override { value_ = !value_; }
+    void click() override {
+        value_ = !value_;
+        if (on_change_) on_change_();
+    }
+
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
 
     bool changed() const override { return value_ != shown_; }
 
@@ -669,6 +676,7 @@ public:
 private:
     bool& value_;
     bool shown_;
+    std::function<void()> on_change_;
 };
 
 class Switch : public Toggle {
@@ -700,6 +708,7 @@ public:
 private:
     bool& value_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     bool shown_;
 };
 
@@ -1196,6 +1205,7 @@ private:
     int& value_;
     int number_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     bool shown_;
 };
 
@@ -1242,6 +1252,7 @@ private:
     int& value_;
     int number_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     bool shown_;
 };
 
@@ -1633,6 +1644,7 @@ private:
         NodePtr icon = source.takeIcon();
         auto button = std::make_unique<TabButton>(*this, count(), std::move(icon), source.takeParts(), source.takeClose(), source.dirtyFlag());
         button->enabled_flag = page->enabled_flag;
+        button->enabled_when = page->enabled_when;
         addChild(*bar_, std::move(button));
         children.push_back(std::move(page));
     }
@@ -1647,6 +1659,7 @@ private:
 
     int& value_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     TabSource source_;
     std::size_t built_size_ = 0;
     const void* built_data_ = nullptr;
@@ -2165,6 +2178,7 @@ private:
     std::string label_;
     Shortcut keys_;
     std::function<void()> on_click_;
+    void addOnClick(std::function<void()> f) override { chain(on_click_, std::move(f)); }
 };
 
 class CheckItem : public Entry {
@@ -2186,7 +2200,12 @@ public:
 
     bool clickable() const override { return true; }
 
-    void click() override { value_ = !value_; }
+    void click() override {
+        value_ = !value_;
+        if (on_change_) on_change_();
+    }
+
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
 
     bool changed() const override { return value_ != shown_; }
 
@@ -2197,6 +2216,7 @@ private:
     Shortcut keys_;
     bool& value_;
     bool shown_;
+    std::function<void()> on_change_;
 };
 
 class ItemList : public Entry {
@@ -2796,6 +2816,7 @@ private:
     std::vector<std::string> own_;
     std::vector<std::string>* list_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     std::vector<std::string> shown_list_;
     std::vector<NodePtr> spare_;
     Part arrow_;
@@ -3080,6 +3101,8 @@ private:
     int rows_;
     std::function<void()> on_change_;
     std::function<void()> on_open_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
+    void addOnOpen(std::function<void()> f) override { chain(on_open_, std::move(f)); }
     std::vector<std::string> shown_list_;
     std::vector<NodePtr> spare_;
     ScrollBar bar_;
@@ -3486,6 +3509,8 @@ private:
     int visible_;
     std::function<void()> on_change_;
     std::function<void()> on_open_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
+    void addOnOpen(std::function<void()> f) override { chain(on_open_, std::move(f)); }
     std::vector<TreeNode> shown_items_;
     std::vector<TreeNode> flat_from_;
     std::vector<Row> rows_;
@@ -4090,6 +4115,8 @@ private:
     int visible_;
     std::function<void()> on_change_;
     std::function<void()> on_open_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
+    void addOnOpen(std::function<void()> f) override { chain(on_open_, std::move(f)); }
     Rows shown_rows_;
     Rows sorted_from_;
     std::vector<int> order_;
@@ -4439,6 +4466,22 @@ public:
 
     void setClosable(std::function<void()> on_close) override {
         if (Node* child = widget()) child->setClosable(std::move(on_close));
+    }
+
+    void addOnClick(std::function<void()> f) override {
+        if (Node* child = widget()) child->addOnClick(std::move(f));
+    }
+
+    void addOnChange(std::function<void()> f) override {
+        if (Node* child = widget()) child->addOnChange(std::move(f));
+    }
+
+    void addOnSubmit(std::function<void()> f) override {
+        if (Node* child = widget()) child->addOnSubmit(std::move(f));
+    }
+
+    void addOnOpen(std::function<void()> f) override {
+        if (Node* child = widget()) child->addOnOpen(std::move(f));
     }
 
     void setDirty(bool* flag) override {
@@ -4957,6 +5000,26 @@ void Node::setClosable(std::function<void()>) {}
 
 void Node::setDirty(bool*) {}
 
+void Node::addOnClick(std::function<void()>) {}
+
+void Node::addOnChange(std::function<void()>) {}
+
+void Node::addOnSubmit(std::function<void()>) {}
+
+void Node::addOnOpen(std::function<void()>) {}
+
+void Node::chain(std::function<void()>& slot, std::function<void()> f) {
+    if (!f) return;
+    if (!slot) {
+        slot = std::move(f);
+        return;
+    }
+    slot = [first = std::move(slot), second = std::move(f)] {
+        first();
+        second();
+    };
+}
+
 void Node::closePopups() {
     for (const NodePtr& child : children) child->closePopups();
 }
@@ -5135,6 +5198,8 @@ NodePtr item(std::string label, std::string shortcut, std::function<void()> on_c
 
 NodePtr item(std::string label, std::function<void()> on_click) { return std::make_unique<Item>(nullptr, std::move(label), std::string(), std::move(on_click)); }
 
+NodePtr item(std::string label) { return std::make_unique<Item>(nullptr, std::move(label), std::string(), nullptr); }
+
 NodePtr item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click) {
     return std::make_unique<Item>(std::move(icon), std::move(label), std::move(shortcut), std::move(on_click));
 }
@@ -5188,6 +5253,26 @@ NodePtr&& NodePtr::enabled(bool&& value) && {
     return std::move(*this);
 }
 
+NodePtr&& NodePtr::onClick(std::function<void()> callback) && {
+    if (*this) (*this)->addOnClick(std::move(callback));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::onChange(std::function<void()> callback) && {
+    if (*this) (*this)->addOnChange(std::move(callback));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::onSubmit(std::function<void()> callback) && {
+    if (*this) (*this)->addOnSubmit(std::move(callback));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::onOpen(std::function<void()> callback) && {
+    if (*this) (*this)->addOnOpen(std::move(callback));
+    return std::move(*this);
+}
+
 NodePtr&& NodePtr::minSize(float first, float second) && {
     if (*this) (*this)->setPaneMin(first, second);
     return std::move(*this);
@@ -5214,7 +5299,9 @@ NodePtr&& NodePtr::dirty(bool& flag) && {
 }
 
 NodePtr enabled(bool& flag, NodePtr widget) {
-    if (widget) widget->enabled_flag = &flag;
+    if (!widget) return widget;
+    widget->enabled_flag = &flag;
+    widget->enabled_when = nullptr;
     return widget;
 }
 
@@ -5222,7 +5309,13 @@ NodePtr enabled(bool&& value, NodePtr widget) {
     if (!widget) return widget;
     widget->fixed_enabled = value;
     widget->enabled_flag = &widget->fixed_enabled;
+    widget->enabled_when = nullptr;
     return widget;
+}
+
+void detail::setEnabledWhen(Node& node, std::function<bool()> when) {
+    node.enabled_flag = nullptr;
+    node.enabled_when = std::move(when);
 }
 
 NodePtr style(const std::string& names, NodePtr widget) {

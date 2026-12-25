@@ -405,6 +405,7 @@ protected:
     View shown_;
     TextStyle style_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
     bool enter_waits_ = false;
     bool edited_ = false;
     std::size_t edits_ = 0;
@@ -482,6 +483,7 @@ public:
         view_.compose.clear();
         std::string line = singleLine(text);
         if (!line.empty()) replace(line, Edit::Type);
+        notify();
         if (std::exchange(enter_waits_, false)) on_enter_();
     }
 
@@ -498,7 +500,9 @@ public:
             if (!e.repeat) on_enter_();
             return true;
         }
-        return editKey(e, window);
+        bool used = editKey(e, window);
+        notify();
+        return used;
     }
 
 private:
@@ -533,6 +537,7 @@ private:
     float xOf(std::size_t pos) const { return rect.x + padding().left - scroll_ + textWidth(style_, value_.substr(0, pos)); }
 
     std::function<void()> on_enter_;
+    void addOnSubmit(std::function<void()> f) override { chain(on_enter_, std::move(f)); }
     float scroll_ = 0;
 };
 
@@ -1061,6 +1066,8 @@ private:
     double step_;
     bool integral_;
     std::function<void()> on_change_;
+    void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
+    void addOnSubmit(std::function<void()>) override {}
     double last_ = 0;
     SpinButton up_;
     SpinButton down_;
