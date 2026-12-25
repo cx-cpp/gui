@@ -55,7 +55,16 @@ struct TextStyle {
 
 class Node;
 class Motion;
-using NodePtr = std::unique_ptr<Node>;
+class NodePtr : public std::unique_ptr<Node> {
+public:
+    using std::unique_ptr<Node>::unique_ptr;
+
+    NodePtr&& icon(const std::string& source) &&;
+    NodePtr&& style(const std::string& names) &&;
+    NodePtr&& enabled(bool& flag) &&;
+    template <class... Parts>
+    NodePtr&& tooltip(Parts&&... parts) &&;
+};
 
 class Node {
 public:
@@ -156,6 +165,7 @@ public:
     virtual bool overlayContains(float x, float y) const;
     virtual bool hasOpenPopup() const;
     virtual void closePopups();
+    virtual void setIcon(NodePtr icon);
 };
 
 class StyleSheet;
@@ -383,6 +393,15 @@ NodePtr tooltip(Args&&... args) {
     list.reserve(count);
     [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
     return makeTooltip(std::move(list), std::move(std::get<count>(all)));
+}
+
+template <class... Parts>
+NodePtr&& NodePtr::tooltip(Parts&&... parts) && {
+    std::vector<LabelPart> list;
+    list.reserve(sizeof...(parts));
+    (list.push_back(labelPart(std::forward<Parts>(parts))), ...);
+    *this = makeTooltip(std::move(list), std::move(*this));
+    return std::move(*this);
 }
 
 NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open);

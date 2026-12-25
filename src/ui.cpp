@@ -143,6 +143,11 @@ void paintIconText(const Node& owner, Node* icon, DrawList& list, const TextStyl
     if (tw > 0) drawText(list, style, left + iw + gap, textTop(owner, style), text, textColor(style, owner.disabled));
 }
 
+void swapPart(std::vector<Node*>& parts, Node* old, Node* now) {
+    parts.erase(std::remove(parts.begin(), parts.end(), old), parts.end());
+    if (now) parts.push_back(now);
+}
+
 Color shaded(const Node& node, Color c) {
     if (!node.shades() || node.look.background_state || node.disabled || c.a == 0) return c;
     return node.pressed ? pressShade(c) : node.hovered || node.open ? hoverShade(c) : c;
@@ -155,8 +160,11 @@ std::optional<Color> surfaceOf(const std::optional<Color>& color, const Gradient
 
 class Button : public Node {
 public:
-    Button(NodePtr icon, std::vector<LabelPart> words, std::function<void()> on_click) : icon_(std::move(icon)), parts_(std::move(words)), on_click_(std::move(on_click)), shown_(text()) {
-        if (icon_) parts = {icon_.get()};
+    Button(NodePtr icon, std::vector<LabelPart> words, std::function<void()> on_click) : parts_(std::move(words)), on_click_(std::move(on_click)), shown_(text()) { setIcon(std::move(icon)); }
+
+    void setIcon(NodePtr icon) override {
+        swapPart(parts, icon_.get(), icon.get());
+        icon_ = std::move(icon);
     }
 
     void measure(const TextStyle& style) override {
@@ -542,9 +550,9 @@ public:
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kBoxMargin, kTextPadY, kBoxMargin}; }
 
-    void setIcon(NodePtr icon) {
+    void setIcon(NodePtr icon) override {
+        swapPart(parts, icon_.get(), icon.get());
         icon_ = std::move(icon);
-        if (icon_) parts.push_back(icon_.get());
     }
 
     void measure(const TextStyle& style) override {
@@ -701,6 +709,11 @@ public:
         if (icon_) parts.push_back(icon_.get());
         shown_open_ = *open_;
         shown_title_ = titleText();
+    }
+
+    void setIcon(NodePtr icon) override {
+        swapPart(parts, icon_.get(), icon.get());
+        icon_ = std::move(icon);
     }
 
     const char* type() const override { return "collapse"; }
@@ -1143,6 +1156,8 @@ public:
     std::vector<LabelPart> takeParts() { return std::move(parts_); }
 
     NodePtr takeIcon() { return std::move(icon_); }
+
+    void setIcon(NodePtr icon) override { icon_ = std::move(icon); }
 
 private:
     NodePtr icon_;
@@ -1789,8 +1804,12 @@ public:
         shortcut_.text = std::move(shortcut);
         parts = {&shortcut_};
         right_ = &shortcut_;
+        setIcon(std::move(icon));
+    }
+
+    void setIcon(NodePtr icon) override {
+        swapPart(parts, icon_.get(), icon.get());
         icon_ = std::move(icon);
-        if (icon_) parts.push_back(icon_.get());
     }
 
     void measure(const TextStyle& style) override { measureRow(style, label_); }
@@ -4074,6 +4093,10 @@ public:
 
     Node* widget() const { return children.empty() ? nullptr : children.front().get(); }
 
+    void setIcon(NodePtr icon) override {
+        if (Node* child = widget()) child->setIcon(std::move(icon));
+    }
+
     bool stretches() const override { return widget() && widget()->stretches(); }
 
     bool shrinks(bool vertical) const override { return widget() && widget()->shrinks(vertical); }
@@ -4570,6 +4593,8 @@ bool Node::hasOpenPopup() const {
     return false;
 }
 
+void Node::setIcon(NodePtr) {}
+
 void Node::closePopups() {
     for (const NodePtr& child : children) child->closePopups();
 }
@@ -4763,6 +4788,21 @@ NodePtr check(std::string label, std::string shortcut, bool& value) {
 
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click) {
     return std::make_unique<ItemList>(list, std::move(on_click));
+}
+
+NodePtr&& NodePtr::icon(const std::string& source) && {
+    if (*this) (*this)->setIcon(cx::gui::icon(source));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::style(const std::string& names) && {
+    *this = cx::gui::style(names, std::move(*this));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::enabled(bool& flag) && {
+    *this = cx::gui::enabled(flag, std::move(*this));
+    return std::move(*this);
 }
 
 NodePtr enabled(bool& flag, NodePtr widget) {
