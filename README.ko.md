@@ -2,82 +2,83 @@
 
 [English](README.md) | 한국어
 
-`gui`(`cx::gui`)는 위젯으로 데스크톱 창을 만드는 C++20 라이브러리입니다.
+`gui`(`cx::gui`)는 위젯으로 데스크톱 애플리케이션을 만드는 C++20 라이브러리입니다.
 
-위젯은 한 번만 선언하며 이후 변수와 연결된 상태를 유지하므로, 화면과 프로그램 사이에서 값을 옮기는 코드가 필요 없습니다.
-화면에 바뀐 것이 있을 때만 창을 다시 그리고, 아무 일도 없으면 프로그램은 대기합니다.
-모양은 CSS 문법으로 작성합니다. 밝은 기본 스타일이 먼저 적용되고, 직접 쓴 CSS가 그 위를 덮어씁니다.
+위젯은 한 번 선언하면 프로그램 변수에 바인딩됩니다. 위젯은 바인딩된 변수의 현재 값을 표시하고 사용자 입력을 변수에 기록하므로, UI와 프로그램 사이에서 값을 복사하는 코드가 필요하지 않습니다.
+
+스타일은 CSS 문법으로 작성합니다. 라이브러리의 기본 밝은 스타일이 먼저 적용되고, 애플리케이션 CSS가 이를 덮어씁니다.
 
 ![음악 플레이어 예제](docs/images/player.png)
 
-이 창의 코드는 [예제](docs/examples.ko.md#플레이어)에 있습니다.
+이 창의 소스 코드는 [예제](docs/examples.ko.md#플레이어)에 있습니다.
 
 - [주요 기능](#주요-기능)
 - [요구 사항](#요구-사항)
-- [설치와 빌드](#설치와-빌드)
+- [설치 및 빌드](#설치-및-빌드)
 - [사용 방법](#사용-방법)
-- [프로젝트 구조](#프로젝트-구조)
 - [API 문서](#api-문서)
+- [프로젝트 구조](#프로젝트-구조)
 - [테스트](#테스트)
 - [문제 해결](#문제-해결)
 - [기여](#기여)
-- [버전과 호환성](#버전과-호환성)
+- [버전 및 호환성](#버전-및-호환성)
 - [라이선스](#라이선스)
 
 ## 주요 기능
 
 | 기능 | 범위 |
 |---|---|
-| 글자 | `label`, `pick`, 줄바꿈, 줄임표, 굵은 글씨 |
+| 텍스트 | `label`, `pick`, 자동 줄 바꿈, 말줄임표, 굵은 글꼴 |
 | 버튼과 선택 | `button`, `checkbox`, `radio`, `toggle` |
-| 글자 입력 | `input`(한 줄), `textarea`(여러 줄), 안내 글자, 선택, 클립보드, 한글 조합 |
+| 텍스트 입력 | `input`(한 줄), `textarea`(여러 줄), 안내 문구(placeholder), 선택, 클립보드, 한글 IME 조합 |
 | 숫자 | `spin`, `slider`, `progress` |
-| 목록 | `combo`, `list`, `table`(정렬, 열 너비 조절), `tree`(펼치고 접는 줄) |
-| 담는 위젯 | `column`, `row`, `scroll`, `hsplit`과 `vsplit`(최소 크기, 접히는 칸), `collapse`, `tabs` |
-| 위에 뜨는 위젯 | `dialog`(모달), `tooltip`, `contextmenu`, 알림 |
-| 창의 부분 | 시스템 타이틀바 또는 위젯으로 만든 타이틀바, 하위 메뉴와 단축키가 있는 메뉴바, 상태 줄 |
-| 키보드 | Tab과 Shift+Tab 포커스, 방향키, Enter, Space, Esc, 메뉴 키 |
-| 위젯 만들기 | 위젯 함수는 `NodePtr`를 돌려줌. 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 이어 붙일 수 있음 |
-| 배치 | CSS flexbox 속성을 사용하는 행과 열 |
-| 스타일 | CSS 선택자, 상태, 위젯 부분(`checkbox::box`), 변수, 그라데이션, 그림자, 전환 효과, 외곽선 |
-| 스타일 파일 | `@import`로 CSS를 여러 파일로 나눔. 경로는 import를 쓴 파일 기준 |
-| 실시간 스타일 | 프로그램 실행 중에 CSS 파일과 import한 파일을 전부 다시 읽음 |
-| 아이콘 | 글자 색으로 칠하는 기본 SVG 아이콘 44개, 직접 만든 SVG나 PNG 파일, 버튼·메뉴·탭·토글·구역 앞의 아이콘 |
+| 목록 | `combo`, `list`, `table`(정렬, 열 너비 조절), `tree`(펼침과 접기) |
+| 컨테이너 | `column`, `row`, `scroll`, `hsplit`과 `vsplit`(최소 크기, 패널 접기), `collapse`, `tabs` |
+| 오버레이 | `dialog`(모달), `tooltip`, `contextmenu`, 토스트 알림 |
+| 창 구성 요소 | 시스템 제목 표시줄 또는 위젯으로 만든 제목 표시줄, 하위 메뉴와 단축키를 지원하는 메뉴 표시줄, 상태 표시줄 |
+| 키보드 | Tab·Shift+Tab 포커스 이동, 방향키, Enter, Space, Esc, 메뉴 키 |
+| 메서드 체이닝 | 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()` 사용 |
+| 레이아웃 | CSS flexbox 속성을 사용하는 행과 열 |
+| 스타일 | CSS 선택자, 의사 클래스, 의사 요소(`checkbox::box`), 변수, 그라데이션, 그림자, 전환 효과, 외곽선 |
+| 스타일 파일 | 가져오는 파일 기준의 상대 경로를 쓰는 `@import`, 실행 중 가져온 파일까지 다시 읽기 |
+| 아이콘 | 글자색으로 그리는 기본 SVG 아이콘 44개, SVG·PNG 파일, 버튼·메뉴·탭·토글·접기 섹션의 아이콘 |
 | 이미지 | PNG, JPEG |
-| 파일 | 파일 읽기와 쓰기, 시스템의 열기·저장·폴더 선택 창 |
+| 파일 | 파일 읽기와 쓰기, 시스템 열기·저장·폴더 선택 대화 상자 |
 
-이 표의 기능은 모두 구현되어 있고 자동 테스트가 있습니다. 시스템 파일 창은 창을 열 수 없는 경우만 테스트합니다. 실험적 기능은 없습니다.
-지원하지 않는 기능은 [제한 사항](docs/usage.ko.md#제한-사항)에 있습니다.
+이 표의 모든 기능에는 자동 테스트가 있습니다. 시스템 파일 대화 상자는 대화 상자를 열 수 없는 경우만 테스트합니다. 실험적 기능은 없습니다.
+
+지원하지 않는 기능은 [제한 사항](docs/usage.ko.md#제한-사항)에 정리되어 있습니다.
 
 ## 요구 사항
 
-| 항목 | 조건 |
+| 항목 | 요구 사항 |
 |---|---|
 | 언어 | C++20 |
-| 빌드 도구 | CMake 3.21 이상 |
+| 빌드 시스템 | CMake 3.21 이상 |
 | Git | 빌드 중 SDL3를 내려받을 때 필요 |
-| SDL3 | 설치된 것을 사용하거나 3.4.8을 내려받아 빌드. 정적으로 링크 |
-| 폰트 | 시작할 때 시스템 폰트를 불러옴. `setFont`로 `.ttf`나 `.ttc` 파일을 지정할 수 있음 |
+| SDL3 | 설치된 SDL3를 사용하거나 3.4.8을 내려받아 빌드합니다. 정적으로 링크합니다. |
+| 글꼴 | 시작할 때 시스템 글꼴을 불러옵니다. `setFont`로 `.ttf` 또는 `.ttc` 파일을 지정할 수 있습니다. |
 
 | 플랫폼 | 컴파일러 | 상태 |
 |---|---|---|
-| Windows | MinGW-w64 GCC 15.2 (MSYS2 ucrt64) | 빌드와 실행을 직접 확인. 자동 테스트는 실행하지 않음 |
-| Linux (Ubuntu 24.04) | GCC 13.3, Clang 18.1 | 자동 테스트 통과. AddressSanitizer로도 통과 |
-| Windows | Visual Studio | 확인하지 않음 |
-| macOS | Apple Clang | 확인하지 않음 |
+| Windows | MinGW-w64 GCC 15.2 (MSYS2 ucrt64) | 빌드와 실행을 직접 확인했습니다. 자동 테스트는 실행하지 않았습니다. |
+| Linux (Ubuntu 24.04) | GCC 13.3, Clang 18.1 | 자동 테스트 통과, AddressSanitizer 포함 |
+| Windows | Visual Studio | 테스트하지 않음 |
+| macOS | Apple Clang | 테스트하지 않음 |
 
 Linux에서 SDL3를 빌드하려면 [X11 또는 Wayland 개발 패키지](https://wiki.libsdl.org/SDL3/README-linux)가 필요합니다.
-Linux의 파일 창은 실행할 때 `xdg-desktop-portal`이나 `zenity`가 필요합니다.
 
-## 설치와 빌드
+Linux의 파일 대화 상자는 런타임에 `xdg-desktop-portal` 또는 `zenity`가 필요합니다.
 
-### 새 프로젝트 시작
+## 설치 및 빌드
+
+### 템플릿으로 새 프로젝트 만들기
 
 [gui-template](https://github.com/cx-cpp/gui-template)은 바로 빌드할 수 있는 프로젝트입니다.
 
-Windows (MinGW, PowerShell):
+Windows, MinGW (PowerShell):
 
-```
+```powershell
 git clone --depth 1 https://github.com/cx-cpp/gui-template myapp
 cd myapp
 cmake -S . -B build -G "MinGW Makefiles"
@@ -87,7 +88,7 @@ cmake --build build
 
 Linux:
 
-```
+```bash
 git clone --depth 1 https://github.com/cx-cpp/gui-template myapp
 cd myapp
 cmake -S . -B build
@@ -95,9 +96,9 @@ cmake --build build
 ./build/myapp
 ```
 
-첫 빌드에서는 SDL3도 함께 컴파일하므로 몇 분이 걸립니다.
+첫 빌드에서는 SDL3도 함께 컴파일합니다.
 
-### 기존 프로젝트에 추가
+### 기존 CMake 프로젝트
 
 ```cmake
 include(FetchContent)
@@ -109,20 +110,19 @@ FetchContent_MakeAvailable(gui)
 target_link_libraries(myapp PRIVATE cx::gui)
 ```
 
-| 옵션 | 기본값 | 효과 |
+| 옵션 | 기본값 | 동작 |
 |---|---|---|
-| `CX_GUI_FETCH_SDL` | `ON` | SDL3가 설치되어 있지 않으면 내려받음 |
-| `CX_GUI_BUILD_EXAMPLES` | 이 저장소에서만 `ON` | 예제를 빌드 |
-| `CX_GUI_BUILD_TESTS` | 이 저장소에서만 `ON` | 테스트를 빌드 |
+| `CX_GUI_FETCH_SDL` | `ON` | SDL3가 설치되어 있지 않으면 내려받습니다 |
+| `CX_GUI_BUILD_EXAMPLES` | 이 저장소가 최상위 프로젝트일 때만 `ON` | 예제를 빌드합니다 |
+| `CX_GUI_BUILD_TESTS` | 이 저장소가 최상위 프로젝트일 때만 `ON` | 테스트를 빌드합니다 |
 
-빌드하면 빌드 폴더 안에 정적 라이브러리 `cx_gui`와 별칭 `cx::gui`가 만들어집니다.
-설치 단계는 없고 시스템 폴더에 아무것도 복사하지 않습니다. 위처럼 같은 CMake 빌드에서 링크합니다.
+빌드 폴더에 별칭 `cx::gui`를 가진 정적 라이브러리 `cx_gui`가 만들어집니다. 별도의 설치 단계는 없으며 시스템 폴더에 파일을 복사하지 않습니다.
 
-### stoke로 추가
+### stoke
 
-[stoke](https://github.com/dvdsvds/stoke)는 CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 합니다.
+[stoke](https://github.com/dvdsvds/stoke)는 CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 수행하는 도구입니다.
 
-```
+```bash
 stoke init myapp
 cd myapp
 stoke add cx-cpp/gui@main --target cx_gui
@@ -130,19 +130,20 @@ stoke build
 stoke run
 ```
 
-stoke 설치, 커밋 고정, 첫 `main.cpp`, `assets` 폴더는 [stoke](docs/usage.ko.md#stoke)에 있습니다.
+stoke 설치, 커밋 고정, 첫 `main.cpp`, `assets` 폴더는 [사용 가이드](docs/usage.ko.md#stoke)에서 설명합니다.
 
 ### 이 저장소 빌드
 
-```
+```bash
 git clone https://github.com/cx-cpp/gui
 cd gui
 cmake -S . -B build
 cmake --build build
 ```
 
-Windows에서 MinGW를 사용하면 첫 번째 `cmake` 명령에 `-G "MinGW Makefiles"`를 추가합니다.
-예제는 `build/cx_gui_example_window`와, `build/examples/<이름>/` 안의 `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo`로 빌드되며, 옆에 `assets` 폴더가 복사됩니다.
+Windows에서 MinGW를 사용할 때는 첫 번째 `cmake` 명령에 `-G "MinGW Makefiles"`를 추가합니다.
+
+예제는 `build/cx_gui_example_window`와 `build/examples/<이름>/`의 `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo`로 빌드되며, 각 실행 파일 옆에 `assets` 폴더가 복사됩니다.
 
 ## 사용 방법
 
@@ -158,89 +159,102 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus"), button("Quit", [&] { ui.close(); })));
+    ui.add(
+        column(
+            label("Count: ", count),
+            button("Add", [&] { ++count; }).icon("plus"),
+            button("Quit", [&] { ui.close(); })
+        )
+    );
     ui.run();
 }
 ```
 
+카운터를 표시하는 예제입니다. 레이블은 `count`에 바인딩되어 있고, 첫 번째 버튼이 값을 1씩 늘립니다.
+
 | 단계 | 코드 | 역할 |
 |---|---|---|
-| 초기화 | `Window`, `Renderer` | 창과 그리기 영역을 엶. `ok()`로 확인하고, 원인은 `error()`에 있음 |
-| 설정 | `Ui ui(window, renderer)`, `ui.add(...)` | 위젯 트리를 만듦. 위젯은 변수의 참조를 보관함 |
-| 스타일 | `ui.loadStyle("assets/style.css")` | 선택 사항. 밝은 기본 스타일을 덮어씀 |
-| 실행 | `ui.run()` | 이벤트를 처리하고, 위젯 함수를 실행하고, 바뀐 것이 있으면 다시 그림 |
-| 종료 | `ui.close()` 또는 창 닫기 | `run()`이 반환되고, 객체가 만든 순서의 반대로 정리됨 |
+| 초기화 | `Window`, `Renderer` | 창과 그리기 표면을 만듭니다. 성공 여부는 `ok()`, 실패 원인은 `error()`로 확인합니다. |
+| 구성 | `Ui ui(window, renderer)`, `ui.add(...)` | 위젯을 추가합니다. 위젯은 바인딩된 변수의 참조를 보관합니다. |
+| 스타일 | `ui.loadStyle("assets/style.css")` | 선택 사항입니다. 기본 스타일을 덮어씁니다. |
+| 실행 | `ui.run()` | 창이 닫히거나 `ui.close()`가 호출될 때까지 이벤트를 처리합니다 |
+| 종료 | `main` 끝 | 객체가 선언의 역순으로 소멸합니다 |
 
-설정, 타이틀바, 폰트, 파일, 타이머, 스레드는 [사용 방법](docs/usage.ko.md)에 있습니다.
-
-## 프로젝트 구조
-
-| 경로 | 내용 |
-|---|---|
-| `include/cx/gui/` | 공개 API. 프로그램에 필요한 것은 `ui.hpp` 하나로 모두 포함됨 |
-| `src/` | 내부 구현. API가 아님 |
-| `assets/icons/` | 기본 아이콘 SVG 파일. 빌드할 때 라이브러리 안에 들어감 |
-| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h`, `nanosvgrast.h` |
-| `tests/` | 자동 테스트. 분야마다 프로그램 하나 |
-| `examples/` | 예제 프로그램과 각각의 `assets` 폴더 |
-| `docs/` | 문서와 화면 사진 |
-
-파일 하나하나는 [기여 방법](CONTRIBUTING.ko.md#프로젝트-구조)에 있습니다.
+프로그램 구조, 글꼴, 파일 경로, 타이머, 스레드는 [사용 가이드](docs/usage.ko.md)에서 설명합니다.
 
 ## API 문서
 
 | 문서 | 내용 |
 |---|---|
-| [위젯](docs/widgets.ko.md) | 모든 위젯과 `Ui` 함수: 인자, 반환값, 소유권, 키보드, CSS 부분과 상태 |
-| [사용 방법](docs/usage.ko.md) | 프로그램 흐름, 창 옵션, 배치, 폰트, 파일, 타이머, 스레드, 플랫폼별 차이, 문제 해결, 제한 사항 |
-| [스타일](docs/style.ko.md) | 선택자, 상태, 부분, 속성, 값, 파일 나누기, 기본 스타일 |
-| [예제](docs/examples.ko.md) | 전체 코드와 화면 사진이 있는 프로그램 |
-| [변경 사항](CHANGES.ko.md) | 변경 내용과 코드를 옮기는 방법 |
+| [위젯](docs/widgets.ko.md) | 위젯 함수와 `Ui` 함수: 시그니처, 매개변수, 소유권, 콜백, 키보드 동작 |
+| [스타일](docs/style.ko.md) | CSS: 불러오기, 기본 스타일, 선택자, 의사 클래스, 의사 요소, 속성, `@import`, 위젯별 레퍼런스 |
+| [사용 가이드](docs/usage.ko.md) | 프로젝트 설정, 프로그램 구조, 글꼴, 파일 경로, 타이머, 수명과 스레드, 플랫폼별 차이, 문제 해결, 제한 사항 |
+| [예제](docs/examples.ko.md) | 소스 코드와 스크린샷을 포함한 전체 프로그램 |
+| [변경 이력](CHANGES.ko.md) | 변경 사항과 코드 이전 방법 |
+
+## 프로젝트 구조
+
+| 경로 | 내용 |
+|---|---|
+| `include/cx/gui/` | 공개 헤더입니다. `ui.hpp`가 프로그램에 필요한 헤더를 모두 포함합니다. |
+| `src/` | 구현입니다. API에 포함되지 않습니다. |
+| `assets/icons/` | 라이브러리에 컴파일되는 기본 SVG 아이콘 |
+| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h`, `nanosvgrast.h` |
+| `tests/` | 영역별로 하나씩 있는 자동 테스트 프로그램 |
+| `examples/` | 예제 프로그램과 각 `assets` 폴더 |
+| `docs/` | 문서와 스크린샷 |
+
+소스 파일별 역할은 [기여 가이드](CONTRIBUTING.ko.md#프로젝트-구조)에 있습니다.
 
 ## 테스트
 
-```
+```bash
 cmake -S . -B build
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
 
-테스트는 SDL의 `dummy` 비디오 드라이버와 `software` 렌더러로 창을 열기 때문에 화면이 필요 없습니다.
-기능 테스트만 있습니다. 성능 테스트와 벤치마크 결과는 없습니다.
+테스트는 SDL3의 `dummy` 비디오 드라이버와 `software` 렌더러를 사용하므로 디스플레이가 필요하지 않습니다.
 
-글자를 재는 테스트는 DejaVu Sans 폰트(Ubuntu에서는 `fonts-dejavu-core`)가 필요합니다. 폰트가 없으면 실패가 아니라 건너뜀으로 보고됩니다.
-AddressSanitizer로 테스트하는 방법은 [기여 방법](CONTRIBUTING.ko.md#빌드와-테스트)에 있습니다.
+기능 테스트만 있으며 성능 테스트와 벤치마크 결과는 없습니다.
+
+텍스트를 측정하는 테스트에는 DejaVu Sans 글꼴(Ubuntu의 `fonts-dejavu-core`)이 필요합니다. 글꼴이 없으면 해당 테스트는 건너뛴 것으로 보고됩니다.
+
+AddressSanitizer를 사용한 테스트는 [기여 가이드](CONTRIBUTING.ko.md#빌드와-테스트)에서 설명합니다.
 
 ## 문제 해결
 
-| 문제 | 원인과 해결 |
+| 문제 | 원인과 해결 방법 |
 |---|---|
-| `SDL3 was not found` | `CX_GUI_FETCH_SDL`이 `OFF`이고 SDL3가 설치되어 있지 않음. 옵션을 켜거나 SDL3를 설치 |
-| Linux에서 SDL3가 빌드되지 않음 | X11이나 Wayland 개발 패키지가 없음 |
-| `window.ok()`가 `false` | `window.error()`를 읽음. 화면이 없는 경우가 많음 |
-| Linux에서 파일 창이 빈 값을 반환 | `xdg-desktop-portal`이나 `zenity`가 설치되어 있지 않음 |
-| 스타일이 적용되지 않음 | `loadStyle`이 `false`를 반환함. `ui.styleError()`를 읽음 |
+| `SDL3 was not found` | `CX_GUI_FETCH_SDL`이 `OFF`이고 SDL3가 설치되어 있지 않습니다. 옵션을 `ON`으로 바꾸거나 SDL3를 설치합니다. |
+| Linux에서 SDL3 빌드 실패 | X11 또는 Wayland 개발 패키지가 없습니다 |
+| `window.ok()`가 `false` 반환 | `window.error()`를 확인합니다. 디스플레이가 없는 경우가 많습니다. |
+| Linux에서 파일 대화 상자가 빈 값 반환 | `xdg-desktop-portal` 또는 `zenity`가 설치되어 있지 않습니다 |
+| 스타일이 적용되지 않음 | `loadStyle`이 `false`를 반환했습니다. `ui.styleError()`를 확인합니다. |
+| VS Code가 `button` 등 일부 함수에 "identifier is undefined"를 표시하지만 빌드는 됨 | IntelliSense가 코드를 C++17로 해석해 `requires`가 있는 선언을 무시합니다. VS Code에서 프로젝트 폴더를 열거나, 프로젝트의 `compile_commands.json`을 사용하는 C/C++ 구성을 선택하거나, `.vscode/c_cpp_properties.json`에 `"cppStandard": "c++20"`을 지정합니다. |
 
-다른 빌드·실행 문제와 전체 제한 사항은 [문제 해결](docs/usage.ko.md#문제-해결)과 [제한 사항](docs/usage.ko.md#제한-사항)에 있습니다.
-문제를 알릴 때는 운영체제, 컴파일러와 그 버전, CMake 버전, 이 라이브러리의 커밋을 함께 적습니다.
+그 밖의 빌드 오류, 런타임 오류, 전체 제한 사항은 [문제 해결](docs/usage.ko.md#문제-해결)과 [제한 사항](docs/usage.ko.md#제한-사항)에 있습니다.
+
+문제를 보고할 때는 운영체제, 컴파일러와 버전, CMake 버전, 이 라이브러리의 커밋을 함께 적습니다.
 
 ## 기여
 
-[기여 방법](CONTRIBUTING.ko.md)에 개발 환경, 코드 규칙, 브랜치, 커밋, Pull Request, 버그 제보와 기능 제안 방법이 있습니다.
+[기여 가이드](CONTRIBUTING.ko.md)는 개발 환경, 코드 스타일, 브랜치, 커밋, Pull Request, 버그 보고와 기능 제안 방법을 설명합니다.
 
-## 버전과 호환성
+## 버전 및 호환성
 
-아직 번호가 붙은 릴리스가 없습니다. `main`의 커밋 사이에 API가 바뀔 수 있고, 기존 코드가 동작하지 않게 바뀔 수도 있습니다.
-호환되지 않는 변경과 코드를 옮기는 방법은 [변경 사항](CHANGES.ko.md)에 적습니다.
+아직 번호가 붙은 릴리스가 없습니다. `main`의 커밋 사이에서 API가 바뀔 수 있으며, 기존 코드와 호환되지 않는 변경도 포함될 수 있습니다.
 
-같은 결과로 다시 빌드하려면 `GIT_TAG`에 `main` 대신 커밋 해시를 지정합니다.
+호환되지 않는 변경과 코드 이전 방법은 [변경 이력](CHANGES.ko.md)에 기록합니다.
+
+빌드를 재현하려면 `GIT_TAG`에 `main` 대신 커밋 해시를 지정합니다.
 
 ## 라이선스
 
-이 프로젝트는 [MIT 라이선스](LICENSE)를 사용합니다.
+이 프로젝트는 [MIT 라이선스](LICENSE)를 따릅니다.
 
 | 의존성 | 라이선스 | 위치 |
 |---|---|---|
-| [SDL3](https://github.com/libsdl-org/SDL) | zlib | 빌드 중에 내려받음. 이 저장소에는 없음 |
-| [stb_truetype, stb_image](https://github.com/nothings/stb) | 퍼블릭 도메인 또는 MIT | `third_party/`. 각 파일 끝에 라이선스 전문이 있음 |
-| [nanosvg, nanosvgrast](https://github.com/memononen/nanosvg) | zlib | `third_party/`. 각 파일 처음에 라이선스 전문이 있음 |
+| [SDL3](https://github.com/libsdl-org/SDL) | zlib | 빌드 중 내려받으며 저장소에 포함되지 않음 |
+| [stb_truetype, stb_image](https://github.com/nothings/stb) | 퍼블릭 도메인 또는 MIT | `third_party/`, 각 파일 끝에 라이선스 전문 |
+| [nanosvg, nanosvgrast](https://github.com/memononen/nanosvg) | zlib | `third_party/`, 각 파일 앞에 라이선스 전문 |

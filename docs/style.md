@@ -2,44 +2,72 @@
 
 English | [한국어](style.ko.md)
 
-The style uses CSS syntax for the widgets of this library. It is not a web page.
+Reference for styling widgets with CSS. The syntax follows CSS, but only the selectors, properties and values listed here are supported.
 
+- [Loading a style](#loading-a-style)
 - [Built-in style](#built-in-style)
 - [Selectors](#selectors)
-- [Parts](#parts)
+- [Pseudo-classes](#pseudo-classes)
+- [Pseudo-elements](#pseudo-elements)
 - [Values](#values)
 - [Variables](#variables)
-- [Splitting into files](#splitting-into-files)
+- [@import](#import)
 - [Layout properties](#layout-properties)
-- [Look properties](#look-properties)
+- [Box properties](#box-properties)
 - [Text properties](#text-properties)
 - [Transitions](#transitions)
-- [Differences from the web](#differences-from-the-web)
+- [Widget reference](#widget-reference)
+- [Differences from web CSS](#differences-from-web-css)
 - [Unsupported CSS](#unsupported-css)
+
+## Loading a style
+
+```cpp
+if (!ui.watchStyle("assets/style.css")) {
+    std::printf("%s\n", ui.styleError().c_str());
+}
+```
+
+| Function | Description |
+|---|---|
+| `bool setStyle(const std::string& css)` | Applies CSS text |
+| `bool loadStyle(const std::string& path)` | Reads a CSS file once |
+| `bool watchStyle(const std::string& path)` | Reads the file and reloads it whenever the file or a file it imports is saved. The files are checked about every 500 ms. |
+| `const std::string& styleError() const` | Errors of the last call, one per line, with line numbers |
+
+The three loading functions return `false` when the CSS has an error. Rules without errors are still applied. Each call replaces the previous style.
+
+A relative path in `url()` is searched in the folder of the CSS file, then in the current folder, then in the folder of the program.
 
 ## Built-in style
 
-Every widget already has a light look from a style built into the library. Your CSS is applied on top of it, so a rule only needs the properties you change.
+The library applies a built-in light style first. Application rules are applied on top of it, so a rule only needs the properties it changes.
 
-Your rules always win over built-in rules, whatever their specificity. For example `checkbox::box { background: #222; }` also replaces the built-in color of the checked box, so write `checkbox:checked::box` as well when you change it. The full built-in style is the text `kBaseSheet` in `src/css.cpp`.
+Application rules take priority over built-in rules regardless of specificity. For example, `checkbox::box { background: #222; }` also replaces the built-in color of the checked box, so a rule for `checkbox:checked::box` is needed as well. The full built-in style is the string `kBaseSheet` in `src/css.cpp`.
 
 | Item | Built-in value |
 |---|---|
 | Background, text | `#ffffff`, `#1f2328` |
 | Accent | `accent-color: #3b6cf6` on `window` |
-| Borders | `#c9ced6` and `#d0d4db`, thin lines `#e3e6eb` |
+| Borders | `#c9ced6` and `#d0d4db`, separators `#e3e6eb` |
 | Corners | 6 px for boxes, 4 px for checkboxes and list rows, 8 px for pop-ups and dialogs |
 | Status icons | `icon.info` `#3b6cf6`, `icon.warning` `#d97706`, `icon.error` `#e5484d`, `icon.success` `#16a34a`, `icon.help` `#6b7280` |
 
-To draw a widget or a part from nothing, remove the built-in rules for it with `all: unset`.
+`all: unset` removes every built-in property of the selected widget or pseudo-element.
 
 ```css
-button { all: unset; padding: 6px 12px; background: #7c3aed; color: white; border-radius: 18px; }
+button {
+    all: unset;
+    padding: 6px 12px;
+    background: #7c3aed;
+    color: white;
+    border-radius: 18px;
+}
 ```
 
-A dark look is made by your own CSS. There is no built-in dark style.
+There is no built-in dark style. A dark style is written in application CSS.
 
-The built-in style shows keyboard focus with these rules. Override them to change or hide the focus mark.
+The built-in style marks keyboard focus with the following rules. Override them to change or hide the focus mark.
 
 | Widget | Built-in focus rule |
 |---|---|
@@ -52,7 +80,7 @@ The built-in style shows keyboard focus with these rules. Override them to chang
 | `tabbutton` | Outline inside the tab |
 | `collapse` | `collapse:focus::header` outline |
 | `hsplit`, `vsplit` | `splitter:focus::handle` in the accent color |
-| Close button of `dialog` | `dialog::close:focus` outline |
+| `dialog` close button | `dialog::close:focus` outline |
 
 ## Selectors
 
@@ -70,34 +98,34 @@ button { background: #2563eb; }
 | Selector | Matches |
 |---|---|
 | `button` | Widget type |
-| `.card` | Name given with `style("card", ...)` |
-| `#main` | Name given with `style("#main", ...)` |
+| `.card` | Class given with `.style("card")` |
+| `#main` | ID given with `.style("#main")` |
 | `*` | Every widget |
-| `.card button` | Widget inside another widget |
+| `.card button` | Descendant |
 | `.card > button` | Direct child |
-| `button, input` | Several selectors |
+| `button, input` | Selector list |
 
-| Kind | Names |
+Specificity and `!important` work as in CSS.
+
+The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
+
+## Pseudo-classes
+
+| Pseudo-class | Applies while |
 |---|---|
-| Types | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon` |
-| States | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:collapsed` `:placeholder` `:first-child` `:last-child` `:root` |
-
-More specific selectors and `!important` take priority, as in CSS.
-
-`:hover` and `:active` apply to widgets that can be clicked.
-
-| State | On while |
-|---|---|
-| `:checked` | A checkbox, radio, toggle or menu check is on, a list, table or tree row is selected, a tab or combo item is chosen, a table is sorted by the column, a collapse is open |
+| `:hover` | The pointer is over a widget that can be clicked |
+| `:active` | A widget that can be clicked is pressed |
+| `:focus` | The widget has keyboard focus |
+| `:disabled` | The widget or one of its parents is disabled with `.enabled()` |
+| `:checked` | A checkbox, radio, toggle or menu check is on, a list, table or tree row is selected, a tab or combo option is selected, a table is sorted by the column, or a collapse is open |
 | `:expanded` | A tree folder or a collapse is open |
 | `:collapsed` | An `hsplit` or `vsplit` has a folded pane |
-| `:placeholder` | The hint of an empty `input` or `textarea` is shown. It styles the hint text. |
+| `:placeholder` | An empty `input` or `textarea` shows its hint. The rule styles the hint text. |
+| `:first-child`, `:last-child`, `:root` | As in CSS |
 
-`hsplit` and `vsplit` also match `splitter`. A tooltip and the widget part of a context menu do not appear in selectors, so `row > button` still matches a wrapped button.
+## Pseudo-elements
 
-## Parts
-
-A part is a piece inside a widget, written after `::`. A part takes the same properties as a widget, such as `width`, `height`, `background`, `border`, `border-radius`, `box-shadow`, `padding`, `margin` and `opacity`.
+A pseudo-element selects a piece inside a widget. It accepts the same properties as a widget, such as `width`, `height`, `background`, `border`, `border-radius`, `box-shadow`, `padding`, `margin` and `opacity`.
 
 ```css
 checkbox::box { width: 18px; height: 18px; border-radius: 9px; }
@@ -108,46 +136,25 @@ dialog::close:hover { background: #fee2e2; }
 
 | Form | Meaning |
 |---|---|
-| `type::part` | Part of the widget |
-| `type:state::part` | Part while the widget has the state |
-| `type::part:state` | Part while the part has the state. The parts `::up` `::down` `::handle` `::close` `::minimize` `::maximize` can be clicked and have their own state. Other parts share the state of the widget. |
+| `type::name` | Pseudo-element of the widget |
+| `type:state::name` | Pseudo-element while the widget has the state |
+| `type::name:state` | Pseudo-element while the pseudo-element itself has the state. Only `::up`, `::down`, `::handle`, `::close`, `::minimize` and `::maximize` can be clicked and have their own state. Other pseudo-elements use the state of the widget. |
 
-| Widget | Parts |
-|---|---|
-| `checkbox` | `::box` `::mark` `::label` |
-| `radio` | `::box` `::dot` `::label` |
-| `toggle` | `::track` `::thumb` `::label` |
-| `slider` | `::track` `::fill` `::thumb` |
-| `progress` | `::track` `::fill` |
-| `input` `textarea` | `::caret` `::selection` |
-| `spin` | `::up` `::down` `::caret` `::selection` |
-| `combo` | `::arrow` `::popup` |
-| `option` | `::mark` |
-| `scrollbar` | `::thumb` |
-| `menu` | `::popup` `::arrow` `::shortcut` |
-| `item` | `::shortcut` `::arrow` `::mark` |
-| `titlebar` | `::minimize` `::maximize` `::close` |
-| `dialog` | `::backdrop` `::title` `::close` `::body` |
-| `collapse` | `::header` `::arrow` `::body` |
-| `hsplit` `vsplit` `splitter` | `::handle` |
-| `tablecolumn` | `::arrow` `::handle` |
-| `treeitem` | `::indent` `::arrow` |
+Marks and arrows are drawn with `mark-shape`, in the `color` of the pseudo-element, inside its `padding`.
 
-Marks and arrows are drawn with `mark-shape`, in the `color` of the part, inside the `padding` of the part. `check`, `dash`, `cross` and the chevrons use the lines of the built-in icons `check`, `minus`, `close` and `chevron-*`, stretched to the part.
-
-The other widgets, such as `listitem`, `tabbutton`, `tablerow` and `toast`, are ordinary widgets and are styled by type. An icon given to `button`, `item`, `tab`, `toggle` or `collapse` is an `icon` widget inside it, so it is selected as `button icon`, not as a part.
+The pseudo-elements of each widget are listed in [Widget reference](#widget-reference).
 
 ## Values
 
 | Kind | Forms |
 |---|---|
 | Length | `12px` `1.5em` `50%` `0` |
-| Color | CSS color names, `#rgb` `#rgba` `#rrggbb` `#rrggbbaa`, `rgb()` `rgba()` `hsl()` `hsla()`, `transparent` |
+| Color | Color names, `#rgb` `#rgba` `#rrggbb` `#rrggbbaa`, `rgb()` `rgba()` `hsl()` `hsla()`, `transparent` |
 | Gradient | `linear-gradient(to right, red, blue)` |
 | Image | `url(photo.png)` |
-| Color keywords | `currentcolor` is the text color, `accentcolor` is the `accent-color` |
+| Color keywords | `currentcolor` for the text color, `accentcolor` for `accent-color` |
 
-`%` is not available for `padding`, `margin`, `gap` and `border-width`.
+`%` is not accepted by `padding`, `margin`, `gap` and `border-width`.
 
 ## Variables
 
@@ -156,13 +163,13 @@ window { --main: #2563eb; }
 button { background: var(--main); }
 ```
 
-A variable applies to the widget and everything inside it.
+A variable applies to the widget and its descendants.
 
-## Splitting into files
+## @import
 
-`@import` reads another CSS file at that place.
+`@import` inserts the rules of another CSS file at its position.
 
-```
+```text
 assets/
   style.css
   dialogs/
@@ -179,23 +186,23 @@ dialog { padding: 24px; }
 dialog::title { font-weight: bold; }
 ```
 
-| Rule | Detail |
+| Item | Rule |
 |---|---|
 | Forms | `@import "file.css";`, `@import 'file.css';`, `@import url(file.css);`. The `;` is required. |
-| Path | Relative to the file that has the `@import`. A `url()` inside the imported file is relative to that file too. |
-| Order | The rules of the imported file take the place of the `@import`, so a later rule with the same weight wins. `@import` can stand anywhere in a file, not only at the top. |
-| Imports inside imports | Allowed |
+| Path | Relative to the file that contains the `@import`. A `url()` inside the imported file is relative to that file. |
+| Order | The imported rules take the position of the `@import`, so a later rule with the same specificity takes priority. `@import` can appear anywhere in a file. |
+| Nesting | An imported file can import other files |
 | Variables | A variable defined in one file can be used in another |
-| `watchStyle` | Also watches every imported file. Saving one of them reloads the whole style. A missing imported file is watched too, so creating it reloads the style. |
-| `setStyle(css)` | An `@import` there is relative to the current folder, then the folder of the program |
+| `watchStyle` | Watches every imported file, including missing ones. Saving or creating one of them reloads the whole style. |
+| `setStyle` | A relative path is searched in the current folder, then in the folder of the program |
 
-| Problem | Message in `styleError()` | What happens |
+| Error | Message in `styleError()` | Result |
 |---|---|---|
-| File not found | `line 1: cannot open the imported file: dialogs/none.css` | The rest of the style applies |
-| Files that import each other | `b.css line 2: import cycle: assets/a.css -> b.css -> a.css` | The `@import` that closes the loop is skipped |
-| Missing `;` | `line 1: missing ';' after @import` | The line is read as an import, the next line as a rule |
-| Media or layer after the path | `line 1: @import conditions are not supported: 'screen'` | The `@import` is skipped |
-| Error inside an imported file | `dialogs/settings.css line 3: unknown property 'colr'` | The line number counts in that file. The name is the path written in the `@import`. |
+| File not found | `line 1: cannot open the imported file: dialogs/none.css` | The rest of the style is applied |
+| Import cycle | `b.css line 2: import cycle: assets/a.css -> b.css -> a.css` | The `@import` that closes the cycle is skipped |
+| Missing `;` | `line 1: missing ';' after @import` | The next line is read as part of the `@import` |
+| Media or layer condition | `line 1: @import conditions are not supported: 'screen'` | The `@import` is skipped |
+| Error in an imported file | `dialogs/settings.css line 3: unknown property 'colr'` | The line number is counted in that file. The name is the path written in the `@import`. |
 
 ## Layout properties
 
@@ -215,35 +222,33 @@ dialog::title { font-weight: bold; }
 | `top` `right` `bottom` `left` `inset` | Length, `auto` |
 | `display` | `flex` `none` |
 
-`flex-start` and `flex-end` can also be used for `start` and `end`.
+`flex-start` and `flex-end` are accepted as `start` and `end`.
 
-## Look properties
+## Box properties
 
 | Property | Values |
 |---|---|
 | `background` | Color, gradient, or image with position, size and repeat |
-| `background-color` `background-image` | Color / gradient or image |
+| `background-color` `background-image` | Color, or gradient or image |
 | `background-size` `background-repeat` | As in CSS |
 | `background-position` | One or two values, such as `center top` or `10px 50%` |
 | `border` and each side | Width, `solid`, color |
-| `border-width` `border-color` and each side | Length / color |
+| `border-width` `border-color` and each side | Length, color |
 | `border-style` | `solid` `none` |
 | `border-radius` and each corner | Length |
 | `box-shadow` | Up to 4 outer shadows, each with a color |
 | `opacity` | `0` to `1`, or `%` |
 | `object-fit` | `fill` `cover` `contain` `none` `scale-down` |
-| `object-position` | Same as `background-position` |
-| `accent-color` | Accent used by `accentcolor` in the built-in style |
-| `scrollbar-color` | Handle color, then track color. Used when no rule sets `scrollbar` or `scrollbar::thumb`. |
-| `outline` and `outline-width` `outline-color` `outline-style` `outline-offset` | Line outside the border. Style `solid` or `none`. The offset can be negative. |
+| `object-position` | Same forms as `background-position` |
+| `accent-color` | Color that `accentcolor` refers to |
+| `scrollbar-color` | Thumb color, then track color. Used when no rule sets `scrollbar` or `scrollbar::thumb`. |
+| `outline` `outline-width` `outline-color` `outline-style` `outline-offset` | Line outside the border. Style `solid` or `none`. The offset can be negative. |
 | `mark-shape` | `none` `check` `dash` `dot` `cross` `triangle` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
 | `stroke-width` | Line width of `mark-shape` and of SVG icons |
-| `icon-size` | Width and height of an `icon`, such as `24px` or `1.5em`. By default the font size. |
-| `show-delay` | Time before a `tooltip` shows, such as `500ms` |
+| `icon-size` | Width and height of an `icon`, such as `24px` or `1.5em`. The default is the font size. |
+| `show-delay` | Delay before a `tooltip` appears, such as `500ms` |
 | `all` | `unset`, `initial` or `revert` removes every property set before, including the built-in style |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |
-
-The bar, the filled part and the handle of a `slider` are its parts. See [Parts](#parts).
 
 ## Text properties
 
@@ -252,13 +257,12 @@ The bar, the filled part and the handle of a `slider` are its parts. See [Parts]
 | `color` | Color |
 | `font-size` | Length |
 | `font-weight` | `normal` `bold`, or `1` to `1000`. 600 and above is bold. |
-| `line-height` | Number, length, `normal`. Applies to labels. |
+| `line-height` | Number, length, `normal`. Applies to `label`. |
 | `text-align` | `left` `center` `right` |
 | `white-space` | `normal` `nowrap` |
 | `text-overflow` | `clip` `ellipsis`. Used with `nowrap`. |
 
-All of these except `text-overflow` also apply to the widgets inside.
-`accent-color` and `scrollbar-color` do the same.
+All text properties except `text-overflow` are inherited by descendants. `accent-color` and `scrollbar-color` are inherited as well.
 
 ## Transitions
 
@@ -267,20 +271,273 @@ button { background: #2563eb; transition: background 0.2s ease; }
 button:hover { background: #1d4ed8; }
 ```
 
-| Part | Values |
+| Item | Values |
 |---|---|
 | Property | `all`, `opacity`, `box-shadow`, `flex-grow`, or a color or length property |
-| Time | `0.2s` `200ms`, optionally followed by a delay |
-| Curve | `ease` `linear` `ease-in` `ease-out` `ease-in-out` `cubic-bezier()` |
+| Duration | `0.2s` `200ms`, optionally followed by a delay |
+| Timing function | `ease` `linear` `ease-in` `ease-out` `ease-in-out` `cubic-bezier()` |
 
-The window is redrawn continuously only while a transition is running.
+## Widget reference
 
-## Differences from the web
+Selectors, pseudo-classes and pseudo-elements of each widget. The functions are described in [Widgets](widgets.md).
 
-| Area | This library |
+### window
+
+| Selector | Target |
 |---|---|
-| Long words with `flex: 1` | The items keep their shares and the word breaks inside |
-| Text wrapping | Only labels wrap |
+| `window` | Window content. Variables, `accent-color` and text properties set here apply to every widget. |
+
+On Windows, the corners and the shadow of the window are set on `window`.
+
+| Rule | Result |
+|---|---|
+| `border-radius` not set | Round corners |
+| `border-radius: 0` | Square corners |
+| `border-radius: 4px` or less | Slightly round corners |
+| `border-radius` above `4px` | Round corners |
+| `box-shadow` not set | Shadow |
+| `box-shadow: none` | No shadow |
+
+The system draws the corners and the shadow, so other radii and shadow colors are not used. Round corners require Windows 11. Linux and macOS ignore these rules.
+
+### label
+
+| Selector | Target |
+|---|---|
+| `label` | Text. `line-height`, `white-space` and `text-overflow` apply. |
+
+### button
+
+| Selector | Target |
+|---|---|
+| `button` | Button. `:hover` `:active` `:focus` `:disabled`. |
+| `button icon` | Icon of the button |
+
+`gap` is the space between the icon and the text. The default is 6 px.
+
+### checkbox
+
+| Selector | Target |
+|---|---|
+| `checkbox` | Whole row. `:checked` while the bound variable is `true`. |
+| `checkbox::box` | Square |
+| `checkbox::mark` | Check mark, drawn with `mark-shape` |
+| `checkbox::label` | Text |
+
+### radio
+
+| Selector | Target |
+|---|---|
+| `radio` | Whole row. `:checked` while selected. |
+| `radio::box` | Circle |
+| `radio::dot` | Center dot |
+| `radio::label` | Text |
+
+### toggle
+
+| Selector | Target |
+|---|---|
+| `toggle` | Whole row. `:checked` while on. |
+| `toggle::track` | Background bar |
+| `toggle::thumb` | Circle. On the left when off and on the right when on. |
+| `toggle::label` | Text |
+
+### input and textarea
+
+| Selector | Target |
+|---|---|
+| `input`, `textarea` | Box |
+| `input:placeholder`, `textarea:placeholder` | Hint text |
+| `input::caret`, `textarea::caret` | Text cursor. `width` and `background` apply. |
+| `input::selection`, `textarea::selection` | Selected text. `background` and `color` apply. |
+| `textarea > scrollbar` | Scroll bar of a `textarea` |
+
+### spin
+
+| Selector | Target |
+|---|---|
+| `spin` | Box |
+| `spin::up`, `spin::down` | Step buttons. `:hover` `:active`. The arrow is drawn with `mark-shape` inside the `padding`. |
+| `spin::caret`, `spin::selection` | Same as `input` |
+
+### slider and progress
+
+| Selector | Target |
+|---|---|
+| `slider` | Whole widget. `height` is the height of the widget, not of the bar. |
+| `slider::track` | Bar |
+| `slider::fill` | Filled part of the bar |
+| `slider::thumb` | Handle |
+| `progress` | Whole widget |
+| `progress::track`, `progress::fill` | Bar and filled part |
+
+### combo
+
+| Selector | Target |
+|---|---|
+| `combo` | Closed box |
+| `combo::arrow` | Arrow on the right |
+| `combo::popup` | Open list |
+| `option` | Option in the open list. `:hover`, and `:checked` for the selected option. |
+| `option::mark` | Check mark of the selected option |
+
+### list
+
+| Selector | Target |
+|---|---|
+| `list` | Box. `height` takes priority over the number of visible rows. |
+| `listitem` | Row. `:hover` `:checked` `:disabled`. |
+| `list > scrollbar`, `scrollbar::thumb` | Scroll bar |
+
+### table
+
+| Selector | Target |
+|---|---|
+| `table` | Box |
+| `tablehead` | Header row |
+| `tablecolumn` | Header cell. `:checked` while the table is sorted by the column. |
+| `tablecolumn::arrow` | Sort arrow. Up when ascending, down when descending, unless `mark-shape` is set. |
+| `tablecolumn::handle` | Line between header cells that resizes the column |
+| `tablerow` | Row. `:hover` `:checked` `:disabled`. Cells use the horizontal `padding` of `tablecolumn`. |
+
+### tree
+
+| Selector | Target |
+|---|---|
+| `tree` | Box |
+| `treeitem` | Row. `:hover` `:checked` `:disabled`, and `:expanded` for an open folder. |
+| `treeitem::indent` | Width of one level |
+| `treeitem::arrow` | Folder arrow. Right when closed, down when open, unless `mark-shape` is set. |
+
+### scroll
+
+| Selector | Target |
+|---|---|
+| `scroll` | Scroll area |
+| `scroll > scrollbar` | Scroll bar |
+| `scrollbar::thumb` | Thumb of any scroll bar |
+
+`scrollbar-color` sets the thumb and track colors when no rule sets `scrollbar` or `scrollbar::thumb`.
+
+### hsplit and vsplit
+
+| Selector | Target |
+|---|---|
+| `hsplit`, `vsplit`, `splitter` | Split. `splitter` matches both. `:collapsed` while a pane is folded. |
+| `splitter::handle` | Divider. `:hover` `:active`. `width` for `hsplit` and `height` for `vsplit` set its thickness. |
+| `vsplit:collapsed::handle` | Divider while a pane is folded |
+
+A split takes the full width of a `column`. `flex: 1` makes it take the remaining height as well. `width` and `height` give it a fixed size. `min-width` (`hsplit`) and `min-height` (`vsplit`) of each pane are used as minimum sizes when `.minSize()` is not called.
+
+### collapse
+
+| Selector | Target |
+|---|---|
+| `collapse` | Whole section. `:checked` and `:expanded` while open. |
+| `collapse::header` | Title row. The `:focus` outline is drawn here. |
+| `collapse::arrow` | Arrow, drawn with `mark-shape` |
+| `collapse::body` | Area around the contents |
+
+### tabs
+
+| Selector | Target |
+|---|---|
+| `tabs` | Whole widget |
+| `tabbar` | Row of tab buttons |
+| `tabbutton` | Tab button. `:hover` `:checked` `:focus` `:disabled`. |
+| `tabpage` | Area of the selected page |
+
+### dialog
+
+| Selector | Target |
+|---|---|
+| `dialog` | Box. Without `width` and `height`, the box fits its contents. |
+| `dialog::backdrop` | Dark layer behind the box. It covers everything below the title bar. |
+| `dialog::title` | Title text |
+| `dialog::close` | Close button. `mark-shape`, `:hover` `:active` `:focus`. `display: none` hides it. |
+| `dialog::body` | Area around the contents |
+
+### tooltip
+
+| Selector | Target |
+|---|---|
+| `tooltip` | Box. `show-delay` sets the delay, 500 ms by default. Lines longer than `max-width` wrap. |
+| `.name tooltip` | Box of the tooltip on a widget with the class `name` |
+
+A tooltip is not part of the selector path, so `row > button` still matches a button with a tooltip.
+
+### contextmenu
+
+| Selector | Target |
+|---|---|
+| `contextmenu` | Wrapper around the widget |
+| `menu::popup`, `item`, `item::shortcut`, `item::arrow`, `separator` | Menu, as in [menu bar](#menu-bar) |
+| `.name menu::popup` | Menu of a `contextmenu` with the class `name` |
+
+The wrapper is not part of the selector path, so `.box > button` still matches the wrapped button.
+
+### icon
+
+| Selector | Target |
+|---|---|
+| `icon` | Every icon. `:disabled` while its widget is disabled. |
+| `icon.save` | Built-in icon by its name |
+| `button icon`, `.danger icon` | Icons inside other widgets |
+
+| Property | Effect |
+|---|---|
+| `icon-size` | Width and height. The default is the font size. |
+| `color` | Color of SVG icons. Colors in the SVG file are not used. PNG and JPEG keep their own colors. |
+| `stroke-width` | Line width of every shape, in px at the drawn size. Without it, the widths in the file are scaled with the icon. |
+
+The built-in style gives the status icons their colors. When an application rule sets `color` on the widget that contains a status icon, the icon uses that color, unless another application rule sets the color of the icon itself.
+
+### image
+
+| Selector | Target |
+|---|---|
+| `image` | Picture. `width`, `height`, `object-fit` and `object-position` apply. Without `width` and `height`, the size of the picture is used. |
+
+### title bar
+
+| Selector | Target |
+|---|---|
+| `titlebar` | Title bar made of widgets |
+| `titlebutton` | Window buttons |
+| `titlebar::minimize`, `titlebar::maximize`, `titlebar::close` | Each window button. `:hover` `:active`. |
+
+### menu bar
+
+| Selector | Target |
+|---|---|
+| `menubar` | Menu bar |
+| `menu` | Menu title |
+| `menu::popup` | Open menu |
+| `item` | Entry. `:hover` `:checked` `:disabled`. |
+| `item::shortcut` | Shortcut text |
+| `item::arrow` | Submenu arrow |
+| `item::mark` | Check mark of a `check` entry |
+| `separator` | Dividing line |
+
+### status bar
+
+| Selector | Target |
+|---|---|
+| `statusbar` | Status bar |
+
+### toast
+
+| Selector | Target |
+|---|---|
+| `toasts` | Area that holds the toasts. `padding` and `gap` apply. |
+| `toast` | One toast. `:hover`. Lines longer than `max-width` wrap. |
+
+## Differences from web CSS
+
+| Area | Behavior in this library |
+|---|---|
+| Long words with `flex: 1` | The items keep their shares and the word breaks |
+| Text wrapping | Only `label` wraps |
 | Font weight | Normal and bold only |
 
 ## Unsupported CSS
@@ -289,9 +546,9 @@ The window is redrawn continuously only while a transition is running.
 |---|---|
 | Layout | `grid`, `float`, `position: relative`, `position: fixed` |
 | Rules | `@media`, `@keyframes`, `@import` with a media or layer condition, nested rules |
-| Selectors | `::before`, `::after`, parts not listed in [Parts](#parts), `:nth-child()`, `+`, `~`, `[attribute]` |
+| Selectors | `::before`, `::after`, pseudo-elements not listed in [Widget reference](#widget-reference), `:nth-child()`, `+`, `~`, `[attribute]` |
 | Effects | `transform`, `filter`, inset shadows, `radial-gradient`, `border-style` other than `solid` |
 | Text | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |
 | Values | `calc()`, `rem`, `vw`, `vh` |
 
-An unsupported item is reported by `styleError()` with its line number.
+`styleError()` reports an unsupported item with its line number.

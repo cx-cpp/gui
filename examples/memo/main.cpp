@@ -8,7 +8,11 @@ int main() {
     Window window("Memo", 480, 360);
     Renderer renderer(window);
     if (!window.ok() || !renderer.ok()) {
-        std::printf("%s\n%s\n", window.error().c_str(), renderer.error().c_str());
+        std::printf(
+            "%s\n%s\n",
+            window.error().c_str(),
+            renderer.error().c_str()
+        );
         return 1;
     }
 
@@ -24,10 +28,16 @@ int main() {
     };
 
     Ui ui(window, renderer);
-    ui.add(column(
-        style("title", label("Notes: ", count)),
-        row(input("Write a note and press Enter", typed, add), button("Add", add)),
-        style("notes", scroll(180, label(notes)))));
+    ui.add(
+        column(
+            label("Notes: ", count).style("title"),
+            row(
+                input("Write a note and press Enter", typed, add),
+                button("Add", add)
+            ),
+            scroll(180, label(notes)).style("notes")
+        )
+    );
 
     if (!ui.loadStyle("assets/style.css"))
         std::printf("%s\n", ui.styleError().c_str());

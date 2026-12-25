@@ -2,22 +2,22 @@
 
 English | [한국어](examples.ko.md)
 
-- [Run the examples](#run-the-examples)
+- [Building the examples](#building-the-examples)
 - [Player](#player)
 - [Showcase](#showcase)
 - [Memo](#memo)
 - [Empty window](#empty-window)
 
-## Run the examples
+## Building the examples
 
-```
+```bash
 git clone https://github.com/cx-cpp/gui
 cd gui
 cmake -S . -B build
 cmake --build build
 ```
 
-With MinGW on Windows, add `-G "MinGW Makefiles"` to the third command.
+With MinGW on Windows, add `-G "MinGW Makefiles"` to the first `cmake` command.
 
 | Example | Windows (MinGW) | Linux |
 |---|---|---|
@@ -28,7 +28,7 @@ With MinGW on Windows, add `-G "MinGW Makefiles"` to the third command.
 
 ## Player
 
-The window of a music player with its own title bar. It does not play sound.
+Music player window with a title bar made of widgets. The example does not play audio.
 
 ![Music player example](images/player.png)
 
@@ -39,7 +39,7 @@ The window of a music player with its own title bar. It does not play sound.
 
 ## Showcase
 
-Shows most of the widgets in one window. The View menu switches between two CSS files.
+Shows most widgets in one window. The View menu switches between two CSS files.
 
 ![Showcase with the dark style](images/showcase-dark.png)
 
@@ -51,11 +51,11 @@ Shows most of the widgets in one window. The View menu switches between two CSS 
 | [dark.css](../examples/showcase/assets/dark.css) | Dark style |
 | [light.css](../examples/showcase/assets/light.css) | Light style |
 
-The two CSS files differ only in the color variables at the top.
+The two CSS files differ only in the color variables at the top of each file.
 
 ## Memo
 
-Adds a note when Enter or the button is pressed.
+Adds a note when Enter is pressed in the input or the button is clicked.
 
 ![Memo example](images/memo.png)
 
@@ -72,7 +72,11 @@ int main() {
     Window window("Memo", 480, 360);
     Renderer renderer(window);
     if (!window.ok() || !renderer.ok()) {
-        std::printf("%s\n%s\n", window.error().c_str(), renderer.error().c_str());
+        std::printf(
+            "%s\n%s\n",
+            window.error().c_str(),
+            renderer.error().c_str()
+        );
         return 1;
     }
 
@@ -88,10 +92,16 @@ int main() {
     };
 
     Ui ui(window, renderer);
-    ui.add(column(
-        style("title", label("Notes: ", count)),
-        row(input("Write a note and press Enter", typed, add), button("Add", add)),
-        style("notes", scroll(180, label(notes)))));
+    ui.add(
+        column(
+            label("Notes: ", count).style("title"),
+            row(
+                input("Write a note and press Enter", typed, add),
+                button("Add", add)
+            ),
+            scroll(180, label(notes)).style("notes")
+        )
+    );
 
     if (!ui.loadStyle("assets/style.css"))
         std::printf("%s\n", ui.styleError().c_str());
@@ -100,34 +110,46 @@ int main() {
 }
 ```
 
-| Step | Code |
-|---|---|
-| Create the window | `Window`, `Renderer` |
-| Check for errors | `ok()`, `error()` |
-| Declare the widgets | `ui.add(...)` |
-| Load the style | `ui.loadStyle(...)` |
-| Run until the window closes | `ui.run()` |
-
-The functions of the input and the button change `notes`, `count` and `typed`.
-The labels and the input show the new values without extra code.
+The `add` callback of the input and the button changes `notes`, `count` and `typed`. The labels and the input are bound to these variables and show the new values without additional code.
 
 [examples/memo/assets/style.css](../examples/memo/assets/style.css)
 
 ```css
-window { padding: 24px; background: #f4f6f9; color: #1f2937; scrollbar-color: #c8ced8 #eef1f5; }
+window {
+    padding: 24px;
+    background: #f4f6f9;
+    color: #1f2937;
+    scrollbar-color: #c8ced8 #eef1f5;
+}
 column { gap: 14px; }
 row    { gap: 10px; align-items: stretch; }
 .title { font-size: 24px; font-weight: bold; }
-.notes { align-self: stretch; padding: 14px; background: white; border-radius: 12px; line-height: 1.7; }
-input  { flex-grow: 1; padding: 8px 12px; background: white; border: 1px solid #c8ced8; border-radius: 8px; }
-button { padding: 8px 16px; background: #2563eb; color: white; border-radius: 8px; font-weight: bold; }
+.notes {
+    align-self: stretch;
+    padding: 14px;
+    background: white;
+    border-radius: 12px;
+    line-height: 1.7;
+}
+input {
+    flex-grow: 1;
+    padding: 8px 12px;
+    background: white;
+    border: 1px solid #c8ced8;
+    border-radius: 8px;
+}
+button {
+    padding: 8px 16px;
+    background: #2563eb;
+    color: white;
+    border-radius: 8px;
+    font-weight: bold;
+}
 ```
-
-See [Widgets](widgets.md) for the widgets and [Style](style.md) for the CSS.
 
 ## Empty window
 
-Opens a window without widgets and waits until it closes.
+Opens a window without widgets and waits until it is closed. The example uses only `<cx/gui/window.hpp>`.
 
 [examples/window.cpp](../examples/window.cpp)
 

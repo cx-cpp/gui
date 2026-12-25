@@ -1,22 +1,20 @@
-# 사용 방법
+# 사용 가이드
 
 [English](usage.md) | 한국어
 
+라이브러리를 프로젝트에 추가하는 방법과 프로그램의 구조를 설명합니다. 위젯 함수는 [위젯](widgets.ko.md), CSS는 [스타일](style.ko.md) 문서에서 설명합니다.
+
 - [프로젝트에 추가](#프로젝트에-추가)
-- [프로그램 흐름](#프로그램-흐름)
+- [프로그램 구조](#프로그램-구조)
 - [창 옵션](#창-옵션)
-- [배치](#배치)
-- [타이틀바](#타이틀바)
-- [스타일](#스타일)
-- [폰트와 이미지](#폰트와-이미지)
-- [파일](#파일)
-- [시간과 다시 그리기](#시간과-다시-그리기)
+- [레이아웃](#레이아웃)
+- [글꼴과 이미지](#글꼴과-이미지)
+- [파일 경로](#파일-경로)
+- [타이머](#타이머)
 - [수명과 스레드](#수명과-스레드)
 - [플랫폼별 차이](#플랫폼별-차이)
 - [문제 해결](#문제-해결)
 - [제한 사항](#제한-사항)
-
-위젯마다의 설명은 [위젯](widgets.ko.md)에 있습니다.
 
 ## 프로젝트에 추가
 
@@ -36,52 +34,52 @@ add_executable(myapp src/main.cpp)
 target_link_libraries(myapp PRIVATE cx::gui)
 ```
 
-| 옵션 | 기본값 | 효과 |
+| 옵션 | 기본값 | 동작 |
 |---|---|---|
-| `CX_GUI_FETCH_SDL` | `ON` | SDL3가 설치되어 있지 않으면 내려받음 |
-| `CX_GUI_BUILD_EXAMPLES` | 이 저장소에서만 `ON` | 예제를 빌드 |
-| `CX_GUI_BUILD_TESTS` | 이 저장소에서만 `ON` | 테스트를 빌드 |
+| `CX_GUI_FETCH_SDL` | `ON` | SDL3가 설치되어 있지 않으면 내려받습니다 |
+| `CX_GUI_BUILD_EXAMPLES` | 이 저장소가 최상위 프로젝트일 때만 `ON` | 예제를 빌드합니다 |
+| `CX_GUI_BUILD_TESTS` | 이 저장소가 최상위 프로젝트일 때만 `ON` | 테스트를 빌드합니다 |
 
-빌드하면 정적 라이브러리 `cx_gui`와 별칭 `cx::gui`가 만들어집니다. 설치 단계는 없습니다. 위처럼 같은 CMake 빌드에서 링크합니다.
+빌드하면 별칭 `cx::gui`를 가진 정적 라이브러리 `cx_gui`가 만들어집니다. 설치 단계는 없으며, 같은 CMake 빌드에서 타깃을 링크합니다.
 
 ### stoke
 
-[stoke](https://github.com/dvdsvds/stoke)는 C/C++ 패키지 관리자이자 빌드 도구입니다. CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 합니다.
+[stoke](https://github.com/dvdsvds/stoke)는 C/C++ 패키지 관리자이자 빌드 도구입니다. CMake 프로젝트를 만들고, GitHub 저장소의 라이브러리를 추가하고, 빌드와 실행을 수행합니다.
 
-1. stoke의 [README](https://github.com/dvdsvds/stoke#installation)대로 stoke를 설치합니다.
+1. stoke [README](https://github.com/dvdsvds/stoke#installation)에 따라 stoke를 설치합니다.
 
-   | 시스템 | 설치 |
+   | 시스템 | 설치 방법 |
    |---|---|
-   | Windows | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)의 `stoke-setup-X.Y.Z.exe`를 실행하고 **Add stoke to PATH environment variable**을 고름 |
-   | macOS, Linux | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)에서 내 시스템의 `.tar.gz` 파일을 내려받고, 내려받은 폴더에서 아래 명령을 실행 |
+   | Windows | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)의 `stoke-setup-X.Y.Z.exe`를 실행하고 **Add stoke to PATH environment variable**을 선택합니다 |
+   | macOS, Linux | [최신 릴리스](https://github.com/dvdsvds/stoke/releases/latest)에서 시스템에 맞는 `.tar.gz` 파일을 내려받고, 내려받은 폴더에서 아래 명령을 실행합니다 |
 
-   ```
+   ```bash
    mkdir -p ~/.local/share
    tar xzf stoke-*.tar.gz -C ~/.local/share
    echo 'export PATH="$HOME/.local/share/stoke:$PATH"' >> ~/.bashrc
    ```
 
-   stoke에는 CMake, 컴파일러, Git도 필요합니다. 이 라이브러리는 CMake 3.21 이상이 필요합니다. 새 터미널을 열고 `stoke --version`으로 설치를 확인합니다.
+   stoke를 사용하려면 CMake, C++ 컴파일러, Git도 필요합니다. 이 라이브러리는 CMake 3.21 이상이 필요합니다. 새 터미널을 열고 `stoke --version`으로 설치를 확인합니다.
 
 2. 프로젝트를 만들고 라이브러리를 추가합니다.
 
-   ```
+   ```bash
    stoke init myapp
    cd myapp
    stoke add cx-cpp/gui@main --target cx_gui
    ```
 
-   `stoke init`은 `src/main.cpp`가 있는 C++20 CMake 프로젝트를 만듭니다. `stoke add`는 이 저장소를 내려받아 프로젝트와 함께 빌드하고 링크합니다. `--target cx_gui`는 링크할 라이브러리 타겟을 정합니다.
+   `stoke init`은 `src/main.cpp`가 포함된 C++20 CMake 프로젝트를 만듭니다. `stoke add`는 이 저장소를 내려받아 프로젝트와 함께 빌드하고 링크합니다. `--target cx_gui`는 링크할 라이브러리 타깃의 이름입니다.
 
-   | `@` 뒤 | 결과 |
+   | `@` 뒤의 값 | `stoke update` 동작 |
    |---|---|
-   | `main`이나 다른 브랜치 | `stoke update`가 그 브랜치의 최신 커밋으로 바꿈 |
-   | 태그 | `stoke update`가 같은 형식의 더 높은 태그로 바꿈 |
-   | 커밋 해시 | 그 커밋에 고정됨 |
+   | `main` 또는 다른 브랜치 | 브랜치의 최신 커밋으로 옮깁니다 |
+   | 태그 | 같은 형식의 더 새로운 태그로 옮깁니다 |
+   | 커밋 해시 | 해당 커밋에 고정됩니다 |
 
-   사용하는 커밋은 `stoke.lock`에 기록됩니다.
+   사용 중인 커밋은 `stoke.lock`에 기록됩니다.
 
-3. `src/main.cpp`를 바꿉니다.
+3. `src/main.cpp`를 다음 코드로 바꿉니다.
 
    ```cpp
    #include <cx/gui/ui.hpp>
@@ -95,7 +93,12 @@ target_link_libraries(myapp PRIVATE cx::gui)
 
        int count = 0;
        Ui ui(window, renderer);
-       ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus")));
+       ui.add(
+           column(
+               label("Count: ", count),
+               button("Add", [&] { ++count; }).icon("plus")
+           )
+       );
        ui.loadStyle("assets/style.css");
        ui.run();
    }
@@ -108,18 +111,18 @@ target_link_libraries(myapp PRIVATE cx::gui)
    button { background: #3b6cf6; color: white; border: none; }
    ```
 
-   stoke 1.3.0 이상은 빌드할 때마다 `assets/`를 프로그램 옆에 복사합니다. 예: `.stoke/build/debug/assets/style.css`. 이 라이브러리는 `assets/style.css`를 현재 폴더에서 찾고, 없으면 프로그램의 폴더에서 찾으므로 두 곳 모두 됩니다. 그보다 낮은 stoke는 `assets/`를 복사하지 않습니다. 그때는 프로그램을 프로젝트 폴더에서 실행할 때만 `assets/style.css`를 찾습니다.
+   stoke 1.3.0 이상은 빌드할 때마다 `assets/`를 실행 파일 옆에 복사합니다. 예를 들어 `.stoke/build/debug/assets/style.css`에 복사됩니다. 라이브러리는 현재 폴더와 실행 파일 폴더를 차례로 검색하므로 두 위치 모두에서 파일을 찾습니다. 이전 버전의 stoke는 `assets/`를 복사하지 않으므로, 프로젝트 폴더에서 실행할 때만 파일을 찾습니다.
 
 5. 빌드하고 실행합니다.
 
-   ```
+   ```bash
    stoke build
    stoke run
    ```
 
-   첫 빌드에서는 SDL3도 함께 컴파일합니다. 빌드 결과는 `.stoke/build/`에 있습니다. `stoke watch`는 파일이 바뀌면 다시 빌드하고 실행합니다.
+   첫 빌드에서는 SDL3도 함께 컴파일합니다. 빌드 결과는 `.stoke/build/`에 생성됩니다. `stoke watch`는 파일이 바뀔 때마다 다시 빌드하고 프로그램을 다시 실행합니다.
 
-## 프로그램 흐름
+## 프로그램 구조
 
 ```cpp
 #include <cx/gui/ui.hpp>
@@ -133,7 +136,13 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }), button("Quit", [&] { ui.close(); })));
+    ui.add(
+        column(
+            label("Count: ", count),
+            button("Add", [&] { ++count; }),
+            button("Quit", [&] { ui.close(); })
+        )
+    );
     ui.loadStyle("assets/style.css");
     ui.run();
 }
@@ -141,17 +150,16 @@ int main() {
 
 | 단계 | 코드 |
 |---|---|
-| 창 만들기 | `Window window(제목, 너비, 높이, 옵션)` |
-| 렌더러 만들기 | `Renderer renderer(window)` |
+| 창 생성 | `Window window(title, width, height, options)` |
+| 렌더러 생성 | `Renderer renderer(window)` |
 | 오류 확인 | `window.ok()`, `renderer.ok()`, `window.error()`, `renderer.error()` |
-| UI 만들기 | `Ui ui(window, renderer)` |
+| UI 생성 | `Ui ui(window, renderer)` |
 | 위젯 추가 | `ui.add(...)`, `setTitleBar`, `setMenuBar`, `setStatusBar` |
-| 모양 지정 | `setStyle`, `loadStyle`, `watchStyle` |
-| 실행 | `ui.run()`은 창이 닫히거나 `ui.close()`가 호출되면 반환 |
-| 종료 | `main`이 끝날 때 객체가 만든 순서의 반대로 정리됨 |
+| 스타일 적용 | `setStyle`, `loadStyle`, `watchStyle` |
+| 실행 | `ui.run()`은 창이 닫히거나 `ui.close()`가 호출되면 반환됩니다 |
+| 정리 | `main`이 끝나면 객체가 선언의 역순으로 소멸합니다 |
 
-`run()`은 이벤트를 처리할 때마다 연결된 변수와 화면을 비교합니다.
-그래서 위젯의 함수에서 바꾼 변수는 바로 화면에 나타납니다.
+콜백에서 바인딩된 변수를 바꾸면 화면에 바로 반영됩니다.
 
 ## 창 옵션
 
@@ -159,185 +167,160 @@ int main() {
 Window window("Title", 480, 320, {.resizable = false});
 ```
 
-| 창 옵션 | 기본값 | 효과 |
+| `WindowOptions` 멤버 | 기본값 | 동작 |
 |---|---|---|
-| `resizable` | `true` | 사용자가 창 크기를 바꿀 수 있음 |
-| `high_dpi` | `true` | 고해상도 그리기 영역을 요청 |
-| `fullscreen` | `false` | 화면 전체를 채움 |
-| `borderless` | `false` | 타이틀바와 테두리를 숨김 |
-| `maximized` | `false` | 최대화된 상태로 시작 |
-| `always_on_top` | `false` | 다른 창보다 항상 위에 있음 |
-| `transparent` | `false` | 투명한 창을 요청 |
+| `resizable` | `true` | 사용자가 창 크기를 바꿀 수 있습니다 |
+| `high_dpi` | `true` | 고해상도 그리기 표면을 요청합니다 |
+| `fullscreen` | `false` | 화면 전체를 채웁니다 |
+| `borderless` | `false` | 제목 표시줄과 테두리를 숨깁니다 |
+| `maximized` | `false` | 최대화된 상태로 시작합니다 |
+| `always_on_top` | `false` | 다른 창보다 항상 위에 표시합니다 |
+| `transparent` | `false` | 투명한 창을 요청합니다 |
 
-옵션은 표의 순서대로 씁니다.
+지정 초기화자(designated initializer)는 표의 순서대로 작성해야 합니다.
 
-## 배치
-
-```cpp
-ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), button("B", [] {}))));
-```
-
-`column`은 위젯을 위에서 아래로, `row`는 왼쪽에서 오른쪽으로 놓습니다. 크기, 간격, 정렬은 [CSS](style.ko.md#배치-속성)로 정합니다.
-
-## 타이틀바
-
-함수는 [위젯](widgets.ko.md#타이틀바)에 있습니다.
-
-창의 모서리와 그림자는 `window` 규칙으로 정합니다.
-
-| 규칙 | 창 |
-|---|---|
-| `border-radius`를 쓰지 않음 | 둥근 모서리 |
-| `border-radius: 0` | 각진 모서리 |
-| `border-radius: 4px` 이하 | 조금 둥근 모서리 |
-| `border-radius`가 `4px`보다 큼 | 둥근 모서리 |
-| `box-shadow`를 쓰지 않음 | 그림자 있음 |
-| `box-shadow: none` | 그림자 없음 |
-
-모서리와 그림자는 Windows가 그리므로, 다른 크기와 그림자 색은 사용되지 않습니다.
-둥근 모서리는 Windows 11이 필요합니다. Linux와 macOS는 이 규칙을 무시합니다.
-
-## 스타일
+## 레이아웃
 
 ```cpp
-if (!ui.watchStyle("assets/style.css")) std::printf("%s\n", ui.styleError().c_str());
+ui.add(
+    row(
+        column(
+            label("Left"),
+            button("A", [] {})
+        ),
+        column(
+            label("Right"),
+            button("B", [] {})
+        )
+    )
+);
 ```
 
-| 함수 | 효과 |
-|---|---|
-| `setStyle(css)` | CSS 문자열을 사용 |
-| `loadStyle(path)` | CSS 파일을 한 번 읽음 |
-| `watchStyle(path)` | 그 파일이나 그 파일이 읽어 온 파일이 저장될 때마다 다시 읽음 |
-| `styleError()` | 오류를 줄 번호와 함께 반환 |
+`column`은 위젯을 위에서 아래로, `row`는 왼쪽에서 오른쪽으로 배치합니다. 크기, 간격, 정렬은 [레이아웃 속성](style.ko.md#레이아웃-속성)으로 지정합니다.
 
-앞의 세 함수는 오류가 있으면 `false`를 반환합니다. 오류가 없는 규칙은 그대로 적용됩니다.
-
-모든 위젯은 기본 스타일로 이미 밝은 모양을 가지고 있고, 직접 쓴 CSS는 그 위에 적용됩니다. [스타일](style.ko.md#기본-스타일)을 보세요.
-
-CSS 파일은 `@import`로 다른 CSS 파일을 읽을 수 있습니다. [파일 나누기](style.ko.md#파일-나누기)를 보세요.
-
-`watchStyle`은 약 500 ms마다 그 파일과 읽어 온 파일을 확인합니다. 나머지 두 함수는 주기적인 작업을 추가하지 않습니다.
-
-## 폰트와 이미지
+## 글꼴과 이미지
 
 ```cpp
 Font font;
 Font bold;
-if (!font.load("assets/font.ttf") || !bold.load("assets/font-bold.ttf")) return 1;
+if (!font.load("assets/font.ttf") || !bold.load("assets/font-bold.ttf")) {
+    return 1;
+}
 
 Ui ui(window, renderer);
 ui.setFont(font, 16);
 ui.setBoldFont(bold);
 ```
 
-`setFont`를 쓰지 않으면 `run()`은 시스템에 설치된 폰트를 사용합니다.
-
-| 시스템 | 첫 번째 후보 |
+| 함수 | 설명 |
 |---|---|
-| Windows | 맑은 고딕 |
+| `bool Font::load(const std::string& path)` | `.ttf` 또는 `.ttc` 파일을 불러옵니다. 실패하면 `false`를 반환합니다. |
+| `void Ui::setFont(const Font& font, int size = 16)` | 글꼴과 크기(px)를 지정합니다 |
+| `void Ui::setBoldFont(const Font& font)` | 굵은 텍스트에 사용할 글꼴을 지정합니다 |
+
+`setFont`를 호출하지 않으면 `run()`이 시스템 글꼴을 불러옵니다.
+
+| 시스템 | 우선 사용하는 글꼴 |
+|---|---|
+| Windows | 맑은 고딕(Malgun Gothic) |
 | macOS | Apple SD Gothic Neo |
 | Linux | Noto Sans KR |
 
-굵은 폰트가 없으면 굵은 글씨는 조금 옮겨서 두 번 그립니다.
+굵은 글꼴이 없으면 굵은 텍스트를 조금 어긋나게 두 번 그립니다.
 
-`image(path)`는 그림의 크기를 사용합니다. 바꾸려면 CSS에서 `width`, `height`, `object-fit`을 정합니다.
+## 파일 경로
 
-## 파일
-
-스타일, 이미지, 폰트의 상대 경로는 아래 순서로 찾습니다.
+스타일, 이미지, 아이콘, 글꼴의 상대 경로는 다음 순서로 검색합니다.
 
 | 순서 | 폴더 |
 |---|---|
-| 1 | CSS 파일의 폴더. CSS 안의 `url()`에만 해당 |
+| 1 | CSS 파일이 있는 폴더(CSS의 `url()`에만 적용) |
 | 2 | 현재 폴더 |
-| 3 | 프로그램의 폴더 |
+| 3 | 실행 파일이 있는 폴더 |
 
-프로그램을 배포할 때는 `assets` 폴더를 프로그램 옆에 둡니다.
+프로그램을 배포할 때는 `assets` 폴더를 실행 파일 옆에 둡니다.
 
-경로는 UTF-8입니다. 파일 창은 [위젯](widgets.ko.md#파일-창)에 있습니다.
+경로는 UTF-8을 사용합니다.
 
-## 시간과 다시 그리기
+## 타이머
 
 ```cpp
-int position = 0;
-bool playing = true;
-ui.every(1000, [&] { if (playing && position < 222) ++position; });
+int seconds = 0;
+ui.add(label("Seconds: ", seconds));
+ui.every(1000, [&] { ++seconds; });
 ```
 
-| 항목 | 규칙 |
-|---|---|
-| 다시 그리기 | 화면에 바뀐 것이 있을 때만. 아무 일도 없으면 프로그램은 대기 |
-| `every` | 정한 간격마다 프로그램이 깨어나서 메인 스레드에서 함수를 실행 |
-| 전환 효과 | CSS 전환 효과가 진행되는 동안에만 창을 연속해서 다시 그림 |
-| 툴팁과 알림 | 툴팁이 뜰 때와 알림이 사라질 때 한 번 깨어남 |
+`ui.every(milliseconds, callback)`는 지정한 간격(밀리초)마다 콜백을 호출합니다.
 
-Windows에서 사용자가 창을 끌거나 크기를 바꾸는 동안에는 `every`의 함수가 기다립니다.
+콜백은 메인 스레드에서 실행되므로 바인딩된 변수를 직접 변경할 수 있습니다.
+
+Windows에서는 사용자가 창을 끌거나 크기를 바꾸는 동안 콜백이 호출되지 않습니다.
 
 ## 수명과 스레드
 
 | 객체 | 규칙 |
 |---|---|
-| 위젯 | `add`, `setTitleBar`, `setMenuBar`, `setStatusBar` 뒤에는 `Ui`가 소유 |
-| 연결된 변수 | `Ui`보다 오래 살아 있어야 함 |
-| `Window`, `Renderer`, `Font` | `Ui`보다 오래 살아 있어야 함 |
-| 참조로 넘긴 목록 | `combo`, `list`, `table`, `tree`는 참조를 보관함. 목록은 `Ui`보다 오래 살아 있어야 함 |
+| 위젯 | `add`, `setTitleBar`, `setMenuBar`, `setStatusBar`에 전달하면 `Ui`가 소유합니다 |
+| 바인딩된 변수 | `Ui`보다 오래 유지되어야 합니다 |
+| `Window`, `Renderer`, `Font` | `Ui`보다 오래 유지되어야 합니다 |
+| 참조로 전달한 목록 | `combo`, `list`, `table`, `tree`는 목록의 참조를 보관합니다. 목록은 `Ui`보다 오래 유지되어야 합니다. |
 
-변수, 창, 렌더러, 폰트는 `Ui`보다 먼저 선언합니다.
+변수, 창, 렌더러, 글꼴은 `Ui`보다 먼저 선언합니다.
 
-모든 객체는 메인 스레드에서 사용합니다. 라이브러리는 연결된 변수를 잠그지 않습니다. 파일 창의 결과 함수도 메인 스레드에서 실행됩니다.
+모든 객체는 메인 스레드에서만 사용합니다. 바인딩된 변수에는 잠금(lock)이 적용되지 않습니다. 파일 대화 상자의 콜백도 메인 스레드에서 실행됩니다.
 
-생성과 파일 오류는 `ok()`, `error()`, `styleError()`와 반환값으로 알려 줍니다. 라이브러리는 예외를 던지지 않습니다.
+오류는 `ok()`, `error()`, `styleError()`, `iconError()`와 반환값으로 보고합니다. 라이브러리는 예외를 던지지 않습니다.
 
 ## 플랫폼별 차이
 
-| 분야 | Windows | Linux | macOS |
+| 항목 | Windows | Linux | macOS |
 |---|---|---|---|
-| CSS로 정하는 창 모서리와 그림자 | Windows 11 | 무시 | 무시 |
-| 파일 창 | 시스템의 파일 창 | XDG desktop portal 또는 `zenity` | 확인하지 않음 |
-| 기본 폰트 | 맑은 고딕 | Noto Sans KR | Apple SD Gothic Neo |
-| 단축키 `Ctrl` | Ctrl | Ctrl | Command |
+| [CSS](style.ko.md#window)로 지정하는 창 모서리와 그림자 | Windows 11 | 무시 | 무시 |
+| 파일 대화 상자 | 시스템 대화 상자 | XDG desktop portal 또는 `zenity` | 테스트하지 않음 |
+| 기본 글꼴 | 맑은 고딕 | Noto Sans KR | Apple SD Gothic Neo |
+| 단축키의 `Ctrl` | Ctrl | Ctrl | Command |
 
 ## 문제 해결
 
 ### 빌드 오류
 
-| 문제 | 해결 |
+| 문제 | 해결 방법 |
 |---|---|
-| Windows에서 CMake가 Visual Studio나 NMake를 찾음 | MinGW에서는 `-G "MinGW Makefiles"`를 추가 |
-| `SDL3 was not found` | SDL3를 설치하거나 `CX_GUI_FETCH_SDL=ON`으로 설정 |
-| Linux에서 SDL3가 X11이나 Wayland가 없다고 알림 | [개발 패키지](https://wiki.libsdl.org/SDL3/README-linux)를 설치 |
-| `cannot open output file` | 실행 중인 프로그램을 닫고 다시 빌드 |
-| 위젯 함수에서 `static_assert` 메시지 | 인자의 종류가 틀림. 메시지에 받는 인자가 나옴 |
+| Windows에서 CMake가 Visual Studio 또는 NMake를 찾음 | MinGW를 사용할 때는 `-G "MinGW Makefiles"`를 추가합니다 |
+| `SDL3 was not found` | SDL3를 설치하거나 `CX_GUI_FETCH_SDL=ON`을 지정합니다 |
+| Linux에서 SDL3가 X11 또는 Wayland 누락을 보고함 | [개발 패키지](https://wiki.libsdl.org/SDL3/README-linux)를 설치합니다 |
+| `cannot open output file` | 실행 중인 프로그램을 종료하고 다시 빌드합니다 |
+| 위젯 함수에서 `static_assert` 메시지 발생 | 인자의 타입이 맞지 않습니다. 메시지에 필요한 인자가 표시됩니다. |
 
-### 실행 중 문제
+### 런타임 오류
 
-| 문제 | 해결 |
+| 문제 | 해결 방법 |
 |---|---|
-| 스타일이 적용되지 않음 | `ui.styleError()`를 출력하고, `assets`가 프로그램 옆에 있는지 확인 |
-| 글자가 나오지 않음 | `setFont`로 폰트 파일을 불러옴 |
-| 소스 안의 한글이 깨짐 | 소스 파일을 UTF-8로 저장 |
-| Windows에서 콘솔 창이 열림 | [gui-template](https://github.com/cx-cpp/gui-template)처럼 `WIN32_EXECUTABLE` 속성을 설정 |
-| Linux에서 파일 창이 바로 빈 경로를 반환 | `xdg-desktop-portal`이나 `zenity`를 설치 |
-| 변수를 바꿨는데 위젯이 바뀌지 않음 | 임시 값으로 넘겨서 복사됨. 변수 자체를 넘김 |
-| 목록을 바꾼 뒤 프로그램이 멈춤 | 참조로 넘긴 목록이 `Ui`보다 먼저 사라짐 |
+| 스타일이 적용되지 않음 | `ui.styleError()`를 출력하고, 실행 파일 옆에 `assets`가 있는지 확인합니다 |
+| 텍스트가 표시되지 않음 | `setFont`로 글꼴 파일을 불러옵니다 |
+| 소스 코드의 한글이 깨짐 | 소스 파일을 UTF-8로 저장합니다 |
+| Windows에서 콘솔 창이 함께 열림 | [gui-template](https://github.com/cx-cpp/gui-template)처럼 `WIN32_EXECUTABLE` 타깃 속성을 지정합니다 |
+| Linux에서 파일 대화 상자가 즉시 빈 경로를 반환함 | `xdg-desktop-portal` 또는 `zenity`를 설치합니다 |
+| 변수를 바꿔도 위젯이 바뀌지 않음 | 값이 임시 객체로 전달되어 복사되었습니다. 변수 자체를 전달합니다. |
+| 목록을 변경한 뒤 프로그램이 비정상 종료됨 | 참조로 전달한 목록이 `Ui`보다 먼저 소멸했습니다 |
 
-문제를 알릴 때는 운영체제, 컴파일러 버전, CMake 버전, 전체 메시지를 함께 적습니다.
+문제를 보고할 때는 운영체제, 컴파일러 버전, CMake 버전, 전체 오류 메시지를 함께 적습니다.
 
 ## 제한 사항
 
-| 분야 | 지원하지 않음 |
+| 항목 | 지원하지 않는 기능 |
 |---|---|
-| 글자 입력 | 비밀번호 칸 |
-| 글자 | 여러 폰트 계열, 기울임꼴, 한 `label` 안의 여러 색 |
-| 스크롤 | 가로 스크롤, 새 내용을 자동으로 따라가기 |
-| 표 | 가로 스크롤, 여러 줄 선택, 칸 편집 |
-| 목록, 표, 트리 | 글자를 쳐서 찾기는 `a`–`z`와 `0`–`9`만 됨 |
-| spin | 버튼을 누르고 있어도 반복되지 않음 |
-| 토글 | 손잡이가 애니메이션 없이 움직임 |
-| 탭 | 옆이나 아래의 탭, 탭 닫기와 옮기기 |
-| 메뉴 | 메뉴 안에서 방향키로 이동, Tab으로 메뉴바 이동 |
-| 위젯 | 세로 슬라이더, 색과 날짜 고르기 |
-| 이미지 | PNG와 JPEG 외의 형식, 사진 회전 정보, 애니메이션 |
-| 아이콘 | SVG 아이콘 안의 글자, 그림, 여러 색. 그라데이션은 단색 도형으로 그림 |
-| CSS | [지원하지 않는 CSS](style.ko.md#지원하지-않는-css)를 보세요 |
+| 텍스트 입력 | 비밀번호 입력 |
+| 텍스트 | 여러 글꼴 패밀리, 기울임꼴, 한 레이블 안의 여러 색상 |
+| 스크롤 | 가로 스크롤, 새 내용으로 자동 스크롤 |
+| 표 | 가로 스크롤, 여러 행 선택, 셀 편집 |
+| 목록, 표, 트리 | `a`–`z`, `0`–`9` 이외 문자의 입력 검색 |
+| 숫자 입력 | 증감 버튼을 누르고 있을 때 반복 |
+| 토글 | 손잡이 애니메이션 |
+| 탭 | 측면·하단 탭, 탭 닫기와 순서 변경 |
+| 메뉴 | 메뉴 안의 방향키 이동, Tab으로 메뉴 표시줄 포커스 |
+| 위젯 | 세로 슬라이더, 색상 선택기, 날짜 선택기 |
+| 이미지 | PNG·JPEG 이외 형식, EXIF 방향 정보, 애니메이션 |
+| 아이콘 | SVG 아이콘 안의 텍스트, 이미지, 여러 색상. 그라데이션은 한 가지 색으로 그립니다. |
+| CSS | [지원하지 않는 CSS](style.ko.md#지원하지-않는-css)에 정리된 항목 |
 | 접근성 | 화면 낭독기 |
