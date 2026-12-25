@@ -2,21 +2,19 @@
 
 English | [한국어](usage.ko.md)
 
+This guide covers adding the library to a project and the structure of a program. Widget functions are described in [Widgets](widgets.md), and CSS in [Style](style.md).
+
 - [Add to a project](#add-to-a-project)
-- [Program flow](#program-flow)
+- [Program structure](#program-structure)
 - [Window options](#window-options)
 - [Layout](#layout)
-- [Title bar](#title-bar)
-- [Style](#style)
 - [Fonts and images](#fonts-and-images)
-- [Files](#files)
-- [Time and redrawing](#time-and-redrawing)
+- [File paths](#file-paths)
+- [Timer](#timer)
 - [Lifetime and threads](#lifetime-and-threads)
 - [Platform differences](#platform-differences)
 - [Troubleshooting](#troubleshooting)
 - [Limitations](#limitations)
-
-Each widget is described in [Widgets](widgets.md).
 
 ## Add to a project
 
@@ -39,47 +37,47 @@ target_link_libraries(myapp PRIVATE cx::gui)
 | Option | Default | Effect |
 |---|---|---|
 | `CX_GUI_FETCH_SDL` | `ON` | Downloads SDL3 when it is not installed |
-| `CX_GUI_BUILD_EXAMPLES` | `ON` only for this repository | Builds the examples |
-| `CX_GUI_BUILD_TESTS` | `ON` only for this repository | Builds the tests |
+| `CX_GUI_BUILD_EXAMPLES` | `ON` only when this repository is the top-level project | Builds the examples |
+| `CX_GUI_BUILD_TESTS` | `ON` only when this repository is the top-level project | Builds the tests |
 
-The build makes the static library `cx_gui` with the alias `cx::gui`. There is no install step. Link it from the same CMake build, as above.
+The build produces the static library `cx_gui` with the alias `cx::gui`. There is no install step. Link the target from the same CMake build.
 
 ### stoke
 
-[stoke](https://github.com/dvdsvds/stoke) is a C/C++ package manager and build tool. It creates a CMake project, adds libraries from GitHub repositories, and builds and runs the result.
+[stoke](https://github.com/dvdsvds/stoke) is a C/C++ package manager and build tool. It creates CMake projects, adds libraries from GitHub repositories, and builds and runs the result.
 
-1. Install stoke as its [README](https://github.com/dvdsvds/stoke#installation) describes.
+1. Install stoke as described in its [README](https://github.com/dvdsvds/stoke#installation).
 
    | System | Installation |
    |---|---|
    | Windows | Run `stoke-setup-X.Y.Z.exe` from the [latest release](https://github.com/dvdsvds/stoke/releases/latest) and select **Add stoke to PATH environment variable** |
-   | macOS, Linux | Download the `.tar.gz` file for your system from the [latest release](https://github.com/dvdsvds/stoke/releases/latest) and run the commands below in the download folder |
+   | macOS, Linux | Download the `.tar.gz` file for the system from the [latest release](https://github.com/dvdsvds/stoke/releases/latest) and run the following commands in the download folder |
 
-   ```
+   ```bash
    mkdir -p ~/.local/share
    tar xzf stoke-*.tar.gz -C ~/.local/share
    echo 'export PATH="$HOME/.local/share/stoke:$PATH"' >> ~/.bashrc
    ```
 
-   stoke also needs CMake, a compiler and Git. This library needs CMake 3.21 or newer. Open a new terminal and check the installation with `stoke --version`.
+   stoke also requires CMake, a C++ compiler and Git. This library requires CMake 3.21 or newer. Open a new terminal and check the installation with `stoke --version`.
 
 2. Create a project and add the library.
 
-   ```
+   ```bash
    stoke init myapp
    cd myapp
    stoke add cx-cpp/gui@main --target cx_gui
    ```
 
-   `stoke init` creates a C++20 CMake project with `src/main.cpp`. `stoke add` downloads this repository, builds it with your project and links it. `--target cx_gui` names the library target to link.
+   `stoke init` creates a C++20 CMake project with `src/main.cpp`. `stoke add` downloads this repository, builds it with the project and links it. `--target cx_gui` names the library target to link.
 
-   | After `@` | Result |
+   | After `@` | `stoke update` behavior |
    |---|---|
-   | `main` or another branch | `stoke update` moves it to the newest commit of the branch |
-   | A tag | `stoke update` moves it to a newer tag of the same form |
-   | A commit hash | Stays at that commit |
+   | `main` or another branch | Moves to the newest commit of the branch |
+   | Tag | Moves to a newer tag of the same form |
+   | Commit hash | Stays at the commit |
 
-   `stoke.lock` records the commit that is used.
+   `stoke.lock` records the commit in use.
 
 3. Replace `src/main.cpp`.
 
@@ -95,8 +93,12 @@ The build makes the static library `cx_gui` with the alias `cx::gui`. There is n
 
        int count = 0;
        Ui ui(window, renderer);
-       ui.add(column(label("Count: ", count),
-                     button("Add", [&] { ++count; }).icon("plus")));
+       ui.add(
+           column(
+               label("Count: ", count),
+               button("Add", [&] { ++count; }).icon("plus")
+           )
+       );
        ui.loadStyle("assets/style.css");
        ui.run();
    }
@@ -109,18 +111,18 @@ The build makes the static library `cx_gui` with the alias `cx::gui`. There is n
    button { background: #3b6cf6; color: white; border: none; }
    ```
 
-   stoke 1.3.0 or newer copies `assets/` next to the program in every build, for example to `.stoke/build/debug/assets/style.css`. This library looks for `assets/style.css` in the current folder and then in the folder of the program, so both places work. Older stoke versions do not copy `assets/`. The program then finds `assets/style.css` only when it runs from the project folder.
+   stoke 1.3.0 and newer copy `assets/` next to the program on every build, for example to `.stoke/build/debug/assets/style.css`. The library searches the current folder and then the folder of the program, so both locations work. Older versions of stoke do not copy `assets/`, and the program finds the file only when it runs from the project folder.
 
 5. Build and run.
 
-   ```
+   ```bash
    stoke build
    stoke run
    ```
 
-   The first build also compiles SDL3. Build results are in `.stoke/build/`. `stoke watch` builds and runs again when a file changes.
+   The first build also compiles SDL3. Build output is written to `.stoke/build/`. `stoke watch` rebuilds and restarts the program when a file changes.
 
-## Program flow
+## Program structure
 
 ```cpp
 #include <cx/gui/ui.hpp>
@@ -134,9 +136,13 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count),
-                  button("Add", [&] { ++count; }),
-                  button("Quit", [&] { ui.close(); })));
+    ui.add(
+        column(
+            label("Count: ", count),
+            button("Add", [&] { ++count; }),
+            button("Quit", [&] { ui.close(); })
+        )
+    );
     ui.loadStyle("assets/style.css");
     ui.run();
 }
@@ -146,16 +152,14 @@ int main() {
 |---|---|
 | Create the window | `Window window(title, width, height, options)` |
 | Create the renderer | `Renderer renderer(window)` |
-| Check errors | `window.ok()`, `renderer.ok()`, `window.error()`, `renderer.error()` |
+| Check for errors | `window.ok()`, `renderer.ok()`, `window.error()`, `renderer.error()` |
 | Create the UI | `Ui ui(window, renderer)` |
 | Add widgets | `ui.add(...)`, `setTitleBar`, `setMenuBar`, `setStatusBar` |
-| Set the look | `setStyle`, `loadStyle` or `watchStyle` |
+| Apply a style | `setStyle`, `loadStyle` or `watchStyle` |
 | Run | `ui.run()` returns when the window closes or `ui.close()` is called |
-| End | Objects are destroyed in reverse order at the end of `main` |
+| Clean up | Objects are destroyed in reverse order at the end of `main` |
 
-`run()` compares the connected variables with the screen after each event.
-
-A variable changed by a widget's function therefore appears immediately.
+A bound variable changed in a callback is shown on the screen immediately.
 
 ## Window options
 
@@ -163,7 +167,7 @@ A variable changed by a widget's function therefore appears immediately.
 Window window("Title", 480, 320, {.resizable = false});
 ```
 
-| Window option | Default | Effect |
+| `WindowOptions` member | Default | Effect |
 |---|---|---|
 | `resizable` | `true` | The user can resize the window |
 | `high_dpi` | `true` | Requests a high-resolution drawing surface |
@@ -173,76 +177,48 @@ Window window("Title", 480, 320, {.resizable = false});
 | `always_on_top` | `false` | Stays above other windows |
 | `transparent` | `false` | Requests a transparent window |
 
-Write the options in the order of the table.
+Designated initializers must follow the order of the table.
 
 ## Layout
 
 ```cpp
-ui.add(row(
-    column(
-        label("Left"),
-        button("A", [] {})),
-    column(
-        label("Right"),
-        button("B", [] {}))));
+ui.add(
+    row(
+        column(
+            label("Left"),
+            button("A", [] {})
+        ),
+        column(
+            label("Right"),
+            button("B", [] {})
+        )
+    )
+);
 ```
 
-`column` places widgets from top to bottom and `row` from left to right. Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).
-
-## Title bar
-
-The functions are in [Widgets](widgets.md#title-bar).
-
-The corners and the shadow of the window are set in the `window` rule.
-
-| Rule | Window |
-|---|---|
-| `border-radius` not set | Round corners |
-| `border-radius: 0` | Square corners |
-| `border-radius: 4px` or less | Slightly round corners |
-| `border-radius` above `4px` | Round corners |
-| `box-shadow` not set | Shadow |
-| `box-shadow: none` | No shadow |
-
-Windows draws both, so other sizes and shadow colors are not used.
-
-Round corners need Windows 11. Linux and macOS ignore these rules.
-
-## Style
-
-```cpp
-if (!ui.watchStyle("assets/style.css"))
-    std::printf("%s\n", ui.styleError().c_str());
-```
-
-| Function | Effect |
-|---|---|
-| `setStyle(css)` | Uses CSS text |
-| `loadStyle(path)` | Reads a CSS file once |
-| `watchStyle(path)` | Reads the file again whenever it or a file it imports is saved |
-| `styleError()` | Returns the errors with line numbers |
-
-The first three functions return `false` when there is an error. Rules without errors still apply.
-
-Every widget already has a light look from a built-in style. Your CSS is applied on top of it. See [Style](style.md#built-in-style).
-
-A CSS file can read other CSS files with `@import`. See [Splitting into files](style.md#splitting-into-files).
-
-`watchStyle` checks the file and its imported files about every 500 ms. The other two functions add no periodic work.
+`column` arranges widgets from top to bottom, and `row` from left to right. Size, gap and alignment are set with the [layout properties](style.md#layout-properties).
 
 ## Fonts and images
 
 ```cpp
 Font font;
 Font bold;
-if (!font.load("assets/font.ttf") || !bold.load("assets/font-bold.ttf")) return 1;
+if (!font.load("assets/font.ttf") || !bold.load("assets/font-bold.ttf")) {
+    return 1;
+}
 
 Ui ui(window, renderer);
 ui.setFont(font, 16);
 ui.setBoldFont(bold);
 ```
 
-Without `setFont`, `run()` uses a font installed on the system.
+| Function | Description |
+|---|---|
+| `bool Font::load(const std::string& path)` | Loads a `.ttf` or `.ttc` file. Returns `false` on failure. |
+| `void Ui::setFont(const Font& font, int size = 16)` | Sets the font and the size in px |
+| `void Ui::setBoldFont(const Font& font)` | Sets the font used for bold text |
+
+Without `setFont`, `run()` loads a system font.
 
 | System | First choice |
 |---|---|
@@ -250,13 +226,11 @@ Without `setFont`, `run()` uses a font installed on the system.
 | macOS | Apple SD Gothic Neo |
 | Linux | Noto Sans KR |
 
-When no bold font is available, bold text is drawn twice with a small offset.
+Without a bold font, bold text is drawn twice with a small offset.
 
-`image(path)` uses the size of the picture. Set `width`, `height` and `object-fit` in CSS to change it.
+## File paths
 
-## Files
-
-Relative paths for styles, images and fonts are searched in this order.
+Relative paths of styles, images, icons and fonts are searched in this order.
 
 | Order | Folder |
 |---|---|
@@ -264,50 +238,47 @@ Relative paths for styles, images and fonts are searched in this order.
 | 2 | Current folder |
 | 3 | Folder of the program |
 
-Keep the `assets` folder next to the program when you share it.
+When distributing a program, place the `assets` folder next to the executable.
 
-Paths are UTF-8. File dialogs are described in [Widgets](widgets.md#file-dialogs).
+Paths are UTF-8.
 
-## Time and redrawing
+## Timer
 
 ```cpp
-int position = 0;
-bool playing = true;
-ui.every(1000, [&] { if (playing && position < 222) ++position; });
+int seconds = 0;
+ui.add(label("Seconds: ", seconds));
+ui.every(1000, [&] { ++seconds; });
 ```
 
-| Item | Rule |
-|---|---|
-| Redrawing | Only when something on screen changed. The program sleeps while nothing happens. |
-| `every` | The program wakes at each interval and runs the function on the main thread |
-| Transitions | The window is redrawn continuously only while a CSS transition runs |
-| Tooltips and toasts | The program wakes once when a tooltip is due or a toast expires |
+`ui.every(milliseconds, callback)` calls the callback at the given interval.
 
-While the user drags or resizes the window on Windows, the functions of `every` wait.
+The callback runs on the main thread, so it can change bound variables directly.
+
+On Windows, the callback is not called while the user drags or resizes the window.
 
 ## Lifetime and threads
 
 | Object | Rule |
 |---|---|
 | Widgets | Owned by the `Ui` after `add`, `setTitleBar`, `setMenuBar` or `setStatusBar` |
-| Connected variables | Must live longer than the `Ui` |
-| `Window`, `Renderer`, `Font` | Must live longer than the `Ui` |
-| Lists given by reference | `combo`, `list`, `table` and `tree` keep a reference. The list must live longer than the `Ui`. |
+| Bound variables | Must outlive the `Ui` |
+| `Window`, `Renderer`, `Font` | Must outlive the `Ui` |
+| Lists passed by reference | `combo`, `list`, `table` and `tree` keep a reference. The list must outlive the `Ui`. |
 
 Declare the variables, the window, the renderer and the fonts before the `Ui`.
 
-Use every object on the main thread. The library does not lock connected variables. The result functions of file dialogs also run on the main thread.
+Use every object on the main thread only. Bound variables are not locked. File dialog callbacks also run on the main thread.
 
-Creation and file errors are reported by `ok()`, `error()`, `styleError()` and return values. The library does not throw exceptions.
+Errors are reported through `ok()`, `error()`, `styleError()`, `iconError()` and return values. The library does not throw exceptions.
 
 ## Platform differences
 
 | Area | Windows | Linux | macOS |
 |---|---|---|---|
-| Window corners and shadow from CSS | Windows 11 | Ignored | Ignored |
-| File dialogs | Dialog of the system | XDG desktop portal or `zenity` | Not tested |
+| Window corners and shadow from [CSS](style.md#window) | Windows 11 | Ignored | Ignored |
+| File dialogs | System dialog | XDG desktop portal or `zenity` | Not tested |
 | Default font | Malgun Gothic | Noto Sans KR | Apple SD Gothic Neo |
-| Shortcut key `Ctrl` | Ctrl | Ctrl | Command |
+| `Ctrl` in shortcuts | Ctrl | Ctrl | Command |
 
 ## Troubleshooting
 
@@ -319,37 +290,37 @@ Creation and file errors are reported by `ok()`, `error()`, `styleError()` and r
 | `SDL3 was not found` | Install SDL3 or set `CX_GUI_FETCH_SDL=ON` |
 | SDL3 reports missing X11 or Wayland on Linux | Install the [development packages](https://wiki.libsdl.org/SDL3/README-linux) |
 | `cannot open output file` | Close the running program and build again |
-| `static_assert` message from a widget function | An argument has the wrong type. The message names the expected arguments. |
+| `static_assert` message from a widget function | An argument has the wrong type. The message lists the expected arguments. |
 
-### Problems while running
+### Runtime errors
 
 | Problem | Solution |
 |---|---|
-| The style does not appear | Print `ui.styleError()` and check that `assets` is next to the program |
-| Text does not appear | Load a font file with `setFont` |
-| Korean text in the source is broken | Save the source file as UTF-8 |
-| A console window opens on Windows | Set the `WIN32_EXECUTABLE` property, as in [gui-template](https://github.com/cx-cpp/gui-template) |
-| A file dialog returns an empty path on Linux at once | Install `xdg-desktop-portal` or `zenity` |
-| A widget does not change after a variable changed | The variable was passed as a temporary value and copied. Pass the variable itself. |
+| The style is not applied | Print `ui.styleError()` and check that `assets` is next to the program |
+| Text is not shown | Load a font file with `setFont` |
+| Korean text in the source is garbled | Save the source file as UTF-8 |
+| A console window opens on Windows | Set the `WIN32_EXECUTABLE` target property, as in [gui-template](https://github.com/cx-cpp/gui-template) |
+| A file dialog returns an empty path immediately on Linux | Install `xdg-desktop-portal` or `zenity` |
+| A widget does not change after the variable changed | The value was passed as a temporary and copied. Pass the variable itself. |
 | The program crashes after a list was changed | A list passed by reference was destroyed before the `Ui` |
 
-When you report a problem, include the operating system, the compiler version, the CMake version and the full message.
+When reporting a problem, include the operating system, the compiler version, the CMake version and the full error message.
 
 ## Limitations
 
 | Area | Not supported |
 |---|---|
 | Text input | Password fields |
-| Text | Several font families, italics, colors inside one label |
-| Scroll | Horizontal scrolling, following new content automatically |
-| Table | Horizontal scrolling, several selected rows, editing cells |
-| List, table, tree | Typing a letter finds only `a`–`z` and `0`–`9` |
-| Spin | Holding a button down does not repeat |
-| Toggle | The thumb moves without animation |
-| Tabs | Tabs on the side or the bottom, closing and moving tabs |
-| Menus | Moving with arrow keys inside a menu, Tab to the menu bar |
-| Widgets | Vertical sliders, color and date pickers |
-| Images | Formats other than PNG and JPEG, photo rotation data, animation |
-| Icons | Text, pictures and several colors inside an SVG icon. Gradients are drawn as plain shapes. |
-| CSS | See [Unsupported CSS](style.md#unsupported-css) |
+| Text | Multiple font families, italics, multiple colors in one label |
+| Scroll | Horizontal scrolling, automatic scrolling to new content |
+| Table | Horizontal scrolling, multiple selection, cell editing |
+| List, table, tree | Type-to-find for characters other than `a`–`z` and `0`–`9` |
+| Spin | Repeat while a step button is held |
+| Toggle | Animation of the thumb |
+| Tabs | Tabs on the side or bottom, closing and reordering tabs |
+| Menus | Arrow-key navigation inside a menu, Tab focus on the menu bar |
+| Widgets | Vertical slider, color picker, date picker |
+| Images | Formats other than PNG and JPEG, EXIF orientation, animation |
+| Icons | Text, images and multiple colors inside an SVG icon. Gradients are drawn in a single color. |
+| CSS | Items listed in [Unsupported CSS](style.md#unsupported-css) |
 | Accessibility | Screen readers |
