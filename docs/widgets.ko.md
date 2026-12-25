@@ -13,7 +13,7 @@
 - [담는 위젯](#담는-위젯): [column과 row](#column과-row), [scroll](#scroll), [hsplit과 vsplit](#hsplit과-vsplit), [collapse](#collapse), [tabs](#tabs)
 - [위에 뜨는 위젯](#위에-뜨는-위젯): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [감싸는 함수](#감싸는-함수): [enabled](#enabled), [style](#style)
-- [그 밖의 위젯](#그-밖의-위젯): [image](#image)
+- [그 밖의 위젯](#그-밖의-위젯): [icon](#icon), [image](#image)
 - [창의 부분](#창의-부분): [타이틀바](#타이틀바), [메뉴바](#메뉴바), [상태 줄](#상태-줄)
 - [Ui 함수](#ui-함수): [알림](#알림), [파일 창](#파일-창)
 
@@ -90,12 +90,16 @@ ui.add(column(label(pick(playing, "Playing", "Stopped")), button(pick(playing, "
 
 ```cpp
 int count = 0;
-ui.add(button("Clicked ", count, " times", [&] { ++count; }));
+ui.add(row(button("Clicked ", count, " times", [&] { ++count; }), button(icon("save"), "Save", [] {}), button(icon("settings"), [] {})));
 ```
 
 | 함수 모양 | 결과 |
 |---|---|
 | `button(조각..., 함수)` | 누르면 함수를 실행. 마지막 인자가 함수 |
+| `button(icon(...), 조각..., 함수)` | 글자 앞에 [아이콘](#icon)을 보여 줌 |
+| `button(icon(...), 함수)` | 아이콘만 보여 줌 |
+
+아이콘과 글자 사이 간격은 버튼의 `gap`이고, 기본 6 px입니다.
 
 | 키 | 동작 |
 |---|---|
@@ -161,6 +165,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(글자, bool&)` | 변수를 보여 주고 바꾸는 스위치 |
 | `toggle(글자, bool&, 함수)` | 누른 뒤 함수도 실행 |
+| `toggle(icon(...), 글자, bool&)`, `toggle(icon(...), 글자, bool&, 함수)` | 스위치와 글자 사이에 [아이콘](#icon)을 보여 줌 |
 
 | 키 | 동작 |
 |---|---|
@@ -519,6 +524,7 @@ ui.add(column(collapse("General", checkbox("Auto save", autosave), open), collap
 | 함수 모양 | 결과 |
 |---|---|
 | `collapse(조각..., 위젯)` | 제목을 눌러 여닫는 구역. 닫힌 채로 시작 |
+| `collapse(icon(...), 조각..., 위젯)` | 화살표와 제목 사이에 [아이콘](#icon)을 보여 줌 |
 | `collapse(조각..., 위젯, bool&)` | 열려 있는 동안 변수가 `true` |
 
 제목은 [글자 조각](#글자-조각)으로 만듭니다. 닫힌 내용은 자리를 차지하지 않고 Tab도 건너뜁니다.
@@ -546,6 +552,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | 함수 모양 | 결과 |
 |---|---|
 | `tab(조각..., 위젯)` | 한 페이지. 제목은 [글자 조각](#글자-조각)으로 만듦 |
+| `tab(icon(...), 조각..., 위젯)` | 제목 앞에 [아이콘](#icon)을 보여 줌 |
 | `tabs(int&, tab(...)...)` | 변수는 보이는 페이지의 번호 |
 | `tabs(int&, tab(...)..., 함수)` | 사용자가 페이지를 바꾸면 실행 |
 
@@ -681,6 +688,47 @@ ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
 
 ## 그 밖의 위젯
 
+### icon
+
+```cpp
+ui.add(row(icon("save"), style("big", icon("warning")), icon("assets/logo.svg"), icon("assets/logo.png")));
+```
+
+| 함수 모양 | 결과 |
+|---|---|
+| `icon(이름)` | 기본 아이콘 |
+| `icon(경로)` | SVG, PNG, JPEG 파일. `.`, `/`, `\`가 들어 있으면 경로 |
+
+아이콘은 따로 쓰거나, `button`, `item`, `tab`, `toggle`, `collapse`의 맨 앞에 넣을 수 있습니다.
+
+| 묶음 | 기본 이름 |
+|---|---|
+| 파일 | `file` `file-new` `folder` `folder-open` `save` `download` `upload` |
+| 편집 | `copy` `cut` `paste` `undo` `redo` `edit` `trash` |
+| 동작 | `plus` `minus` `close` `check` `search` `refresh` `settings` `filter` `sort` |
+| 방향 | `arrow-up` `arrow-down` `arrow-left` `arrow-right` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
+| 상태 | `info` `warning` `error` `success` `help` |
+| 기타 | `menu` `more` `home` `user` `lock` `unlock` `eye` `eye-off` |
+
+| 항목 | 규칙 |
+|---|---|
+| 기본 파일 | 이 저장소의 `assets/icons/*.svg`: 24×24 격자, 1.5 두께 선, 둥근 끝. 빌드할 때 라이브러리 안에 넣으므로 프로그램 옆에 아이콘 파일이 필요 없음 |
+| 크기 | CSS `icon-size`. 기본은 글자 크기. 아이콘은 정사각형 |
+| 색 | SVG 아이콘은 글자 색(`color`)으로 칠함. SVG 파일에 적힌 색은 쓰지 않음. PNG와 JPEG는 원래 색 그대로 |
+| 상태 색 | 기본 스타일의 색: `info` `#3b6cf6`, `warning` `#d97706`, `error` `#e5484d`, `success` `#16a34a`, `help` `#6b7280` |
+| 담은 위젯의 색 | 아이콘을 담은 위젯에 직접 쓴 CSS로 `color`를 주면, 아이콘 색을 직접 정한 규칙이 없는 한 상태 색 대신 그 색을 씀 |
+| 선 두께 | CSS `stroke-width`는 모든 도형의 선 두께를 그려지는 크기 기준 px로 바꿈. 없으면 파일의 두께를 아이콘 크기에 맞춰 늘림 |
+| SVG 지원 범위 | path, line, rect, circle, ellipse, polygon, polyline과 선·채우기. SVG 안의 글자와 그림은 그리지 않음. 그라데이션은 글자 색의 도형으로 그림 |
+| 오류 | 없는 이름이나 읽을 수 없는 파일은 아이콘 크기의 빈 자리로 남음. `ui.iconError()`가 한 줄에 하나씩 알려 줌 |
+| 그리기 | 크기와 색마다 한 번만 그리고 다시 씀 |
+| 상대 경로 | 이미지처럼 현재 폴더, 그다음 프로그램의 폴더에서 찾음 |
+
+| CSS | 대상 |
+|---|---|
+| `icon` | 모든 아이콘. 담은 위젯이 비활성이면 `:disabled` |
+| `icon.save` | 이름으로 고른 기본 아이콘 |
+| `button icon`, `.danger icon` | 다른 위젯 안의 아이콘 |
+
 ### image
 
 ```cpp
@@ -737,6 +785,7 @@ ui.setMenuBar(menuBar(
 | `menu(제목, 항목...)` | 메뉴. 메뉴 안에 넣으면 하위 메뉴 |
 | `item(글자, 함수)` | 함수를 실행하는 항목 |
 | `item(글자, 단축키, 함수)` | 단축키가 있는 항목 |
+| `item(icon(...), 글자, 함수)`, `item(icon(...), 글자, 단축키, 함수)` | 글자 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 글자가 같은 위치에 맞춰짐 |
 | `check(글자, bool&)`, `check(글자, 단축키, bool&)` | 변수를 바꾸는 항목 |
 | `items(std::vector<std::string>&, 함수)` | 문자열마다 항목 하나. 함수는 그 문자열을 받음 |
 | `separator()` | 구분선 |
@@ -773,6 +822,7 @@ CSS 종류: `statusbar`.
 | `every(밀리초, 함수)` | `run()` 동안 정한 간격마다 함수를 실행 |
 | `toast(조각...)`, `toast(조각..., 시간)` | [알림](#알림)을 보세요 |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | [파일 창](#파일-창)을 보세요 |
+| `iconError()` | 찾거나 읽지 못한 아이콘을 한 줄에 하나씩 반환 |
 | `run()` | 창이 닫힐 때까지 실행 |
 | `close()` | `run()`을 끝냄 |
 

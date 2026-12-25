@@ -269,5 +269,6 @@ When you report a problem, include the operating system, the compiler version, t
 | Menus | Moving with arrow keys inside a menu, Tab to the menu bar |
 | Widgets | Vertical sliders, color and date pickers |
 | Images | Formats other than PNG and JPEG, photo rotation data, animation |
+| Icons | Text, pictures and several colors inside an SVG icon. Gradients are drawn as plain shapes. |
 | CSS | See [Unsupported CSS](style.md#unsupported-css) |
 | Accessibility | Screen readers |
