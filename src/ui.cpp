@@ -3655,6 +3655,23 @@ void Ui::add(NodePtr node) {
     dirty_ = true;
 }
 
+NodePtr makeStatusBar() { return std::make_unique<Box>("statusbar", true); }
+
+void Ui::setStatusBar(NodePtr bar) {
+    setHover(nullptr);
+    pressed_ = nullptr;
+    if (focused_ && status_ && owns(*status_, focused_)) setFocus(nullptr);
+    if (popup_ && status_ && owns(*status_, popup_)) popup_ = nullptr;
+    if (bar && std::string_view(bar->type()) != "statusbar") {
+        NodePtr outer = makeStatusBar();
+        addChild(*outer, std::move(bar));
+        bar = std::move(outer);
+    }
+    status_ = std::move(bar);
+    layout();
+    dirty_ = true;
+}
+
 void Ui::setTitleBar(NodePtr bar) {
     setHover(nullptr);
     pressed_ = nullptr;
@@ -3782,6 +3799,7 @@ void Ui::layout() {
     root_->updateEnabled(true);
     if (title_) title_->updateEnabled(true);
     if (bar_) bar_->updateEnabled(true);
+    if (status_) status_->updateEnabled(true);
     animation_.now = clock_();
     if (style_.font == &default_font_ && !style_.bold_font && !bold_tried_ && sheet_->bold()) {
         bold_tried_ = true;
@@ -3790,8 +3808,9 @@ void Ui::layout() {
     std::vector<Node*> bars;
     if (title_) bars.push_back(title_.get());
     if (bar_) bars.push_back(bar_.get());
+    if (status_) bars.push_back(status_.get());
     sheet_->apply(content, bars, animation_, root_.get());
-    if (listOpen() && !reachable(*root_, popup_) && !(title_ && reachable(*title_, popup_))) closePopups();
+    if (listOpen() && !reachable(*root_, popup_) && !(title_ && reachable(*title_, popup_)) && !(status_ && reachable(*status_, popup_))) closePopups();
     TextStyle base = content.styled(style_);
     if (title_ && !title_->layout.hidden) {
         title_->prepare(base);
@@ -3807,8 +3826,17 @@ void Ui::layout() {
         top += bar_->rect.height;
         bar_->layoutOverlay(style_, view);
     }
+    float bottom = static_cast<float>(view.height);
+    if (status_ && !status_->layout.hidden) {
+        status_->prepare(base);
+        float width = static_cast<float>(view.width);
+        status_->rect.width = width;
+        status_->rect.height = status_->heightFor(width);
+        bottom = std::max(top, bottom - status_->rect.height);
+        status_->place(0, bottom);
+    }
     auto& page = static_cast<Page&>(*root_);
-    page.setView(static_cast<float>(view.width), static_cast<float>(view.height) - top);
+    page.setView(static_cast<float>(view.width), bottom - top);
     page.measure(style_);
     page.place(0, top);
     if (syncDialogs()) {
@@ -3821,7 +3849,7 @@ void Ui::layout() {
     if (tip_) {
         bool here = false;
         if (dialogs_.empty())
-            here = present(*root_, tip_) || (title_ && present(*title_, tip_));
+            here = present(*root_, tip_) || (title_ && present(*title_, tip_)) || (status_ && present(*status_, tip_));
         else
             for (const NodePtr& child : dialogs_.back()->children) here = here || present(*child, tip_);
         if (!here) {
@@ -3843,6 +3871,7 @@ Node* Ui::tipAt(float x, float y) {
         return nullptr;
     }
     if (bar_ && bar_->rect.contains(x, y)) return nullptr;
+    if (status_ && !status_->layout.hidden && status_->rect.contains(x, y)) return findWrapper(*status_, x, y, true);
     return findWrapper(*root_, x, y, true);
 }
 
@@ -3854,12 +3883,13 @@ Node* Ui::contextAt(float x, float y) {
         return nullptr;
     }
     if (bar_ && bar_->rect.contains(x, y)) return nullptr;
+    if (status_ && !status_->layout.hidden && status_->rect.contains(x, y)) return findWrapper(*status_, x, y, false);
     return findWrapper(*root_, x, y, false);
 }
 
 Node* Ui::contextOf(const Node* node) {
     if (!node) return nullptr;
-    Node* found = !dialogs_.empty() ? wrapperOwning(*dialogs_.back(), node, false) : wrapperOwning(*root_, node, false);
+    Node* found = !dialogs_.empty() ? wrapperOwning(*dialogs_.back(), node, false) : status_ && owns(*status_, node) ? wrapperOwning(*status_, node, false) : wrapperOwning(*root_, node, false);
     return found && found->isEnabled() ? found : nullptr;
 }
 
@@ -3971,6 +4001,7 @@ Node* Ui::pick(float x, float y) {
         if (bar_->hasOpenPopup()) return nullptr;
     }
     if (title_ && title_->rect.contains(x, y)) return title_->hit(x, y);
+    if (status_ && !status_->layout.hidden && status_->rect.contains(x, y)) return status_->hit(x, y);
     return root_->hit(x, y);
 }
 
@@ -4024,7 +4055,7 @@ void Ui::setFocus(Node* node) {
 }
 
 void Ui::dropLostFocus() {
-    if (focused_ && !reachable(*root_, focused_) && !(title_ && reachable(*title_, focused_)) && !inDialog(focused_)) setFocus(nullptr);
+    if (focused_ && !reachable(*root_, focused_) && !(title_ && reachable(*title_, focused_)) && !(status_ && reachable(*status_, focused_)) && !inDialog(focused_)) setFocus(nullptr);
 }
 
 bool Ui::focusNext(bool backwards) {
@@ -4036,6 +4067,7 @@ bool Ui::focusNext(bool backwards) {
     } else {
         if (title_) collectFocusable(*title_, nodes, true);
         collectFocusable(*root_, nodes, false);
+        if (status_) collectFocusable(*status_, nodes, false);
     }
     if (nodes.empty()) return false;
     std::size_t count = nodes.size();
@@ -4164,7 +4196,7 @@ void Ui::handle(const Event& e) {
             if (focused_ && focused_->commit()) window_.clearComposition();
             if (e.button == MouseButton::Left) {
                 if (Node* node = pick(e.x, e.y)) {
-                    if (owns(*root_, node) || (title_ && owns(*title_, node))) {
+                    if (owns(*root_, node) || (title_ && owns(*title_, node)) || (status_ && owns(*status_, node))) {
                         Node* target = node->focusTarget();
                         if (!dynamic_cast<Scroll*>(node) && !listOpen()) setFocus(target ? target : tabStop(*node, title_ && owns(*title_, node)) ? node : nullptr);
                         node->press(e.x, e.y, e.clicks, e.shift);
@@ -4259,6 +4291,8 @@ void Ui::updateCursor() {
             findPath(*bar_, mouse_x_, mouse_y_, path);
         else if (title_ && title_->rect.contains(mouse_x_, mouse_y_))
             findPath(*title_, mouse_x_, mouse_y_, path);
+        else if (status_ && !status_->layout.hidden && status_->rect.contains(mouse_x_, mouse_y_) && !popupOpen())
+            findPath(*status_, mouse_x_, mouse_y_, path);
         else if (!popupOpen())
             findPath(*root_, mouse_x_, mouse_y_, path);
     }
@@ -4277,7 +4311,7 @@ void Ui::updateCursor() {
 
 bool Ui::changed() const {
     if (tipDue()) return true;
-    if (dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint())) return true;
+    if (dirty_ || root_->needsPaint() || (title_ && title_->needsPaint()) || (bar_ && bar_->needsPaint()) || (status_ && status_->needsPaint())) return true;
     for (const Node* dialog : all_dialogs_)
         if (dialog->needsPaint()) return true;
     return false;
@@ -4321,12 +4355,14 @@ void Ui::paint() {
         list_.image(0, 0, width, height, content.look.image, placeImage(*content.look.image, content.look.image_fit, 0, 0, width, height), BoxShape{});
     }
     root_->paint(list_, start);
+    if (status_) status_->draw(list_, base);
     if (title_) title_->draw(list_, base);
     if (bar_) bar_->draw(list_, base);
     for (const Node* dialog : dialogs_) static_cast<const Dialog*>(dialog)->paintLayer(list_, start);
     if (listOpen()) {
         root_->paintOverlay(list_, start);
         if (title_) title_->paintOverlay(list_, base);
+        if (status_) status_->paintOverlay(list_, base);
     }
     if (bar_) bar_->paintOverlay(list_, base);
     if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
@@ -4339,6 +4375,7 @@ void Ui::paint() {
     renderer_.show();
     root_->synced();
     if (title_) title_->synced();
+    if (status_) status_->synced();
     if (bar_) bar_->synced();
     dirty_ = false;
     updateCursor();

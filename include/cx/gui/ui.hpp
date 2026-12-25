@@ -373,6 +373,29 @@ NodePtr collapse(Args&&... args) {
     return makeCollapse(std::move(list), std::move(std::get<body>(all)), open);
 }
 
+NodePtr makeStatusBar();
+
+template <class... Args>
+NodePtr statusbar(Args&&... args) {
+    NodePtr node = makeStatusBar();
+    std::vector<LabelPart> text;
+    auto flush = [&] {
+        if (!text.empty()) addChild(*node, makeLabel(std::move(text)));
+        text.clear();
+    };
+    auto add = [&]<class A>(A&& arg) {
+        if constexpr (std::is_same_v<std::remove_cvref_t<A>, NodePtr>) {
+            flush();
+            addChild(*node, std::move(arg));
+        } else {
+            text.push_back(labelPart(std::forward<A>(arg)));
+        }
+    };
+    (add(std::forward<Args>(args)), ...);
+    flush();
+    return node;
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
@@ -447,6 +470,7 @@ public:
     void add(NodePtr node);
     void setTitleBar(NodePtr bar);
     void setMenuBar(NodePtr bar);
+    void setStatusBar(NodePtr bar);
     bool setStyle(const std::string& css);
     bool loadStyle(const std::string& path);
     bool watchStyle(const std::string& path);
@@ -511,6 +535,7 @@ private:
     NodePtr root_;
     NodePtr title_;
     NodePtr bar_;
+    NodePtr status_;
     DrawList list_;
     Font default_font_;
     Font default_bold_;
