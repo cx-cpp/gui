@@ -37,9 +37,11 @@
 | 위에 뜨는 위젯 | `dialog`(모달), `tooltip`, `contextmenu`, 알림 |
 | 창의 부분 | 시스템 타이틀바 또는 위젯으로 만든 타이틀바, 하위 메뉴와 단축키가 있는 메뉴바, 상태 줄 |
 | 키보드 | Tab과 Shift+Tab 포커스, 방향키, Enter, Space, Esc, 메뉴 키 |
+| 위젯 만들기 | 위젯 함수는 `NodePtr`를 돌려줌. 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 이어 붙일 수 있음 |
 | 배치 | CSS flexbox 속성을 사용하는 행과 열 |
 | 스타일 | CSS 선택자, 상태, 위젯 부분(`checkbox::box`), 변수, 그라데이션, 그림자, 전환 효과, 외곽선 |
-| 실시간 스타일 | 프로그램 실행 중에 CSS 파일을 다시 읽음 |
+| 스타일 파일 | `@import`로 CSS를 여러 파일로 나눔. 경로는 import를 쓴 파일 기준 |
+| 실시간 스타일 | 프로그램 실행 중에 CSS 파일과 import한 파일을 전부 다시 읽음 |
 | 아이콘 | 글자 색으로 칠하는 기본 SVG 아이콘 44개, 직접 만든 SVG나 PNG 파일, 버튼·메뉴·탭·토글·구역 앞의 아이콘 |
 | 이미지 | PNG, JPEG |
 | 파일 | 파일 읽기와 쓰기, 시스템의 열기·저장·폴더 선택 창 |
@@ -156,7 +158,7 @@ int main() {
 
     int count = 0;
     Ui ui(window, renderer);
-    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }), button("Quit", [&] { ui.close(); })));
+    ui.add(column(label("Count: ", count), button("Add", [&] { ++count; }).icon("plus"), button("Quit", [&] { ui.close(); })));
     ui.run();
 }
 ```
@@ -191,7 +193,7 @@ int main() {
 |---|---|
 | [위젯](docs/widgets.ko.md) | 모든 위젯과 `Ui` 함수: 인자, 반환값, 소유권, 키보드, CSS 부분과 상태 |
 | [사용 방법](docs/usage.ko.md) | 프로그램 흐름, 창 옵션, 배치, 폰트, 파일, 타이머, 스레드, 플랫폼별 차이, 문제 해결, 제한 사항 |
-| [스타일](docs/style.ko.md) | 선택자, 상태, 부분, 속성, 값, 기본 스타일 |
+| [스타일](docs/style.ko.md) | 선택자, 상태, 부분, 속성, 값, 파일 나누기, 기본 스타일 |
 | [예제](docs/examples.ko.md) | 전체 코드와 화면 사진이 있는 프로그램 |
 | [변경 사항](CHANGES.ko.md) | 변경 내용과 코드를 옮기는 방법 |
 
