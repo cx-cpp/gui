@@ -28,6 +28,7 @@
 | 강조색 | `window`의 `accent-color: #3b6cf6` |
 | 테두리 | `#c9ced6`, `#d0d4db`, 얇은 선 `#e3e6eb` |
 | 모서리 | 상자 6 px, 체크박스와 목록 줄 4 px, 팝업과 대화상자 8 px |
+| 상태 아이콘 | `icon.info` `#3b6cf6`, `icon.warning` `#d97706`, `icon.error` `#e5484d`, `icon.success` `#16a34a`, `icon.help` `#6b7280` |
 
 위젯이나 부분을 처음부터 그리려면 `all: unset`으로 그 기본 규칙을 지웁니다.
 
@@ -77,7 +78,7 @@ button { background: #2563eb; }
 
 | 구분 | 이름 |
 |---|---|
-| 종류 | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` |
+| 종류 | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon` |
 | 상태 | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
 
 CSS와 같이 더 구체적인 선택자와 `!important`가 우선합니다.
@@ -130,9 +131,9 @@ dialog::close:hover { background: #fee2e2; }
 | `tablecolumn` | `::arrow` `::handle` |
 | `treeitem` | `::indent` `::arrow` |
 
-표시와 화살표는 `mark-shape`로, 부분의 `color`로, 부분의 `padding` 안쪽에 그립니다.
+표시와 화살표는 `mark-shape`로, 부분의 `color`로, 부분의 `padding` 안쪽에 그립니다. `check`, `dash`, `cross`와 chevron은 기본 아이콘 `check`, `minus`, `close`, `chevron-*`의 선을 부분 크기에 맞게 늘려서 씁니다.
 
-`listitem`, `tabbutton`, `tablerow`, `toast` 같은 다른 위젯은 일반 위젯이며 종류 이름으로 꾸밉니다.
+`listitem`, `tabbutton`, `tablerow`, `toast` 같은 다른 위젯은 일반 위젯이며 종류 이름으로 꾸밉니다. `button`, `item`, `tab`, `toggle`, `collapse`에 넣은 아이콘은 그 안의 `icon` 위젯이므로, 부분이 아니라 `button icon`으로 선택합니다.
 
 ## 값
 
@@ -195,7 +196,8 @@ button { background: var(--main); }
 | `scrollbar-color` | 손잡이 색, 바탕 색 순서. `scrollbar`나 `scrollbar::thumb` 규칙이 없을 때 사용 |
 | `outline`과 `outline-width` `outline-color` `outline-style` `outline-offset` | 테두리 바깥의 선. 모양은 `solid` 또는 `none`. 간격은 음수도 됨 |
 | `mark-shape` | `none` `check` `dash` `dot` `cross` `triangle` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
-| `stroke-width` | `mark-shape` 선의 두께 |
+| `stroke-width` | `mark-shape`와 SVG 아이콘 선의 두께 |
+| `icon-size` | `icon`의 너비와 높이. 예: `24px`, `1.5em`. 기본은 글자 크기 |
 | `show-delay` | `tooltip`이 뜨기까지의 시간. 예: `500ms` |
 | `all` | `unset`, `initial`, `revert`는 앞에서 정한 모든 속성을 지움. 기본 스타일도 포함 |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |

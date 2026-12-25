@@ -22,7 +22,35 @@ if(NOT TARGET SDL3::SDL3)
   FetchContent_MakeAvailable(SDL3)
 endif()
 
-add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp src/color.cpp src/motion.cpp src/image.cpp src/file.cpp src/text.cpp src/part.cpp)
+file(GLOB CX_GUI_ICON_FILES CONFIGURE_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/*.svg)
+list(SORT CX_GUI_ICON_FILES)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${CX_GUI_ICON_FILES})
+set(CX_GUI_ICON_TABLE "")
+foreach(icon_file ${CX_GUI_ICON_FILES})
+  get_filename_component(icon_name ${icon_file} NAME_WE)
+  file(READ ${icon_file} icon_svg)
+  string(STRIP "${icon_svg}" icon_svg)
+  string(APPEND CX_GUI_ICON_TABLE "    {\"${icon_name}\", R\"svg(${icon_svg})svg\"},\n")
+endforeach()
+list(LENGTH CX_GUI_ICON_FILES CX_GUI_ICON_COUNT)
+file(CONFIGURE OUTPUT ${CMAKE_CURRENT_BINARY_DIR}/cx_gui_icons.cpp @ONLY CONTENT "#include <cstddef>
+
+namespace cx::gui {
+
+struct BuiltinIcon {
+    const char* name;
+    const char* svg;
+};
+
+extern const BuiltinIcon kBuiltinIcons[] = {
+@CX_GUI_ICON_TABLE@};
+
+extern const std::size_t kBuiltinIconCount = @CX_GUI_ICON_COUNT@;
+
+}
+")
+
+add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp src/color.cpp src/motion.cpp src/image.cpp src/file.cpp src/text.cpp src/part.cpp src/icon.cpp ${CMAKE_CURRENT_BINARY_DIR}/cx_gui_icons.cpp)
 add_library(cx::gui ALIAS cx_gui)
 target_include_directories(cx_gui PUBLIC include)
 target_include_directories(cx_gui SYSTEM PRIVATE third_party)
@@ -145,6 +173,12 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_spin PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME spin COMMAND cx_gui_test_spin)
   set_tests_properties(spin PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
+  add_executable(cx_gui_test_icon tests/test_icon.cpp)
+  target_link_libraries(cx_gui_test_icon PRIVATE cx::gui SDL3::SDL3)
+  target_compile_definitions(cx_gui_test_icon PRIVATE CX_GUI_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  add_test(NAME icon COMMAND cx_gui_test_icon)
+  set_tests_properties(icon PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
   add_executable(cx_gui_test_toggle tests/test_toggle.cpp)
   target_link_libraries(cx_gui_test_toggle PRIVATE cx::gui SDL3::SDL3)

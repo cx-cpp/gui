@@ -74,6 +74,7 @@ public:
     std::vector<Node*> parts;
     const char* part_name = nullptr;
     bool authored = false;
+    bool own_color = false;
     std::vector<std::string> names;
     Layout layout;
     Look look;
@@ -166,6 +167,8 @@ void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change = nullptr);
+NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change = nullptr);
+NodePtr icon(const std::string& source);
 NodePtr hsplit(NodePtr first, NodePtr second);
 NodePtr hsplit(NodePtr first, NodePtr second, float& ratio);
 NodePtr vsplit(NodePtr first, NodePtr second);
@@ -293,31 +296,42 @@ LabelPart pick(const bool& flag, Yes&& yes, No&& no) {
 template <class Yes, class No>
 LabelPart pick(const bool&& flag, Yes&& yes, No&& no) = delete;
 
+template <class... Args>
+inline constexpr bool leadsWithIcon = sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<0, std::tuple<Args...>>>, NodePtr>;
+
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click);
+NodePtr makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click);
 
 template <class... Args>
     requires(sizeof...(Args) >= 2 && std::is_constructible_v<std::function<void()>, std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>)
 NodePtr button(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args) - 1;
+    constexpr std::size_t first = leadsWithIcon<Args...> ? 1 : 0;
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> list;
-    list.reserve(count);
-    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
-    return makeButton(std::move(list), std::function<void()>(std::get<count>(std::move(all))));
+    list.reserve(count - first);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<count - first>{});
+    NodePtr lead;
+    if constexpr (first == 1) lead = std::move(std::get<0>(all));
+    return makeButton(std::move(lead), std::move(list), std::function<void()>(std::get<count>(std::move(all))));
 }
 
 NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content);
+NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content);
 NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change);
 
 template <class... Args>
     requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
 NodePtr tab(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args) - 1;
+    constexpr std::size_t first = count >= 1 && leadsWithIcon<Args...> ? 1 : 0;
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> list;
-    list.reserve(count);
-    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
-    return makeTab(std::move(list), std::move(std::get<count>(all)));
+    list.reserve(count - first);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<count - first>{});
+    NodePtr lead;
+    if constexpr (first == 1) lead = std::move(std::get<0>(all));
+    return makeTab(std::move(lead), std::move(list), std::move(std::get<count>(all)));
 }
 
 template <class... Args>
@@ -372,6 +386,7 @@ NodePtr tooltip(Args&&... args) {
 }
 
 NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open);
+NodePtr makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open);
 
 template <class... Args>
     requires(sizeof...(Args) >= 1)
@@ -380,13 +395,16 @@ NodePtr collapse(Args&&... args) {
     constexpr bool bound = std::is_same_v<Last, bool&>;
     constexpr std::size_t body = sizeof...(Args) - (bound ? 2 : 1);
     static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "collapse() takes a title, a widget and an optional bool");
+    constexpr std::size_t first = body >= 1 && leadsWithIcon<Args...> ? 1 : 0;
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> list;
-    list.reserve(body);
-    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
+    list.reserve(body - first);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<body - first>{});
     bool* open = nullptr;
     if constexpr (bound) open = &std::get<sizeof...(Args) - 1>(all);
-    return makeCollapse(std::move(list), std::move(std::get<body>(all)), open);
+    NodePtr lead;
+    if constexpr (first == 1) lead = std::move(std::get<0>(all));
+    return makeCollapse(std::move(lead), std::move(list), std::move(std::get<body>(all)), open);
 }
 
 NodePtr makeStatusBar();
@@ -418,6 +436,8 @@ NodePtr makeMenu(std::string title);
 NodePtr separator();
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click);
 NodePtr item(std::string label, std::function<void()> on_click);
+NodePtr item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click);
+NodePtr item(NodePtr icon, std::string label, std::function<void()> on_click);
 NodePtr check(std::string label, bool& value);
 NodePtr check(std::string label, std::string shortcut, bool& value);
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
@@ -521,6 +541,7 @@ public:
     bool watchStyle(const std::string& path);
     bool checkStyle();
     const std::string& styleError() const;
+    const std::string& iconError() const;
     void every(int milliseconds, std::function<void()> function);
     void run();
 
@@ -614,6 +635,7 @@ private:
     std::unique_ptr<StyleWatch> watch_;
     std::vector<Timer> timers_;
     std::string style_error_;
+    mutable std::string icon_error_;
     bool dirty_ = true;
     bool closed_ = false;
 };

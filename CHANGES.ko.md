@@ -31,6 +31,7 @@
 | `table` | 정렬과 열 너비 조절이 되는 줄과 열 |
 | `tree` | 펼치고 접는 줄. `TreeNode` |
 | 파일 창 | `openFile`, `openFiles`, `saveFile`, `openFolder`, `FileFilter` |
+| 아이콘 | `icon(이름 또는 경로)`, 기본 SVG 아이콘 44개, `button`·`item`·`tab`·`toggle`·`collapse` 맨 앞의 아이콘, CSS 종류 `icon`, `icon-size`, 상태 색, `ui.iconError()`. `mark-shape`도 같은 SVG 선을 씀. `third_party/`에 nanosvg 추가 |
 
 ### 호환되지 않는 변경
 

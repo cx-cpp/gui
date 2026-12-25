@@ -13,7 +13,7 @@ Reference for every widget and `Ui` function. All names are in the `cx::gui` nam
 - [Containers](#containers): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs)
 - [Overlays](#overlays): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [Modifiers](#modifiers): [enabled](#enabled), [style](#style)
-- [Other widgets](#other-widgets): [image](#image)
+- [Other widgets](#other-widgets): [icon](#icon), [image](#image)
 - [Window parts](#window-parts): [title bar](#title-bar), [menu bar](#menu-bar), [status bar](#status-bar)
 - [Ui functions](#ui-functions): [toast](#toast), [file dialogs](#file-dialogs)
 
@@ -90,12 +90,16 @@ ui.add(column(label(pick(playing, "Playing", "Stopped")), button(pick(playing, "
 
 ```cpp
 int count = 0;
-ui.add(button("Clicked ", count, " times", [&] { ++count; }));
+ui.add(row(button("Clicked ", count, " times", [&] { ++count; }), button(icon("save"), "Save", [] {}), button(icon("settings"), [] {})));
 ```
 
 | Signature | Result |
 |---|---|
 | `button(parts..., function)` | Runs the function when clicked. The last argument is the function. |
+| `button(icon(...), parts..., function)` | Shows the [icon](#icon) before the text |
+| `button(icon(...), function)` | Shows only the icon |
+
+The space between the icon and the text is the `gap` of the button, 6 px by default.
 
 | Key | Action |
 |---|---|
@@ -161,6 +165,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(text, bool&)` | Switch that shows and changes the variable |
 | `toggle(text, bool&, function)` | Also runs the function after a click |
+| `toggle(icon(...), text, bool&)`, `toggle(icon(...), text, bool&, function)` | Shows the [icon](#icon) between the switch and the text |
 
 | Key | Action |
 |---|---|
@@ -519,6 +524,7 @@ ui.add(column(collapse("General", checkbox("Auto save", autosave), open), collap
 | Signature | Result |
 |---|---|
 | `collapse(parts..., widget)` | Section with a clickable title. Starts closed. |
+| `collapse(icon(...), parts..., widget)` | Shows the [icon](#icon) between the arrow and the title |
 | `collapse(parts..., widget, bool&)` | The variable is `true` while open |
 
 The title is made of [text parts](#text-parts). Closed contents take no space and Tab skips them.
@@ -546,6 +552,7 @@ ui.add(tabs(page, tab("General", input("Name", name)), tab("About", label("gui")
 | Signature | Result |
 |---|---|
 | `tab(parts..., widget)` | One page. The title is made of [text parts](#text-parts). |
+| `tab(icon(...), parts..., widget)` | Shows the [icon](#icon) before the title |
 | `tabs(int&, tab(...)...)` | The variable is the index of the shown page |
 | `tabs(int&, tab(...)..., function)` | Runs when the user switches pages |
 
@@ -681,6 +688,47 @@ ui.add(style("card #main", column(label("Title"), button("OK", [] {}))));
 
 ## Other widgets
 
+### icon
+
+```cpp
+ui.add(row(icon("save"), style("big", icon("warning")), icon("assets/logo.svg"), icon("assets/logo.png")));
+```
+
+| Signature | Result |
+|---|---|
+| `icon(name)` | Built-in icon |
+| `icon(path)` | SVG, PNG or JPEG file. A text that contains `.`, `/` or `\` is a path. |
+
+The icon can stand alone, or come first in `button`, `item`, `tab`, `toggle` and `collapse`.
+
+| Group | Built-in names |
+|---|---|
+| Files | `file` `file-new` `folder` `folder-open` `save` `download` `upload` |
+| Editing | `copy` `cut` `paste` `undo` `redo` `edit` `trash` |
+| Actions | `plus` `minus` `close` `check` `search` `refresh` `settings` `filter` `sort` |
+| Directions | `arrow-up` `arrow-down` `arrow-left` `arrow-right` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
+| Status | `info` `warning` `error` `success` `help` |
+| Other | `menu` `more` `home` `user` `lock` `unlock` `eye` `eye-off` |
+
+| Item | Rule |
+|---|---|
+| Built-in files | `assets/icons/*.svg` in this repository: a 24 by 24 grid, lines of 1.5, round ends. The build copies them into the library, so no icon files are needed next to the program. |
+| Size | CSS `icon-size`, by default the font size. The icon is square. |
+| Color | SVG icons are drawn in the text color (`color`). Colors written in the SVG file are not used. PNG and JPEG keep their own colors. |
+| Status colors | The built-in style colors `info` `#3b6cf6`, `warning` `#d97706`, `error` `#e5484d`, `success` `#16a34a` and `help` `#6b7280` |
+| Color of the holder | When your CSS gives the widget that holds the icon a `color`, the icon uses that color instead of its status color, unless a rule of yours sets the color of the icon |
+| Line width | CSS `stroke-width` replaces the line width of every shape, in px at the drawn size. Without it, the widths in the file are scaled with the icon. |
+| SVG support | Paths, lines, rectangles, circles, ellipses, polygons and polylines, with stroke and fill. Text and pictures inside an SVG are not drawn. Gradients are drawn as plain shapes in the text color. |
+| Errors | An unknown name or a file that cannot be read keeps an empty space of the icon size. `ui.iconError()` lists them, one per line. |
+| Drawing | Each icon is drawn once for each size and color and then reused |
+| Relative paths | Searched like images: the current folder, then the folder of the program |
+
+| CSS | Target |
+|---|---|
+| `icon` | Every icon. `:disabled` while its widget is disabled. |
+| `icon.save` | Built-in icon by its name |
+| `button icon`, `.danger icon` | Icons inside other widgets |
+
 ### image
 
 ```cpp
@@ -737,6 +785,7 @@ ui.setMenuBar(menuBar(
 | `menu(title, entries...)` | Menu, or a submenu when placed inside a menu |
 | `item(text, function)` | Entry that runs a function |
 | `item(text, shortcut, function)` | Entry with a shortcut |
+| `item(icon(...), text, function)`, `item(icon(...), text, shortcut, function)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries line up. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | Entry that switches a variable |
 | `items(std::vector<std::string>&, function)` | One entry for each string. The function gets the string. |
 | `separator()` | Dividing line |
@@ -773,6 +822,7 @@ CSS type: `statusbar`.
 | `every(milliseconds, function)` | Runs the function at an interval during `run()` |
 | `toast(parts...)`, `toast(parts..., duration)` | See [toast](#toast) |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | See [file dialogs](#file-dialogs) |
+| `iconError()` | Returns the icons that could not be found or read, one per line |
 | `run()` | Runs until the window closes |
 | `close()` | Ends `run()` |
 

@@ -40,6 +40,7 @@
 | 배치 | CSS flexbox 속성을 사용하는 행과 열 |
 | 스타일 | CSS 선택자, 상태, 위젯 부분(`checkbox::box`), 변수, 그라데이션, 그림자, 전환 효과, 외곽선 |
 | 실시간 스타일 | 프로그램 실행 중에 CSS 파일을 다시 읽음 |
+| 아이콘 | 글자 색으로 칠하는 기본 SVG 아이콘 44개, 직접 만든 SVG나 PNG 파일, 버튼·메뉴·탭·토글·구역 앞의 아이콘 |
 | 이미지 | PNG, JPEG |
 | 파일 | 파일 읽기와 쓰기, 시스템의 열기·저장·폴더 선택 창 |
 
@@ -163,7 +164,8 @@ int main() {
 |---|---|
 | `include/cx/gui/` | 공개 API. 프로그램에 필요한 것은 `ui.hpp` 하나로 모두 포함됨 |
 | `src/` | 내부 구현. API가 아님 |
-| `third_party/` | `stb_truetype.h`, `stb_image.h` |
+| `assets/icons/` | 기본 아이콘 SVG 파일. 빌드할 때 라이브러리 안에 들어감 |
+| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h`, `nanosvgrast.h` |
 | `tests/` | 자동 테스트. 분야마다 프로그램 하나 |
 | `examples/` | 예제 프로그램과 각각의 `assets` 폴더 |
 | `docs/` | 문서와 화면 사진 |
@@ -226,3 +228,4 @@ AddressSanitizer로 테스트하는 방법은 [기여 방법](CONTRIBUTING.ko.md
 |---|---|---|
 | [SDL3](https://github.com/libsdl-org/SDL) | zlib | 빌드 중에 내려받음. 이 저장소에는 없음 |
 | [stb_truetype, stb_image](https://github.com/nothings/stb) | 퍼블릭 도메인 또는 MIT | `third_party/`. 각 파일 끝에 라이선스 전문이 있음 |
+| [nanosvg, nanosvgrast](https://github.com/memononen/nanosvg) | zlib | `third_party/`. 각 파일 처음에 라이선스 전문이 있음 |

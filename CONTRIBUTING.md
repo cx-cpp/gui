@@ -26,8 +26,8 @@ With MinGW on Windows, add `-G "MinGW Makefiles"` to the third command.
 | Item | Detail |
 |---|---|
 | Display | Not needed. The tests use the dummy video driver of SDL3. |
-| Font | 17 tests need DejaVu Sans at `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` (`fonts-dejavu-core` on Ubuntu). Without it they are reported as skipped. |
-| Skipped without the font | `collapse` `contextmenu` `dialog` `input` `list` `parts` `spin` `splitter` `statusbar` `table` `tabs` `text` `textarea` `toast` `toggle` `tooltip` `tree` |
+| Font | 18 tests need DejaVu Sans at `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf` (`fonts-dejavu-core` on Ubuntu). Without it they are reported as skipped. |
+| Skipped without the font | `collapse` `contextmenu` `dialog` `icon` `input` `list` `parts` `spin` `splitter` `statusbar` `table` `tabs` `text` `textarea` `toast` `toggle` `tooltip` `tree` |
 | File dialog test | `filedialog` is built only on Linux and checks that a dialog that cannot open returns an empty value |
 | Verified on | Ubuntu 24.04 with GCC 13.3 and Clang 18.1, also with AddressSanitizer and UndefinedBehaviorSanitizer |
 | Not run | Automated tests on Windows and macOS |
@@ -55,7 +55,8 @@ Leak detection is off here because font and video libraries of the system can al
 | `tests/` | One test program for each area |
 | `examples/` | Example programs |
 | `docs/` | Documentation |
-| `third_party/` | `stb_truetype.h` and `stb_image.h` |
+| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h` and `nanosvgrast.h` |
+| `assets/icons/` | Built-in icons. CMake turns them into `cx_gui_icons.cpp` in the build folder. Add an SVG file here to add a built-in icon. |
 
 | Source | Role |
 |---|---|
@@ -63,6 +64,7 @@ Leak detection is off here because font and video libraries of the system can al
 | `ui.cpp` | Widgets, events, focus, menus, pop-ups, dialogs, tooltips and toasts |
 | `input.cpp` | Text editing for `input`, `textarea` and `spin` |
 | `part.cpp` | Styleable widget parts such as `checkbox::box`, and scroll bars |
+| `icon.cpp` | `icon()`, SVG drawing with nanosvg, `mark-shape` drawing |
 | `draw.cpp` | Draw commands collected before rendering |
 | `box.cpp` | Row and column layout |
 | `css.cpp` `color.cpp` `motion.cpp` | CSS parsing, the built-in style, colors and transitions |

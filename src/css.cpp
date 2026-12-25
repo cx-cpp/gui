@@ -1,4 +1,5 @@
 #include "css.hpp"
+#include "icon.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -186,7 +187,7 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
 const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent"};
@@ -359,7 +360,13 @@ const char* const kBaseSheet =
     "scrollbar:hover::thumb { background: #9aa1ac; }"
     "scrollbar:active::thumb { background: #6b7280; }"
     "window > scrollbar { margin-left: 0; margin-right: 2px; }"
-    "combo > scrollbar, textarea > scrollbar { margin-left: 0; }";
+    "combo > scrollbar, textarea > scrollbar { margin-left: 0; }"
+    "icon.info { color: #3b6cf6; }"
+    "icon.warning { color: #d97706; }"
+    "icon.error { color: #e5484d; }"
+    "icon.success { color: #16a34a; }"
+    "icon.help { color: #6b7280; }"
+    "icon:disabled { color: #b6bbc4; }";
 
 char colorRef(const std::string& s) { return s == "currentcolor" ? 'c' : s == "accentcolor" ? 'a' : 0; }
 
@@ -965,6 +972,11 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (!parseLength(value, width, 0)) return nullptr;
         return [width](Look& l, bool) { l.stroke_width = width; };
     }
+    if (name == "icon-size") {
+        Length size;
+        if (!parseLength(value, size, 0) || size.value < 0) return nullptr;
+        return [size](Look& l, bool) { l.icon_size = size; };
+    }
     if (name == "show-delay") {
         float ms = 0;
         if (!parseTime(value, ms) || ms < 0) return nullptr;
@@ -1469,6 +1481,26 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
     return true;
 }
 
+namespace {
+
+template <class Found>
+bool setsColor(const Found& found) {
+    for (const auto* rule : found)
+        if (!rule->base)
+            for (const auto& d : rule->declarations)
+                if (d.name == "color") return true;
+    return false;
+}
+
+void followOwner(Node& icon, bool own, const Node* owner) {
+    if (own || !owner || !owner->own_color || !isIcon(icon)) return;
+    icon.look.color.reset();
+    icon.look.color_ref = 0;
+    icon.look.color_state = false;
+}
+
+}  // namespace
+
 bool StyleSheet::matches(const Rule& rule, const std::vector<const Node*>& path, bool hint) {
     std::function<bool(std::size_t, std::size_t)> from = [&](std::size_t part, std::size_t at) {
         if (!matches(rule.selector[part], path, at, hint)) return false;
@@ -1545,7 +1577,9 @@ void StyleSheet::applyParts(Node& node, std::vector<const Node*>& path, const Va
         if (!named) path.push_back(part);
         std::vector<const Rule*> found = matching(path, false, named ? part->part_name : "", part);
         part->authored = std::any_of(found.begin(), found.end(), [](const Rule* rule) { return !rule->base; });
+        part->own_color = setsColor(found);
         cascade(found, part->layout, part->look, variables);
+        if (!named) followOwner(*part, part->own_color, &node);
         glideLayout(*part, clock);
         if (named) continue;
         applyParts(*part, path, variables, clock);
@@ -1589,6 +1623,8 @@ void StyleSheet::applyTo(Node& node, std::vector<const Node*>& path, const Varia
         own[d.name] = d.value;
     });
     cascade(found, node.layout, node.look, *variables);
+    node.own_color = setsColor(found);
+    followOwner(node, node.own_color, path.size() >= 2 ? path[path.size() - 2] : nullptr);
     glideLayout(node, clock);
     if (node.hasHint()) {
         Layout layout;

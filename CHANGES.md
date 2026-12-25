@@ -31,6 +31,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | `table` | Rows and columns with sorting and resizable columns |
 | `tree` | Rows that expand and collapse. `TreeNode`. |
 | File dialogs | `openFile`, `openFiles`, `saveFile`, `openFolder`, `FileFilter` |
+| Icons | `icon(name or path)`, 44 built-in SVG icons, icons first in `button`, `item`, `tab`, `toggle` and `collapse`, CSS type `icon`, `icon-size`, status colors, `ui.iconError()`. `mark-shape` uses the same SVG lines. Adds nanosvg to `third_party/`. |
 
 ### Breaking changes
 

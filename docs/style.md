@@ -28,6 +28,7 @@ Your rules always win over built-in rules, whatever their specificity. For examp
 | Accent | `accent-color: #3b6cf6` on `window` |
 | Borders | `#c9ced6` and `#d0d4db`, thin lines `#e3e6eb` |
 | Corners | 6 px for boxes, 4 px for checkboxes and list rows, 8 px for pop-ups and dialogs |
+| Status icons | `icon.info` `#3b6cf6`, `icon.warning` `#d97706`, `icon.error` `#e5484d`, `icon.success` `#16a34a`, `icon.help` `#6b7280` |
 
 To draw a widget or a part from nothing, remove the built-in rules for it with `all: unset`.
 
@@ -77,7 +78,7 @@ button { background: #2563eb; }
 
 | Kind | Names |
 |---|---|
-| Types | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` |
+| Types | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon` |
 | States | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
 
 More specific selectors and `!important` take priority, as in CSS.
@@ -130,9 +131,9 @@ dialog::close:hover { background: #fee2e2; }
 | `tablecolumn` | `::arrow` `::handle` |
 | `treeitem` | `::indent` `::arrow` |
 
-Marks and arrows are drawn with `mark-shape`, in the `color` of the part, inside the `padding` of the part.
+Marks and arrows are drawn with `mark-shape`, in the `color` of the part, inside the `padding` of the part. `check`, `dash`, `cross` and the chevrons use the lines of the built-in icons `check`, `minus`, `close` and `chevron-*`, stretched to the part.
 
-The other widgets, such as `listitem`, `tabbutton`, `tablerow` and `toast`, are ordinary widgets and are styled by type.
+The other widgets, such as `listitem`, `tabbutton`, `tablerow` and `toast`, are ordinary widgets and are styled by type. An icon given to `button`, `item`, `tab`, `toggle` or `collapse` is an `icon` widget inside it, so it is selected as `button icon`, not as a part.
 
 ## Values
 
@@ -195,7 +196,8 @@ A variable applies to the widget and everything inside it.
 | `scrollbar-color` | Handle color, then track color. Used when no rule sets `scrollbar` or `scrollbar::thumb`. |
 | `outline` and `outline-width` `outline-color` `outline-style` `outline-offset` | Line outside the border. Style `solid` or `none`. The offset can be negative. |
 | `mark-shape` | `none` `check` `dash` `dot` `cross` `triangle` `chevron-up` `chevron-down` `chevron-left` `chevron-right` |
-| `stroke-width` | Line width of `mark-shape` |
+| `stroke-width` | Line width of `mark-shape` and of SVG icons |
+| `icon-size` | Width and height of an `icon`, such as `24px` or `1.5em`. By default the font size. |
 | `show-delay` | Time before a `tooltip` shows, such as `500ms` |
 | `all` | `unset`, `initial` or `revert` removes every property set before, including the built-in style |
 | `cursor` | `auto` `default` `none` `pointer` `text` `move` `crosshair` `wait` `progress` `not-allowed` `ew-resize` `ns-resize` `nwse-resize` `nesw-resize` |

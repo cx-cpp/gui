@@ -26,8 +26,8 @@ Windows에서 MinGW를 사용하면 세 번째 명령에 `-G "MinGW Makefiles"`�
 | 항목 | 내용 |
 |---|---|
 | 화면 | 필요하지 않음. 테스트는 SDL3의 dummy 비디오 드라이버를 사용 |
-| 폰트 | 테스트 17개는 `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`의 DejaVu Sans가 필요(Ubuntu에서는 `fonts-dejavu-core`). 없으면 건너뜀으로 보고됨 |
-| 폰트가 없으면 건너뛰는 테스트 | `collapse` `contextmenu` `dialog` `input` `list` `parts` `spin` `splitter` `statusbar` `table` `tabs` `text` `textarea` `toast` `toggle` `tooltip` `tree` |
+| 폰트 | 테스트 18개는 `/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf`의 DejaVu Sans가 필요(Ubuntu에서는 `fonts-dejavu-core`). 없으면 건너뜀으로 보고됨 |
+| 폰트가 없으면 건너뛰는 테스트 | `collapse` `contextmenu` `dialog` `icon` `input` `list` `parts` `spin` `splitter` `statusbar` `table` `tabs` `text` `textarea` `toast` `toggle` `tooltip` `tree` |
 | 파일 창 테스트 | `filedialog`는 Linux에서만 빌드되며, 열 수 없는 파일 창이 빈 값을 돌려주는지 확인 |
 | 확인한 환경 | Ubuntu 24.04, GCC 13.3과 Clang 18.1. AddressSanitizer와 UndefinedBehaviorSanitizer로도 확인 |
 | 실행하지 않음 | Windows와 macOS의 자동 테스트 |
@@ -55,7 +55,8 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | `tests/` | 분야마다 테스트 프로그램 하나 |
 | `examples/` | 예제 프로그램 |
 | `docs/` | 문서 |
-| `third_party/` | `stb_truetype.h`, `stb_image.h` |
+| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h`, `nanosvgrast.h` |
+| `assets/icons/` | 기본 아이콘. CMake가 빌드 폴더에 `cx_gui_icons.cpp`로 만듦. 여기에 SVG 파일을 넣으면 기본 아이콘이 추가됨 |
 
 | 소스 | 역할 |
 |---|---|
@@ -63,6 +64,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | `ui.cpp` | 위젯, 이벤트, 포커스, 메뉴, 팝업, 대화상자, 툴팁, 알림 |
 | `input.cpp` | `input`, `textarea`, `spin`의 글자 편집 |
 | `part.cpp` | `checkbox::box` 같은 꾸밀 수 있는 위젯 부분과 스크롤 막대 |
+| `icon.cpp` | `icon()`, nanosvg로 SVG 그리기, `mark-shape` 그리기 |
 | `draw.cpp` | 렌더링 전에 모아 두는 그리기 명령 |
 | `box.cpp` | 행과 열 배치 |
 | `css.cpp` `color.cpp` `motion.cpp` | CSS 해석, 기본 스타일, 색, 전환 효과 |

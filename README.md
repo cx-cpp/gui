@@ -40,6 +40,7 @@ The code of this window is in [Examples](docs/examples.md#player).
 | Layout | Rows and columns with CSS flexbox properties |
 | Style | CSS selectors, states, widget parts (`checkbox::box`), variables, gradients, shadows, transitions, outlines |
 | Live style | Reloads the CSS file while the program is running |
+| Icons | 44 built-in SVG icons drawn in the text color, your own SVG or PNG files, icons in buttons, menus, tabs, toggles and sections |
 | Images | PNG and JPEG |
 | Files | Reading and writing files, native open, save and folder dialogs |
 
@@ -163,7 +164,8 @@ Setup, title bars, fonts, files, timers and threads are described in [Usage](doc
 |---|---|
 | `include/cx/gui/` | Public API. `ui.hpp` includes everything a program needs. |
 | `src/` | Internal implementation. Not part of the API. |
-| `third_party/` | `stb_truetype.h` and `stb_image.h` |
+| `assets/icons/` | Built-in icons as SVG files, compiled into the library |
+| `third_party/` | `stb_truetype.h`, `stb_image.h`, `nanosvg.h` and `nanosvgrast.h` |
 | `tests/` | Automated tests, one program per area |
 | `examples/` | Example programs with their `assets` folders |
 | `docs/` | Documentation and screenshots |
@@ -226,3 +228,4 @@ This project uses the [MIT License](LICENSE).
 |---|---|---|
 | [SDL3](https://github.com/libsdl-org/SDL) | zlib | Downloaded during the build, not stored in this repository |
 | [stb_truetype, stb_image](https://github.com/nothings/stb) | Public domain or MIT | `third_party/`, with the license text at the end of each file |
+| [nanosvg, nanosvgrast](https://github.com/memononen/nanosvg) | zlib | `third_party/`, with the license text at the start of each file |

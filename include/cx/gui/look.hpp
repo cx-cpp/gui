@@ -49,6 +49,7 @@ struct Look {
     Length outline_offset;
     Length font_size;
     Length stroke_width;
+    Length icon_size;
     std::optional<MarkShape> mark_shape;
     std::optional<float> show_delay;
     std::optional<TextAlign> align;
