@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 명시도와 `!important`는 CSS와 같게 동작합니다.
 
-타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
+타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
 
 ## 의사 클래스
 
@@ -332,6 +332,19 @@ Windows에서는 창의 모서리와 그림자를 `window`에 지정합니다.
 | `radio::box` | 원 |
 | `radio::dot` | 가운데 점 |
 | `radio::label` | 텍스트 |
+| `radioitem` | `radio(int&, value, widget)`의 항목 전체. `:hover` `:checked` `:focus` `:disabled` |
+
+`radio` 선택자도 `radioitem`에 적용됩니다. 선택된 항목 안의 위젯은 하위 선택자로 꾸밉니다.
+
+```css
+radioitem:checked {
+    background: #333333;
+}
+
+radioitem:checked .status {
+    color: #f59e0b;
+}
+```
 
 ### toggle
 

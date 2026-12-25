@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 Specificity and `!important` work as in CSS.
 
-The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
+The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
 
 ## Pseudo-classes
 
@@ -332,6 +332,19 @@ The system draws the corners and the shadow, so other radii and shadow colors ar
 | `radio::box` | Circle |
 | `radio::dot` | Center dot |
 | `radio::label` | Text |
+| `radioitem` | Whole item of `radio(int&, value, widget)`. `:hover` `:checked` `:focus` `:disabled`. The `radio` selector also matches it. |
+
+A descendant selector styles the widgets inside a selected item.
+
+```css
+radioitem:checked {
+    background: #333333;
+}
+
+radioitem:checked .status {
+    color: #f59e0b;
+}
+```
 
 ### toggle
 

@@ -175,8 +175,42 @@ ui.add(
 |---|---|
 | `radio(text, int&, value)` | 변수가 `value`와 같으면 선택된 상태입니다. 클릭하면 변수에 `value`를 대입합니다. |
 | `radio(text, int&, value, callback)` | 클릭으로 변수가 바뀌면 콜백도 호출합니다 |
+| `radio(int&, value, widget)` | 원과 텍스트 대신 위젯을 표시합니다. 위젯 전체가 하나의 항목이며, 위젯 안 어디를 클릭해도 선택됩니다. |
+| `radio(int&, value, widget, callback)` | 클릭으로 변수가 바뀌면 콜백도 호출합니다 |
+
+```cpp
+int session = 2;
+ui.add(
+    column(
+        radio(
+            session,
+            1,
+            row(
+                icon("file"),
+                column(
+                    label("Editor tabs"),
+                    label("Running").style("status")
+                )
+            )
+        ),
+        radio(
+            session,
+            2,
+            row(
+                icon("file"),
+                column(
+                    label("GUI library"),
+                    label("Stopped 13 hours ago").style("status")
+                )
+            )
+        )
+    )
+);
+```
 
 같은 변수에 바인딩된 라디오 버튼이 하나의 그룹이 됩니다. 각 라디오 버튼은 개별적으로 Tab 포커스를 받으며, 그룹 안에서 방향키로 이동하지 않습니다.
+
+`radio(int&, value, widget)` 안의 위젯은 마우스 입력과 Tab 포커스를 받지 않습니다. 항목은 `column`의 너비를 채웁니다.
 
 | 키 | 동작 |
 |---|---|

@@ -175,8 +175,42 @@ ui.add(
 |---|---|
 | `radio(text, int&, value)` | Selected while the variable equals `value`. A click sets the variable to `value`. |
 | `radio(text, int&, value, callback)` | Also calls the callback when a click changes the variable |
+| `radio(int&, value, widget)` | Shows a widget in place of the circle and the text. The whole widget is one item, and a click anywhere in it selects the item. |
+| `radio(int&, value, widget, callback)` | Also calls the callback when a click changes the variable |
+
+```cpp
+int session = 2;
+ui.add(
+    column(
+        radio(
+            session,
+            1,
+            row(
+                icon("file"),
+                column(
+                    label("Editor tabs"),
+                    label("Running").style("status")
+                )
+            )
+        ),
+        radio(
+            session,
+            2,
+            row(
+                icon("file"),
+                column(
+                    label("GUI library"),
+                    label("Stopped 13 hours ago").style("status")
+                )
+            )
+        )
+    )
+);
+```
 
 Radios bound to the same variable form a group. Each radio is a separate Tab stop. Arrow keys do not move within a group.
+
+Widgets inside `radio(int&, value, widget)` receive no mouse input and no Tab focus. The item fills the width of a `column`.
 
 | Key | Action |
 |---|---|
