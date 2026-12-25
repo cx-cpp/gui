@@ -351,6 +351,24 @@ NodePtr tooltip(Args&&... args) {
     return makeTooltip(std::move(list), std::move(std::get<count>(all)));
 }
 
+NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open);
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1)
+NodePtr collapse(Args&&... args) {
+    using Last = std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>;
+    constexpr bool bound = std::is_same_v<Last, bool&>;
+    constexpr std::size_t body = sizeof...(Args) - (bound ? 2 : 1);
+    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "collapse() takes a title, a widget and an optional bool");
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(body);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
+    bool* open = nullptr;
+    if constexpr (bound) open = &std::get<sizeof...(Args) - 1>(all);
+    return makeCollapse(std::move(list), std::move(std::get<body>(all)), open);
+}
+
 NodePtr makeTitleBar();
 NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);

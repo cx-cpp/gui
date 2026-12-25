@@ -652,6 +652,201 @@ private:
     bool shown_;
 };
 
+class Collapse : public Node {
+public:
+    Collapse(std::vector<LabelPart> title, NodePtr content, bool* open)
+        : title_parts_(std::move(title)), open_(open ? open : &own_), header_("header", true), arrow_("arrow"), body_("body") {
+        if (content) addChild(*this, std::move(content));
+        parts = {&header_, &arrow_, &body_};
+        shown_open_ = *open_;
+        shown_title_ = titleText();
+    }
+
+    const char* type() const override { return "collapse"; }
+
+    bool checked() const override { return *open_; }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    Rect outlineRect() const override { return header_.rect; }
+
+    void click() override { *open_ = !*open_; }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        if (e.key == Key::Space || e.key == Key::Enter) {
+            if (!e.repeat) click();
+            return true;
+        }
+        if ((e.key == Key::Right && !*open_) || (e.key == Key::Left && *open_)) {
+            click();
+            return true;
+        }
+        return false;
+    }
+
+    void measure(const TextStyle& style) override {
+        Node* body = content();
+        Node::measure(style);
+        style_ = style;
+        title_ = titleText();
+        header_.prepare(style);
+        arrow_.prepare(header_.styled(style));
+        body_.prepare(style);
+        if (body) body->layout.hidden = body->layout.hidden || !*open_;
+        Edges pad = padding();
+        float head = headerWidth();
+        float inside = shownBody() ? bodyWidth(body->resolve(body->layout.width, -1, body->natural_width)) : 0;
+        rect.width = std::max(head, inside) + pad.left + pad.right;
+        rect.height = heightFor(-1);
+    }
+
+    float heightFor(float width) override {
+        Edges pad = padding();
+        Edges hm = header_.margins();
+        float total = header_.shown() ? headerHeight() + hm.top + hm.bottom : 0;
+        if (Node* body = shownBody()) {
+            float content_w = width < 0 ? body->natural_width : contentWidth(std::max(0.f, width - pad.left - pad.right), *body);
+            Edges bm = body_.margins();
+            total += body_.outerHeight(width < 0 ? body->natural_height : body->heightFor(content_w)) + bm.top + bm.bottom;
+        }
+        return total + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Edges pad = padding();
+        float inner = std::max(0.f, rect.width - pad.left - pad.right);
+        float top = y + pad.top;
+        float left = x + pad.left;
+        if (header_.shown()) {
+            Edges hm = header_.margins();
+            float hh = headerHeight();
+            header_.at(left + hm.left, top + hm.top, std::max(0.f, inner - hm.left - hm.right), hh);
+            Rect in = header_.inner();
+            float aw = arrowWidth();
+            float ah = arrow_.shown() ? arrow_.outerHeight(0) : 0;
+            Edges am = arrow_.margins();
+            if (arrow_.shown()) arrow_.at(std::round(in.x + am.left), std::round(in.y + (in.height - ah) / 2), aw - am.left - am.right, ah);
+            title_x_ = in.x + aw + (aw > 0 ? headerGap() : 0);
+            title_y_ = in.y + (in.height - textHeight(header_.styled(style_))) / 2;
+            top += hh + hm.top + hm.bottom;
+        }
+        Node* body = shownBody();
+        if (!body) return;
+        Edges bm = body_.margins();
+        float bw = std::max(0.f, inner - bm.left - bm.right);
+        float cw = contentWidth(inner, *body);
+        float ch = body->heightFor(cw);
+        float bh = std::max(body_.outerHeight(ch), rect.y + rect.height - pad.bottom - top - bm.top - bm.bottom);
+        body_.at(left + bm.left, std::round(top + bm.top), bw, bh);
+        Rect in = body_.inner();
+        body->rect.width = cw;
+        body->rect.height = body->stretches() ? std::max(ch, in.height) : ch;
+        body->place(std::round(in.x), std::round(in.y));
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        if (header_.shown()) {
+            header_.draw(list, style);
+            TextStyle head = header_.styled(style);
+            if (arrow_.shown()) arrow_.draw(list, head);
+            if (hasFont(head) && !title_.empty()) {
+                list.pushClip(header_.rect.x, header_.rect.y, header_.rect.width, header_.rect.height);
+                drawText(list, head, title_x_, title_y_, title_, textColor(head, disabled));
+                list.popClip();
+            }
+        }
+        if (Node* body = shownBody()) {
+            body_.draw(list, style);
+            body->draw(list, style);
+        }
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden) return nullptr;
+        if (header_.shown() && header_.rect.contains(x, y)) return this;
+        if (Node* body = shownBody())
+            if (Node* found = body->hit(x, y)) return found;
+        return nullptr;
+    }
+
+    bool changed() const override { return *open_ != shown_open_ || titleText() != shown_title_ || Node::changed(); }
+
+    void synced() override {
+        shown_open_ = *open_;
+        shown_title_ = titleText();
+        Node::synced();
+    }
+
+private:
+    Node* content() const { return children.empty() ? nullptr : children.front().get(); }
+
+    Node* shownBody() const {
+        Node* body = content();
+        return body && !body->layout.hidden ? body : nullptr;
+    }
+
+    std::string titleText() const {
+        std::string line;
+        for (const LabelPart& part : title_parts_) line += part();
+        return line;
+    }
+
+    float headerGap() const { return std::max(0.f, header_.resolve(header_.layout.column_gap, -1, kBoxGap)); }
+
+    float arrowWidth() const {
+        if (!arrow_.shown()) return 0;
+        Edges am = arrow_.margins();
+        return arrow_.outerWidth(0) + am.left + am.right;
+    }
+
+    float headerHeight() const {
+        TextStyle head = header_.styled(style_);
+        Edges am = arrow_.margins();
+        float ah = arrow_.shown() ? arrow_.outerHeight(0) + am.top + am.bottom : 0;
+        float th = hasFont(head) ? textHeight(head) : kWidgetHeight;
+        return header_.outerHeight(std::max(ah, th));
+    }
+
+    float headerWidth() const {
+        if (!header_.shown()) return 0;
+        TextStyle head = header_.styled(style_);
+        float aw = arrowWidth();
+        float tw = hasFont(head) && !title_.empty() ? textWidth(head, title_) : 0;
+        Edges hm = header_.margins();
+        return header_.outerWidth(aw + (aw > 0 && tw > 0 ? headerGap() : 0) + tw) + hm.left + hm.right;
+    }
+
+    float bodyWidth(float content) const {
+        Edges bm = body_.margins();
+        return body_.outerWidth(content) + bm.left + bm.right;
+    }
+
+    float contentWidth(float inner, Node& body) const {
+        Edges bm = body_.margins();
+        Edges bp = body_.padding();
+        float room = std::max(0.f, inner - bm.left - bm.right - bp.left - bp.right);
+        return body.resolve(body.layout.width, room, body.stretches() ? room : std::min(room, body.natural_width));
+    }
+
+    std::vector<LabelPart> title_parts_;
+    bool own_ = false;
+    bool* open_;
+    Part header_;
+    Part arrow_;
+    Part body_;
+    TextStyle style_;
+    std::string title_;
+    float title_x_ = 0;
+    float title_y_ = 0;
+    bool shown_open_ = false;
+    std::string shown_title_;
+};
+
 class Radio : public Toggle {
 public:
     Radio(std::string label, int& value, int number, std::function<void()> on_change)
@@ -3072,6 +3267,8 @@ NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return s
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(title), std::move(content), open); }
 
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
 
