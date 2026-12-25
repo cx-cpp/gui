@@ -186,15 +186,15 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow"};
-const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem"};
+const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
-const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
-        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
+        {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"treeitem", " indent arrow "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
         {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
         {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
     for (const auto& [owner, list] : owners)
@@ -264,6 +264,18 @@ const char* const kBaseSheet =
     "table:focus tablerow:checked { background: accentcolor; color: #ffffff; }"
     "tablerow:disabled:checked { background: #e6e8ec; color: #9aa1ac; }"
     "table > scrollbar { margin: 2px; }"
+    "tree { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 4px; }"
+    "tree:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
+    "tree:disabled { background: #f3f4f6; border-color: #e3e6eb; }"
+    "tree > scrollbar { margin-left: 4px; }"
+    "treeitem { padding: 5px 8px; gap: 6px; border-radius: 4px; }"
+    "treeitem:hover { background: #f1f3f5; }"
+    "treeitem:checked { background: accentcolor; color: #ffffff; }"
+    "treeitem:disabled:checked { background: #d8dce3; color: #ffffff; }"
+    "treeitem::indent { width: 16px; }"
+    "treeitem::arrow { width: 10px; height: 10px; padding: 1px 3px; stroke-width: 1.5px; color: #6b7280; }"
+    "treeitem:expanded::arrow { padding: 3px 1px; }"
+    "treeitem:checked::arrow { color: #ffffff; }"
     "dialog { background: #ffffff; border-radius: 8px; padding: 20px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18); }"
     "dialog::backdrop { background: rgba(0, 0, 0, 0.35); }"
     "dialog::title { font-weight: bold; font-size: 17px; margin-bottom: 12px; }"
@@ -1445,6 +1457,7 @@ bool StyleSheet::matches(const Compound& c, const std::vector<const Node*>& path
         if (state == "checked") on = node.checked();
         if (state == "root") on = at == 0;
         if (state == "placeholder") on = hint && at + 1 == path.size();
+        if (state == "expanded") on = node.expanded();
         auto is = [&](const NodePtr& child) {
             std::string_view kind = child->type();
             return child.get() == &node || ((kind == "tooltip" || kind == "contextmenu") && !child->children.empty() && child->children.front().get() == &node);

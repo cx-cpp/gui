@@ -88,6 +88,7 @@ public:
     virtual const char* alias() const;
     virtual void syncParts();
     virtual bool checked() const;
+    virtual bool expanded() const;
     virtual bool shades() const;
     virtual Cursor defaultCursor() const;
     virtual bool shows(float x, float y) const;
@@ -177,6 +178,17 @@ NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void
 NodePtr list(int& selected, std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr list(int& selected, const std::vector<std::string>& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr list(int& selected, std::vector<std::string>&& items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+struct TreeNode {
+    std::string text;
+    std::vector<TreeNode> children;
+    bool open = false;
+    int id = -1;
+    bool operator==(const TreeNode&) const = default;
+};
+
+NodePtr tree(int& selected, std::vector<TreeNode>& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr tree(int& selected, const std::vector<TreeNode>& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+NodePtr tree(int& selected, std::vector<TreeNode>&& items, int rows = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr table(int& selected, std::vector<std::string> columns, const std::vector<std::vector<std::string>>& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>&& rows, int visible = 8, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);

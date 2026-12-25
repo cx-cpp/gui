@@ -667,6 +667,8 @@ public:
 
     bool checked() const override { return *open_; }
 
+    bool expanded() const override { return *open_; }
+
     bool clickable() const override { return true; }
 
     bool focusable() const override { return true; }
@@ -2691,6 +2693,454 @@ void ListItem::press(float, float, int clicks, bool) {
 
 Node* ListItem::focusTarget() { return &owner_; }
 
+class Tree;
+
+class TreeRow : public Node {
+public:
+    TreeRow(Tree& owner, int index) : index(index), owner_(owner), indent_("indent"), arrow_("arrow") { parts = {&indent_, &arrow_}; }
+
+    const char* type() const override { return "treeitem"; }
+
+    bool checked() const override;
+
+    bool expanded() const override;
+
+    Edges defaultPadding() const override { return Edges{kTextPadY, 8, kTextPadY, 8}; }
+
+    void measure(const TextStyle& style) override;
+
+    void place(float x, float y) override;
+
+    void paint(DrawList& list, const TextStyle& style) const override;
+
+    bool clickable() const override { return true; }
+
+    void press(float x, float y, int clicks, bool shift) override;
+
+    Node* focusTarget() override;
+
+    int index;
+
+private:
+    float gap() const { return std::max(0.f, resolve(layout.column_gap, -1, 6)); }
+
+    Tree& owner_;
+    Part indent_;
+    Part arrow_;
+    TextStyle style_;
+    float text_x_ = 0;
+};
+
+class Tree : public Node {
+public:
+    struct Row {
+        std::vector<std::size_t> path;
+        int depth;
+        int id;
+        int parent;
+    };
+
+    Tree(int& value, std::vector<TreeNode>* items, std::vector<TreeNode> own, int rows, std::function<void()> on_change, std::function<void()> on_open)
+        : value_(value), own_(std::move(own)), items_(items ? items : &own_), visible_(std::max(1, rows)), on_change_(std::move(on_change)), on_open_(std::move(on_open)), shown_(value) {
+        shown_items_ = *items_;
+        parts = {&bar_.node()};
+        fit();
+    }
+
+    const char* type() const override { return "tree"; }
+
+    int value() const { return value_; }
+
+    int count() const { return static_cast<int>(rows_.size()); }
+
+    const Row* row(int index) const { return index >= 0 && index < count() ? &rows_[static_cast<std::size_t>(index)] : nullptr; }
+
+    TreeNode* nodeOf(int index) const {
+        const Row* r = row(index);
+        if (!r) return nullptr;
+        std::vector<TreeNode>* level = items_;
+        TreeNode* node = nullptr;
+        for (std::size_t at : r->path) {
+            if (at >= level->size()) return nullptr;
+            node = &(*level)[at];
+            level = &node->children;
+        }
+        return node;
+    }
+
+    int positionOf(int id) const {
+        for (std::size_t i = 0; i < rows_.size(); ++i)
+            if (rows_[i].id == id) return static_cast<int>(i);
+        return -1;
+    }
+
+    void choose(int id) {
+        if (id < 0) return;
+        reveal_ = true;
+        if (id == value_) return;
+        value_ = id;
+        revealed_ = id;
+        if (on_change_) on_change_();
+    }
+
+    void openRow(int index) {
+        if (row(index) && on_open_) on_open_();
+    }
+
+    void toggle(int index) {
+        TreeNode* node = nodeOf(index);
+        if (!node || node->children.empty()) return;
+        setOpen(index, !node->open);
+    }
+
+    void setOpen(int index, bool open) {
+        TreeNode* node = nodeOf(index);
+        if (!node || node->children.empty() || node->open == open) return;
+        node->open = open;
+        int id = rows_[static_cast<std::size_t>(index)].id;
+        if (!open && inside(index, positionOf(value_))) {
+            flatten();
+            choose(id);
+            return;
+        }
+        flatten();
+    }
+
+    void measure(const TextStyle& style) override {
+        fit();
+        Node::measure(style);
+        bar_.prepare(style);
+        Edges pad = padding();
+        float widest = 0;
+        content_ = 0;
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            widest = std::max(widest, child->natural_width);
+            content_ += child->natural_height;
+        }
+        row_ = children.empty() ? (hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + 2 * kTextPadY : children.front()->natural_height;
+        rect.width = std::max(widest, kTreeWidth) + bar_.space() + pad.left + pad.right;
+        rect.height = row_ * static_cast<float>(visible_) + pad.top + pad.bottom;
+    }
+
+    void place(float x, float y) override {
+        rect.x = x;
+        rect.y = y;
+        Rect in = inner();
+        if (value_ != revealed_) {
+            revealed_ = value_;
+            reveal_ = true;
+        }
+        int at = positionOf(value_);
+        if (reveal_ && at >= 0) {
+            float top = rowTop(at);
+            float h = children[static_cast<std::size_t>(at)]->natural_height;
+            if (top < offset_) offset_ = top;
+            if (top + h > offset_ + in.height) offset_ = top + h - in.height;
+        }
+        reveal_ = false;
+        clampOffset();
+        float width = std::max(0.f, in.width - (overflows() ? bar_.space() : 0));
+        float cy = std::round(in.y - offset_);
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            child->rect.width = width;
+            child->rect.height = child->natural_height;
+            child->place(in.x, cy);
+            cy += child->rect.height;
+        }
+        bar_.place(trackRect(), in.height, content_, offset_);
+    }
+
+    void paint(DrawList& list, const TextStyle& style) const override {
+        Rect in = inner();
+        list.pushClip(in.x, in.y, in.width, in.height);
+        for (const NodePtr& child : children)
+            if (!child->layout.hidden && child->rect.y < in.y + in.height && child->rect.y + child->rect.height > in.y) child->draw(list, style);
+        if (overflows()) bar_.draw(list, style, true);
+        list.popClip();
+    }
+
+    Node* hit(float x, float y) override {
+        if (!isEnabled() || layout.hidden || !rect.contains(x, y)) return nullptr;
+        Rect in = inner();
+        if (!in.contains(x, y) || onBar(x)) return this;
+        for (const NodePtr& child : children)
+            if (Node* found = child->hit(x, y)) return found;
+        return this;
+    }
+
+    bool clickable() const override { return true; }
+
+    bool focusable() const override { return true; }
+
+    void press(float x, float y, int, bool) override {
+        grabbing_ = overflows() && onBar(x) && inner().contains(x, y);
+        if (!grabbing_) return;
+        Rect t = bar_.thumbOf(trackRect(), inner().height, content_, offset_);
+        grab_ = y >= t.y && y < t.y + t.height ? y - t.y : t.height / 2;
+        drag(x, y);
+    }
+
+    void drag(float, float y) override {
+        if (!grabbing_) return;
+        Rect track = trackRect();
+        Rect top = bar_.thumbOf(track, inner().height, content_, 0);
+        float room = bar_.thumbOf(track, inner().height, content_, maxOffset()).y - top.y;
+        if (room <= 0) return;
+        offset_ = (y - grab_ - top.y) / room * maxOffset();
+        clampOffset();
+    }
+
+    bool wheel(float x, float y, float amount) override {
+        if (!rect.contains(x, y) || !overflows()) return false;
+        float before = offset_;
+        offset_ += amount;
+        clampOffset();
+        return offset_ != before;
+    }
+
+    bool key(const Event& e, Window&) override {
+        if (disabled || e.ctrl || e.alt) return false;
+        refresh();
+        int last = count() - 1;
+        if (last < 0) return false;
+        int at = positionOf(value_);
+        bool none = at < 0;
+        int page = std::max(1, static_cast<int>(inner().height / std::max(1.f, row_)) - 1);
+        auto pick = [&](int index) { choose(rows_[static_cast<std::size_t>(std::clamp(index, 0, last))].id); };
+        switch (e.key) {
+            case Key::Down: pick(none ? 0 : at + 1); return true;
+            case Key::Up: pick(none ? last : at - 1); return true;
+            case Key::Home: pick(0); return true;
+            case Key::End: pick(last); return true;
+            case Key::PageDown: pick(none ? 0 : at + page); return true;
+            case Key::PageUp: pick(none ? 0 : at - page); return true;
+            case Key::Right:
+                if (none) return true;
+                if (!nodeOf(at)->children.empty()) {
+                    if (!nodeOf(at)->open)
+                        setOpen(at, true);
+                    else
+                        pick(at + 1);
+                }
+                return true;
+            case Key::Left:
+                if (none) return true;
+                if (nodeOf(at)->open && !nodeOf(at)->children.empty())
+                    setOpen(at, false);
+                else if (rows_[static_cast<std::size_t>(at)].parent >= 0)
+                    pick(rows_[static_cast<std::size_t>(at)].parent);
+                return true;
+            case Key::Enter:
+                if (!none && !e.repeat) {
+                    if (on_open_)
+                        openRow(at);
+                    else
+                        toggle(at);
+                }
+                return !none;
+            default: break;
+        }
+        char letter = 0;
+        if (e.key >= Key::A && e.key <= Key::Z) letter = static_cast<char>('a' + (static_cast<int>(e.key) - static_cast<int>(Key::A)));
+        if (e.key >= Key::Num0 && e.key <= Key::Num9) letter = static_cast<char>('0' + (static_cast<int>(e.key) - static_cast<int>(Key::Num0)));
+        if (!letter) return false;
+        for (int k = 1; k <= count(); ++k) {
+            int i = ((none ? -1 : at) + k) % count();
+            const std::string& text = nodeOf(i)->text;
+            if (!text.empty() && std::tolower(static_cast<unsigned char>(text[0])) == letter) {
+                pick(i);
+                break;
+            }
+        }
+        return true;
+    }
+
+    void refresh() {
+        if (*items_ != flat_from_) flatten();
+    }
+
+    bool changed() const override { return value_ != shown_ || offset_ != shown_offset_ || *items_ != shown_items_ || Node::changed(); }
+
+    void synced() override {
+        shown_ = value_;
+        shown_offset_ = offset_;
+        if (*items_ != shown_items_) shown_items_ = *items_;
+        Node::synced();
+    }
+
+private:
+    static constexpr float kTreeWidth = 160;
+
+    Rect inner() const {
+        Edges pad = padding();
+        return Rect{rect.x + pad.left, rect.y + pad.top, std::max(0.f, rect.width - pad.left - pad.right), std::max(0.f, rect.height - pad.top - pad.bottom)};
+    }
+
+    float barLeft() const {
+        Rect in = inner();
+        return in.x + in.width - bar_.margins().right - bar_.width();
+    }
+
+    bool onBar(float x) const { return overflows() && bar_.shown() && x >= barLeft() - bar_.margins().left; }
+
+    Rect trackRect() const {
+        Rect in = inner();
+        return Rect{barLeft(), in.y, bar_.width(), in.height};
+    }
+
+    float rowTop(int index) const {
+        float top = 0;
+        for (int i = 0; i < index; ++i)
+            if (!children[static_cast<std::size_t>(i)]->layout.hidden) top += children[static_cast<std::size_t>(i)]->natural_height;
+        return top;
+    }
+
+    bool overflows() const { return content_ > inner().height + 0.01f; }
+
+    float maxOffset() const { return overflows() ? content_ - inner().height : 0; }
+
+    void clampOffset() { offset_ = std::clamp(offset_, 0.f, maxOffset()); }
+
+    bool inside(int parent, int index) const {
+        if (index < 0 || parent < 0) return false;
+        for (int at = rows_[static_cast<std::size_t>(index)].parent; at >= 0; at = rows_[static_cast<std::size_t>(at)].parent)
+            if (at == parent) return true;
+        return false;
+    }
+
+    void walk(std::vector<TreeNode>& nodes, std::vector<std::size_t>& path, int parent, int& order, bool shown) {
+        for (std::size_t i = 0; i < nodes.size(); ++i) {
+            TreeNode& node = nodes[i];
+            int id = node.id >= 0 ? node.id : order;
+            ++order;
+            path.push_back(i);
+            int here = parent;
+            if (shown) {
+                rows_.push_back(Row{path, static_cast<int>(path.size()) - 1, id, parent});
+                here = static_cast<int>(rows_.size()) - 1;
+            }
+            walk(node.children, path, here, order, shown && node.open);
+            path.pop_back();
+        }
+    }
+
+    void flatten() {
+        rows_.clear();
+        int order = 0;
+        std::vector<std::size_t> path;
+        walk(*items_, path, -1, order, true);
+        flat_from_ = *items_;
+    }
+
+    void fit() {
+        flatten();
+        std::size_t want = rows_.size();
+        while (children.size() > want) {
+            children.back()->hovered = false;
+            spare_.push_back(std::move(children.back()));
+            children.pop_back();
+        }
+        while (children.size() < want) {
+            NodePtr row;
+            if (spare_.empty()) {
+                row = std::make_unique<TreeRow>(*this, 0);
+            } else {
+                row = std::move(spare_.back());
+                spare_.pop_back();
+            }
+            static_cast<TreeRow&>(*row).index = static_cast<int>(children.size());
+            children.push_back(std::move(row));
+        }
+    }
+
+    int& value_;
+    std::vector<TreeNode> own_;
+    std::vector<TreeNode>* items_;
+    int visible_;
+    std::function<void()> on_change_;
+    std::function<void()> on_open_;
+    std::vector<TreeNode> shown_items_;
+    std::vector<TreeNode> flat_from_;
+    std::vector<Row> rows_;
+    std::vector<NodePtr> spare_;
+    ScrollBar bar_;
+    float content_ = 0;
+    float offset_ = 0;
+    float shown_offset_ = 0;
+    float row_ = 0;
+    float grab_ = 0;
+    int shown_;
+    int revealed_ = -2;
+    bool reveal_ = false;
+    bool grabbing_ = false;
+};
+
+bool TreeRow::checked() const {
+    const Tree::Row* r = owner_.row(index);
+    return r && r->id == owner_.value();
+}
+
+bool TreeRow::expanded() const {
+    const TreeNode* node = owner_.nodeOf(index);
+    return node && node->open && !node->children.empty();
+}
+
+void TreeRow::measure(const TextStyle& style) {
+    style_ = style;
+    indent_.prepare(style);
+    arrow_.prepare(style);
+    const Tree::Row* r = owner_.row(index);
+    const TreeNode* node = owner_.nodeOf(index);
+    if (node && !arrow_.look.mark_shape) arrow_.look.mark_shape = node->children.empty() ? MarkShape::None : node->open ? MarkShape::ChevronDown : MarkShape::ChevronRight;
+    Edges pad = padding();
+    float depth = r ? static_cast<float>(r->depth) : 0;
+    float aw = arrow_.shown() ? arrow_.outerWidth(0) : 0;
+    float tw = node && hasFont(style) ? textWidth(style, node->text) : 0;
+    rect.width = pad.left + depth * indent_.outerWidth(0) + aw + gap() + tw + pad.right;
+    float ah = arrow_.shown() ? arrow_.outerHeight(0) : 0;
+    rect.height = std::max(ah, hasFont(style) ? textHeight(style) : kWidgetHeight - 2 * kTextPadY) + pad.top + pad.bottom;
+}
+
+void TreeRow::place(float x, float y) {
+    rect.x = x;
+    rect.y = y;
+    const Tree::Row* r = owner_.row(index);
+    Edges pad = padding();
+    float left = rect.x + pad.left + (r ? static_cast<float>(r->depth) : 0) * indent_.outerWidth(0);
+    float aw = arrow_.shown() ? arrow_.outerWidth(0) : 0;
+    float ah = arrow_.shown() ? arrow_.outerHeight(0) : 0;
+    arrow_.at(std::round(left), std::round(rect.y + (rect.height - ah) / 2), aw, ah);
+    text_x_ = left + aw + (aw > 0 ? gap() : 0);
+}
+
+void TreeRow::paint(DrawList& list, const TextStyle& style) const {
+    const TreeNode* node = owner_.nodeOf(index);
+    if (!node) return;
+    if (arrow_.shown()) arrow_.draw(list, style);
+    if (hasFont(style) && !node->text.empty()) drawText(list, style, text_x_, textTop(*this, style), node->text, textColor(style, disabled));
+}
+
+void TreeRow::press(float x, float, int clicks, bool) {
+    owner_.refresh();
+    const Tree::Row* r = owner_.row(index);
+    const TreeNode* node = owner_.nodeOf(index);
+    if (!r || !node) return;
+    bool on_arrow = arrow_.shown() && x >= arrow_.rect.x - 4 && x < arrow_.rect.x + arrow_.rect.width + 4;
+    if (on_arrow && !node->children.empty()) {
+        owner_.toggle(index);
+        return;
+    }
+    owner_.choose(r->id);
+    if (clicks >= 2) {
+        owner_.toggle(index);
+        owner_.openRow(index);
+    }
+}
+
+Node* TreeRow::focusTarget() { return &owner_; }
+
 class Table;
 
 class ColumnGrip : public Part {
@@ -3784,6 +4234,8 @@ void Node::syncParts() {}
 
 bool Node::checked() const { return false; }
 
+bool Node::expanded() const { return false; }
+
 bool Node::shades() const { return false; }
 
 Cursor Node::defaultCursor() const { return Cursor::Default; }
@@ -4101,6 +4553,18 @@ NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return s
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr tree(int& selected, std::vector<TreeNode>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Tree>(selected, &items, std::vector<TreeNode>(), rows, std::move(on_change), std::move(on_open));
+}
+
+NodePtr tree(int& selected, const std::vector<TreeNode>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Tree>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+}
+
+NodePtr tree(int& selected, std::vector<TreeNode>&& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return std::make_unique<Tree>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+}
 
 NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::vector<std::string>>& rows, int visible, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<Table>(selected, std::move(columns), &rows, Table::Rows(), visible, std::move(on_change), std::move(on_open));
