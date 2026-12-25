@@ -31,6 +31,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | `table` | Rows and columns with sorting and resizable columns |
 | `tree` | Rows that expand and collapse. `TreeNode`. |
 | File dialogs | `openFile`, `openFiles`, `saveFile`, `openFolder`, `FileFilter` |
+| `column` and `row` from a vector | `column(std::vector<NodePtr>)` and `row(std::vector<NodePtr>)` for widgets made in a loop |
 | Split panes | `.minSize(first, second)` for the smallest pane sizes. Double-click the line or press Enter to fold a pane, chosen with `.collapsible(Pane, bool&)`. `:collapsed` state. |
 | CSS `@import` | A CSS file reads other CSS files. Paths are relative to the importing file. `watchStyle` watches every imported file. Missing files and import cycles are reported by `styleError()`. |
 | Chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` after any widget function, such as `button("Save", fn).icon("save").style("primary")`. The wrapping forms keep working. |
@@ -40,6 +41,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 
 | Change | How to move your code |
 |---|---|
+| Internal functions such as `makeButton`, `makeColumn`, `addChild` and `labelPart` moved into `cx::gui::detail`, so editors no longer suggest them | Widget functions such as `button` and `column` are unchanged. Code that called `makeColumn()` or `makeRow()` with `addChild` uses `column(std::move(list))` or `row(std::move(list))` with a `std::vector<NodePtr>`. |
 | The built-in look is now light: white window, dark text, accent `#3b6cf6`. It was dark before. | For a dark look, set `background` and `color` on `window` and on the widgets you use, as in [showcase/assets/dark.css](examples/showcase/assets/dark.css). Rules of the built-in style that you do not want can be removed with `all: unset`. |
 | `slider` no longer uses `background` for the bar and `color` for the handle | Write `slider::track { background: ... }` and `slider::thumb { background: ... }`. The filled part is `slider::fill`. |
 | `height` on `slider` is the height of the whole widget, not of the bar | Set the bar height with `slider::track { height: ... }` |

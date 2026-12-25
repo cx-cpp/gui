@@ -92,6 +92,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | 변수 | `snake_case`. 비공개 멤버는 끝에 `_`를 추가 |
 | 상수 | `kName` |
 | 공개 헤더 | SDL3 헤더를 포함하지 않음 |
+| 공개 헤더의 보조 함수 | 헤더 템플릿에 필요하지만 사용자가 부르지 않는 함수와 트레이트는 `namespace cx::gui::detail`에 둠 |
 | 경고 | `-Wall -Wextra`에서 없어야 함 |
 | 다시 그리기 | 화면에 바뀐 것이 있을 때만 수행 |
 

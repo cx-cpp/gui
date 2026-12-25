@@ -495,6 +495,14 @@ ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), but
 |---|---|
 | `column(위젯...)` | 위에서 아래 |
 | `row(위젯...)` | 왼쪽에서 오른쪽 |
+| `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | 같음. 반복문에서 만든 위젯을 넣음. vector는 `std::move`로 넘김 |
+
+```cpp
+std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
+std::vector<NodePtr> lines;
+for (const std::string& name : files) lines.push_back(label(name));
+ui.add(column(std::move(lines)));
+```
 
 크기, 간격, 정렬은 [CSS](style.ko.md#배치-속성)로 정합니다.
 

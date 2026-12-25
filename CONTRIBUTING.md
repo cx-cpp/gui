@@ -92,6 +92,7 @@ Leak detection is off here because font and video libraries of the system can al
 | Variables | `snake_case`, with a trailing `_` for private members |
 | Constants | `kName` |
 | Public headers | Do not include SDL3 headers |
+| Helpers in public headers | Functions and traits that the header templates need but users do not call go in `namespace cx::gui::detail` |
 | Warnings | None with `-Wall -Wextra` |
 | Redrawing | Redraw only when something on screen changes |
 

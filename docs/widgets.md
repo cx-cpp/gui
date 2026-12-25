@@ -495,6 +495,14 @@ ui.add(row(column(label("Left"), button("A", [] {})), column(label("Right"), but
 |---|---|
 | `column(widgets...)` | Top to bottom |
 | `row(widgets...)` | Left to right |
+| `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | Same, with widgets made in a loop. Pass the vector with `std::move`. |
+
+```cpp
+std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
+std::vector<NodePtr> lines;
+for (const std::string& name : files) lines.push_back(label(name));
+ui.add(column(std::move(lines)));
+```
 
 Sizes, gaps and alignment are set with [CSS](style.md#layout-properties).
 
