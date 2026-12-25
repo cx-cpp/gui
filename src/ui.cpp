@@ -4778,6 +4778,38 @@ void Ui::setStatusBar(NodePtr bar) {
     dirty_ = true;
 }
 
+void Ui::openFile(std::function<void(const std::string&)> done) { openFile({}, std::move(done)); }
+
+void Ui::openFile(std::vector<FileFilter> filters, std::function<void(const std::string&)> done) {
+    window_.showFileDialog(FileDialog::Open, filters, "", [done = std::move(done)](std::vector<std::string> files) {
+        if (done) done(files.empty() ? std::string() : files.front());
+    });
+}
+
+void Ui::openFiles(std::function<void(const std::vector<std::string>&)> done) { openFiles({}, std::move(done)); }
+
+void Ui::openFiles(std::vector<FileFilter> filters, std::function<void(const std::vector<std::string>&)> done) {
+    window_.showFileDialog(FileDialog::OpenMany, filters, "", [done = std::move(done)](std::vector<std::string> files) {
+        if (done) done(files);
+    });
+}
+
+void Ui::saveFile(std::function<void(const std::string&)> done) { saveFile({}, "", std::move(done)); }
+
+void Ui::saveFile(std::string name, std::function<void(const std::string&)> done) { saveFile({}, std::move(name), std::move(done)); }
+
+void Ui::saveFile(std::vector<FileFilter> filters, std::string name, std::function<void(const std::string&)> done) {
+    window_.showFileDialog(FileDialog::Save, filters, name, [done = std::move(done)](std::vector<std::string> files) {
+        if (done) done(files.empty() ? std::string() : files.front());
+    });
+}
+
+void Ui::openFolder(std::function<void(const std::string&)> done) {
+    window_.showFileDialog(FileDialog::Folder, {}, "", [done = std::move(done)](std::vector<std::string> files) {
+        if (done) done(files.empty() ? std::string() : files.front());
+    });
+}
+
 void Ui::showToast(std::string text, double milliseconds) {
     if (!toasts_) toasts_ = std::make_unique<ToastLayer>();
     auto box = std::make_unique<ToastBox>();
@@ -4928,7 +4960,7 @@ bool Ui::setStyle(const std::string& css) {
 
 bool Ui::loadStyle(const std::string& path) {
     std::string found = findFile("", path);
-    std::ifstream file = openFile(found);
+    std::ifstream file = cx::gui::openFile(found);
     if (!file) {
         style_error_ = "cannot open the style file: " + path;
         return false;

@@ -494,6 +494,14 @@ public:
     void setMenuBar(NodePtr bar);
     void setStatusBar(NodePtr bar);
     void showToast(std::string text, double milliseconds = 3000);
+    void openFile(std::function<void(const std::string&)> done);
+    void openFile(std::vector<FileFilter> filters, std::function<void(const std::string&)> done);
+    void openFiles(std::function<void(const std::vector<std::string>&)> done);
+    void openFiles(std::vector<FileFilter> filters, std::function<void(const std::vector<std::string>&)> done);
+    void saveFile(std::function<void(const std::string&)> done);
+    void saveFile(std::string name, std::function<void(const std::string&)> done);
+    void saveFile(std::vector<FileFilter> filters, std::string name, std::function<void(const std::string&)> done);
+    void openFolder(std::function<void(const std::string&)> done);
 
     template <class... Args>
         requires(sizeof...(Args) >= 1)

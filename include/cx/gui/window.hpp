@@ -2,6 +2,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "cx/gui/cursor.hpp"
 #include "cx/gui/event.hpp"
@@ -17,6 +18,13 @@ struct WindowOptions {
     bool always_on_top = false;
     bool transparent = false;
 };
+
+struct FileFilter {
+    std::string name;
+    std::string pattern;
+};
+
+enum class FileDialog { Open, OpenMany, Save, Folder };
 
 struct Size {
     int width = 0;
@@ -50,6 +58,7 @@ public:
     void clearComposition();
     void setCursor(Cursor cursor);
     void setTextArea(float x, float y, float width, float height);
+    void showFileDialog(FileDialog kind, const std::vector<FileFilter>& filters, const std::string& location, std::function<void(std::vector<std::string>)> done);
 
 private:
     friend class Renderer;
