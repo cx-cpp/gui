@@ -35,8 +35,6 @@ private:
     Kind kind_;
 };
 
-ImagePtr shapeIcon(MarkShape shape, float width, float height, float stroke, Color color);
-
 class ScrollBar {
 public:
     ScrollBar();

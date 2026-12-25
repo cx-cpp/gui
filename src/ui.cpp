@@ -11,6 +11,7 @@
 #include "box.hpp"
 #include "css.hpp"
 #include "file.hpp"
+#include "icon.hpp"
 #include "image.hpp"
 #include "motion.hpp"
 #include "part.hpp"
@@ -109,6 +110,39 @@ float textTop(const Node& node, const TextStyle& style) {
     return node.rect.y + pad.top + (node.rect.height - pad.top - pad.bottom - textHeight(style)) / 2;
 }
 
+float iconWidth(const Node* icon) { return icon && !icon->layout.hidden ? icon->rect.width : 0; }
+
+float iconHeight(const Node* icon) { return icon && !icon->layout.hidden ? icon->rect.height : 0; }
+
+void measureIconText(Node& owner, Node* icon, const TextStyle& style, const std::string& text) {
+    if (icon) icon->prepare(style);
+    float iw = iconWidth(icon);
+    if (!hasFont(style) && iw == 0) {
+        owner.rect.width = kWidgetWidth;
+        owner.rect.height = kWidgetHeight;
+        return;
+    }
+    Edges pad = owner.padding();
+    float tw = hasFont(style) && !text.empty() ? textWidth(style, text) : 0;
+    float th = hasFont(style) ? textHeight(style) : 0;
+    owner.rect.width = iw + (iw > 0 && tw > 0 ? iconGap(owner) : 0) + tw + pad.left + pad.right;
+    owner.rect.height = std::max(th, iconHeight(icon)) + pad.top + pad.bottom;
+}
+
+void paintIconText(const Node& owner, Node* icon, DrawList& list, const TextStyle& style, const std::string& text) {
+    Edges pad = owner.padding();
+    float iw = iconWidth(icon);
+    float tw = hasFont(style) && !text.empty() ? textWidth(style, text) : 0;
+    float gap = iw > 0 && tw > 0 ? iconGap(owner) : 0;
+    float left = owner.rect.x + pad.left + (owner.rect.width - pad.left - pad.right - iw - gap - tw) * alignFactor(owner.look.align.value_or(TextAlign::Center));
+    if (iw > 0) {
+        icon->rect.x = std::round(left);
+        icon->rect.y = std::round(owner.rect.y + pad.top + (owner.rect.height - pad.top - pad.bottom - icon->rect.height) / 2);
+        icon->draw(list, style);
+    }
+    if (tw > 0) drawText(list, style, left + iw + gap, textTop(owner, style), text, textColor(style, owner.disabled));
+}
+
 Color shaded(const Node& node, Color c) {
     if (!node.shades() || node.look.background_state || node.disabled || c.a == 0) return c;
     return node.pressed ? pressShade(c) : node.hovered || node.open ? hoverShade(c) : c;
@@ -121,18 +155,13 @@ std::optional<Color> surfaceOf(const std::optional<Color>& color, const Gradient
 
 class Button : public Node {
 public:
-    Button(std::vector<LabelPart> parts, std::function<void()> on_click) : parts_(std::move(parts)), on_click_(std::move(on_click)), shown_(text()) {}
+    Button(NodePtr icon, std::vector<LabelPart> words, std::function<void()> on_click) : icon_(std::move(icon)), parts_(std::move(words)), on_click_(std::move(on_click)), shown_(text()) {
+        if (icon_) parts = {icon_.get()};
+    }
 
     void measure(const TextStyle& style) override {
         text_ = text();
-        if (hasFont(style)) {
-            Edges pad = padding();
-            rect.width = textWidth(style, text_) + pad.left + pad.right;
-            rect.height = textHeight(style) + pad.top + pad.bottom;
-        } else {
-            rect.width = kWidgetWidth;
-            rect.height = kWidgetHeight;
-        }
+        measureIconText(*this, icon_.get(), style, text_);
     }
 
     const char* type() const override { return "button"; }
@@ -148,13 +177,7 @@ public:
 
     Color defaultBorderColor(const TextStyle& style) const override { return focused && !disabled ? kAccent : Node::defaultBorderColor(style); }
 
-    void paint(DrawList& list, const TextStyle& style) const override {
-        if (hasFont(style) && !text_.empty()) {
-            Edges pad = padding();
-            float tw = textWidth(style, text_);
-            drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), text_, textColor(style, disabled));
-        }
-    }
+    void paint(DrawList& list, const TextStyle& style) const override { paintIconText(*this, icon_.get(), list, style, text_); }
 
     bool clickable() const override { return true; }
 
@@ -181,6 +204,7 @@ private:
         return line;
     }
 
+    NodePtr icon_;
     std::vector<LabelPart> parts_;
     std::function<void()> on_click_;
     std::string shown_;
@@ -518,11 +542,17 @@ public:
 
     Edges defaultPadding() const override { return Edges{kTextPadY, kBoxMargin, kTextPadY, kBoxMargin}; }
 
+    void setIcon(NodePtr icon) {
+        icon_ = std::move(icon);
+        if (icon_) parts.push_back(icon_.get());
+    }
+
     void measure(const TextStyle& style) override {
         Node::measure(style);
         box_.prepare(style);
         mark_.prepare(box_.styled(style));
         label_.prepare(style);
+        if (icon_) icon_->prepare(style);
         if (!hasFont(style)) {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -531,8 +561,10 @@ public:
         Edges pad = padding();
         Rect box = boxSpace();
         Rect text = labelSpace(style);
-        rect.width = pad.left + box.width + (box.width > 0 && text.width > 0 ? gap() : 0) + text.width + pad.right;
-        rect.height = std::max(pad.top + text.height + pad.bottom, box.height);
+        float iw = iconWidth(icon_.get());
+        float after = iw + (iw > 0 && text.width > 0 ? gap() : 0) + text.width;
+        rect.width = pad.left + box.width + (box.width > 0 && after > 0 ? gap() : 0) + after + pad.right;
+        rect.height = std::max({pad.top + text.height + pad.bottom, pad.top + iconHeight(icon_.get()) + pad.bottom, box.height});
     }
 
     void place(float x, float y) override {
@@ -550,6 +582,11 @@ public:
         Edges mm = mark_.margins();
         mark_.at(in.x + (in.width - mark.width) / 2 + mm.left, in.y + (in.height - mark.height) / 2 + mm.top, mark.width - mm.left - mm.right, mark.height - mm.top - mm.bottom);
         if (box.width > 0) left += box.width + gap();
+        if (float iw = iconWidth(icon_.get()); iw > 0) {
+            icon_->rect.x = std::round(left);
+            icon_->rect.y = std::round(top + (height - icon_->rect.height) / 2);
+            left += iw + gap();
+        }
         Rect text = labelSpace(last_);
         Edges lm = label_.margins();
         label_.at(left + lm.left, top + (height - text.height) / 2 + lm.top, text.width - lm.left - lm.right, text.height - lm.top - lm.bottom);
@@ -560,6 +597,7 @@ public:
             box_.draw(list, style);
             mark_.draw(list, box_.styled(style));
         }
+        if (iconWidth(icon_.get()) > 0) icon_->draw(list, style);
         if (hasFont(style)) label_.draw(list, style);
     }
 
@@ -599,6 +637,7 @@ protected:
     Part box_;
     Part mark_;
     Part label_;
+    NodePtr icon_;
     TextStyle last_;
 };
 
@@ -655,10 +694,11 @@ private:
 
 class Collapse : public Node {
 public:
-    Collapse(std::vector<LabelPart> title, NodePtr content, bool* open)
-        : title_parts_(std::move(title)), open_(open ? open : &own_), header_("header", true), arrow_("arrow"), body_("body") {
+    Collapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open)
+        : icon_(std::move(icon)), title_parts_(std::move(title)), open_(open ? open : &own_), header_("header", true), arrow_("arrow"), body_("body") {
         if (content) addChild(*this, std::move(content));
         parts = {&header_, &arrow_, &body_};
+        if (icon_) parts.push_back(icon_.get());
         shown_open_ = *open_;
         shown_title_ = titleText();
     }
@@ -697,6 +737,7 @@ public:
         title_ = titleText();
         header_.prepare(style);
         arrow_.prepare(header_.styled(style));
+        if (icon_) icon_->prepare(header_.styled(style));
         body_.prepare(style);
         if (body) body->layout.hidden = body->layout.hidden || !*open_;
         Edges pad = padding();
@@ -735,6 +776,11 @@ public:
             Edges am = arrow_.margins();
             if (arrow_.shown()) arrow_.at(std::round(in.x + am.left), std::round(in.y + (in.height - ah) / 2), aw - am.left - am.right, ah);
             title_x_ = in.x + aw + (aw > 0 ? headerGap() : 0);
+            if (float iw = iconWidth(icon_.get()); iw > 0) {
+                icon_->rect.x = std::round(title_x_);
+                icon_->rect.y = std::round(in.y + (in.height - icon_->rect.height) / 2);
+                title_x_ += iw + (title_.empty() ? 0 : headerGap());
+            }
             title_y_ = in.y + (in.height - textHeight(header_.styled(style_))) / 2;
             top += hh + hm.top + hm.bottom;
         }
@@ -757,6 +803,7 @@ public:
             header_.draw(list, style);
             TextStyle head = header_.styled(style);
             if (arrow_.shown()) arrow_.draw(list, head);
+            if (iconWidth(icon_.get()) > 0) icon_->draw(list, head);
             if (hasFont(head) && !title_.empty()) {
                 list.pushClip(header_.rect.x, header_.rect.y, header_.rect.width, header_.rect.height);
                 drawText(list, head, title_x_, title_y_, title_, textColor(head, disabled));
@@ -812,7 +859,7 @@ private:
         Edges am = arrow_.margins();
         float ah = arrow_.shown() ? arrow_.outerHeight(0) + am.top + am.bottom : 0;
         float th = hasFont(head) ? textHeight(head) : kWidgetHeight;
-        return header_.outerHeight(std::max(ah, th));
+        return header_.outerHeight(std::max({ah, th, iconHeight(icon_.get())}));
     }
 
     float headerWidth() const {
@@ -820,8 +867,10 @@ private:
         TextStyle head = header_.styled(style_);
         float aw = arrowWidth();
         float tw = hasFont(head) && !title_.empty() ? textWidth(head, title_) : 0;
+        float iw = iconWidth(icon_.get());
+        float lead = iw + (iw > 0 && tw > 0 ? headerGap() : 0) + tw;
         Edges hm = header_.margins();
-        return header_.outerWidth(aw + (aw > 0 && tw > 0 ? headerGap() : 0) + tw) + hm.left + hm.right;
+        return header_.outerWidth(aw + (aw > 0 && lead > 0 ? headerGap() : 0) + lead) + hm.left + hm.right;
     }
 
     float bodyWidth(float content) const {
@@ -836,6 +885,7 @@ private:
         return body.resolve(body.layout.width, room, body.stretches() ? room : std::min(room, body.natural_width));
     }
 
+    NodePtr icon_;
     std::vector<LabelPart> title_parts_;
     bool own_ = false;
     bool* open_;
@@ -1086,19 +1136,24 @@ class Tabs;
 
 class TabPage : public Box {
 public:
-    TabPage(std::vector<LabelPart> parts, NodePtr content) : Box("tabpage", false), parts_(std::move(parts)) {
+    TabPage(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) : Box("tabpage", false), icon_(std::move(icon)), parts_(std::move(parts)) {
         if (content) addChild(*this, std::move(content));
     }
 
     std::vector<LabelPart> takeParts() { return std::move(parts_); }
 
+    NodePtr takeIcon() { return std::move(icon_); }
+
 private:
+    NodePtr icon_;
     std::vector<LabelPart> parts_;
 };
 
 class TabButton : public Node {
 public:
-    TabButton(Tabs& owner, int index, std::vector<LabelPart> parts) : owner_(owner), index_(index), parts_(std::move(parts)), shown_(text()) {}
+    TabButton(Tabs& owner, int index, NodePtr icon, std::vector<LabelPart> parts) : owner_(owner), index_(index), icon_(std::move(icon)), parts_(std::move(parts)), shown_(text()) {
+        if (icon_) this->parts = {icon_.get()};
+    }
 
     const char* type() const override { return "tabbutton"; }
 
@@ -1108,22 +1163,10 @@ public:
 
     void measure(const TextStyle& style) override {
         text_ = text();
-        Edges pad = padding();
-        if (hasFont(style)) {
-            rect.width = textWidth(style, text_) + pad.left + pad.right;
-            rect.height = textHeight(style) + pad.top + pad.bottom;
-        } else {
-            rect.width = kWidgetWidth;
-            rect.height = kWidgetHeight;
-        }
+        measureIconText(*this, icon_.get(), style, text_);
     }
 
-    void paint(DrawList& list, const TextStyle& style) const override {
-        if (!hasFont(style) || text_.empty()) return;
-        Edges pad = padding();
-        float tw = textWidth(style, text_);
-        drawText(list, style, rect.x + pad.left + (rect.width - pad.left - pad.right - tw) * alignFactor(look.align.value_or(TextAlign::Center)), textTop(*this, style), text_, textColor(style, disabled));
-    }
+    void paint(DrawList& list, const TextStyle& style) const override { paintIconText(*this, icon_.get(), list, style, text_); }
 
     bool clickable() const override { return true; }
 
@@ -1151,6 +1194,7 @@ private:
 
     Tabs& owner_;
     int index_;
+    NodePtr icon_;
     std::vector<LabelPart> parts_;
     std::string shown_;
     bool shown_checked_ = false;
@@ -1165,8 +1209,10 @@ public:
         bar_ = children.front().get();
         for (NodePtr& page : pages) {
             if (!page) continue;
-            if (!dynamic_cast<TabPage*>(page.get())) page = std::make_unique<TabPage>(std::vector<LabelPart>{}, std::move(page));
-            auto button = std::make_unique<TabButton>(*this, count(), static_cast<TabPage&>(*page).takeParts());
+            if (!dynamic_cast<TabPage*>(page.get())) page = std::make_unique<TabPage>(nullptr, std::vector<LabelPart>{}, std::move(page));
+            auto& source = static_cast<TabPage&>(*page);
+            NodePtr icon = source.takeIcon();
+            auto button = std::make_unique<TabButton>(*this, count(), std::move(icon), source.takeParts());
             button->enabled_flag = page->enabled_flag;
             addChild(*bar_, std::move(button));
             children.push_back(std::move(page));
@@ -1639,6 +1685,12 @@ public:
     Entry() : shortcut_("shortcut", false, Part::Kind::Text), mark_("mark"), arrow_("arrow") {}
 
     float indent = 0;
+    float lead_room = -1;
+
+    float leadWidth() const {
+        float iw = iconWidth(icon_.get());
+        return iw > 0 ? iw + iconGap(*this) : 0;
+    }
 
     virtual void setWidth(float width) {
         rect.width = width;
@@ -1677,10 +1729,16 @@ protected:
         return Rect{m.left, m.top, std::max(0.f, width + m.left + m.right), std::max(0.f, height + m.top + m.bottom)};
     }
 
+    float leadSpace() const { return lead_room >= 0 ? lead_room : leadWidth(); }
+
     void arrange() {
         Edges pad = padding();
         float top = rect.y + pad.top;
         float height = rect.height - pad.top - pad.bottom;
+        if (iconWidth(icon_.get()) > 0) {
+            icon_->rect.x = std::round(rect.x + pad.left + indent);
+            icon_->rect.y = std::round(top + (height - icon_->rect.height) / 2);
+        }
         if (left_) {
             Rect s = space(left_);
             Edges m = left_->margins();
@@ -1695,7 +1753,8 @@ protected:
 
     void paintRow(DrawList& list, const TextStyle& style, const std::string& label) const {
         Edges pad = padding();
-        if (hasFont(style) && !label.empty()) drawText(list, style, rect.x + pad.left + indent, textTop(*this, style), label, textColor(style, disabled));
+        if (hasFont(style) && !label.empty()) drawText(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, textColor(style, disabled));
+        if (iconWidth(icon_.get()) > 0) icon_->draw(list, style);
         if (left_) left_->draw(list, style);
         if (right_ && space(right_).width > 0) right_->draw(list, style);
     }
@@ -1705,10 +1764,10 @@ protected:
         for (Node* part : parts) part->prepare(style);
         if (hasFont(style)) {
             Edges pad = padding();
-            rect.width = pad.left + pad.right + indent + textWidth(style, label);
+            rect.width = pad.left + pad.right + indent + leadWidth() + textWidth(style, label);
             float right = space(right_).width;
             if (right > 0) rect.width += (right_ == &mark_ ? kGap : kShortcutGap) + right;
-            rect.height = textHeight(style) + pad.top + pad.bottom;
+            rect.height = std::max(textHeight(style), iconHeight(icon_.get())) + pad.top + pad.bottom;
         } else {
             rect.width = kWidgetWidth;
             rect.height = kWidgetHeight;
@@ -1720,15 +1779,18 @@ protected:
     Part arrow_;
     Part* left_ = nullptr;
     Part* right_ = nullptr;
+    NodePtr icon_;
     TextStyle row_style_;
 };
 
 class Item : public Entry {
 public:
-    Item(std::string label, std::string shortcut, std::function<void()> on_click) : label_(std::move(label)), keys_(parseShortcut(shortcut)), on_click_(std::move(on_click)) {
+    Item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click) : label_(std::move(label)), keys_(parseShortcut(shortcut)), on_click_(std::move(on_click)) {
         shortcut_.text = std::move(shortcut);
         parts = {&shortcut_};
         right_ = &shortcut_;
+        icon_ = std::move(icon);
+        if (icon_) parts.push_back(icon_.get());
     }
 
     void measure(const TextStyle& style) override { measureRow(style, label_); }
@@ -1793,7 +1855,7 @@ public:
     void rebuild() {
         children.clear();
         for (const std::string& text : list_)
-            children.push_back(std::make_unique<Item>(text, std::string(), [run = on_click_, text] {
+            children.push_back(std::make_unique<Item>(nullptr, text, std::string(), [run = on_click_, text] {
                 if (run) run(text);
             }));
     }
@@ -1952,9 +2014,17 @@ public:
         Edges m = popup_.margins();
         float inner = 0;
         float content = 0;
+        float lead = 0;
+        for (const NodePtr& entry : children)
+            if (auto* e = dynamic_cast<Entry*>(entry.get()); e && !e->layout.hidden) lead = std::max(lead, e->leadWidth());
         for (const NodePtr& entry : children) {
             if (entry->layout.hidden) continue;
-            inner = std::max(inner, entry->rect.width);
+            float extra = 0;
+            if (auto* e = dynamic_cast<Entry*>(entry.get())) {
+                extra = lead - e->leadWidth();
+                e->lead_room = lead;
+            }
+            inner = std::max(inner, entry->rect.width + extra);
             content += entry->rect.height;
         }
         float width = popup_.outerWidth(std::max(nested_ ? kTitleWidth : rect.width, inner));
@@ -4550,7 +4620,9 @@ void addChild(Node& parent, NodePtr child) {
 
 NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return std::make_unique<ContextMenu>(std::move(widget), std::move(entries)); }
 
-NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
+NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(nullptr, std::move(parts), std::move(on_click)); }
+
+NodePtr makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
 
@@ -4578,7 +4650,9 @@ NodePtr table(int& selected, std::vector<std::string> columns, std::vector<std::
     return std::make_unique<Table>(selected, std::move(columns), nullptr, std::move(rows), visible, std::move(on_change), std::move(on_open));
 }
 
-NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(title), std::move(content), open); }
+NodePtr makeCollapse(std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(nullptr, std::move(title), std::move(content), open); }
+
+NodePtr makeCollapse(NodePtr icon, std::vector<LabelPart> title, NodePtr content, bool* open) { return std::make_unique<Collapse>(std::move(icon), std::move(title), std::move(content), open); }
 
 NodePtr makeSplitter(NodePtr first, NodePtr second, bool vertical, float* ratio) { return std::make_unique<Splitter>(std::move(first), std::move(second), vertical, ratio); }
 
@@ -4591,6 +4665,12 @@ NodePtr vsplit(NodePtr first, NodePtr second) { return makeSplitter(std::move(fi
 NodePtr vsplit(NodePtr first, NodePtr second, float& ratio) { return makeSplitter(std::move(first), std::move(second), true, &ratio); }
 
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
+
+NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change) {
+    auto node = std::make_unique<Switch>(std::move(label), value, std::move(on_change));
+    node->setIcon(std::move(icon));
+    return node;
+}
 
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change) { return std::make_unique<Radio>(std::move(label), value, number, std::move(on_change)); }
 
@@ -4614,7 +4694,9 @@ NodePtr makeProgress(std::function<double()> get, std::function<double()> min, s
     return std::make_unique<Progress>(std::move(get), std::move(min), std::move(max));
 }
 
-NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(parts), std::move(content)); }
+NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(nullptr, std::move(parts), std::move(content)); }
+
+NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content) { return std::make_unique<TabPage>(std::move(icon), std::move(parts), std::move(content)); }
 
 NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(pages), std::move(on_change)); }
 
@@ -4645,10 +4727,16 @@ NodePtr makeMenu(std::string title) { return std::make_unique<Menu>(std::move(ti
 NodePtr separator() { return std::make_unique<Separator>(); }
 
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click) {
-    return std::make_unique<Item>(std::move(label), std::move(shortcut), std::move(on_click));
+    return std::make_unique<Item>(nullptr, std::move(label), std::move(shortcut), std::move(on_click));
 }
 
-NodePtr item(std::string label, std::function<void()> on_click) { return std::make_unique<Item>(std::move(label), std::string(), std::move(on_click)); }
+NodePtr item(std::string label, std::function<void()> on_click) { return std::make_unique<Item>(nullptr, std::move(label), std::string(), std::move(on_click)); }
+
+NodePtr item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click) {
+    return std::make_unique<Item>(std::move(icon), std::move(label), std::move(shortcut), std::move(on_click));
+}
+
+NodePtr item(NodePtr icon, std::string label, std::function<void()> on_click) { return std::make_unique<Item>(std::move(icon), std::move(label), std::string(), std::move(on_click)); }
 
 NodePtr image(const std::string& path) { return std::make_unique<ImageView>(path, nullptr); }
 
@@ -4993,6 +5081,13 @@ bool Ui::checkStyle() {
 }
 
 const std::string& Ui::styleError() const { return style_error_; }
+
+const std::string& Ui::iconError() const {
+    icon_error_.clear();
+    for (const NodePtr* node : {&root_, &title_, &bar_, &status_})
+        if (*node) collectIconErrors(**node, icon_error_);
+    return icon_error_;
+}
 
 void Ui::layout() {
     float top = 0;
