@@ -94,7 +94,7 @@ bool reachable(const Node& node, const Node* target) {
 
 bool tabStop(const Node& node, bool bar) {
     std::string_view kind = node.type();
-    return node.focusable() && !(bar && (kind == "button" || kind == "checkbox" || kind == "radio"));
+    return node.focusable() && !(bar && (kind == "button" || kind == "checkbox" || kind == "radio" || kind == "toggle"));
 }
 
 void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
@@ -503,7 +503,7 @@ private:
 
 class Toggle : public Node {
 public:
-    Toggle(std::string label, const char* mark) : box_("box", true), mark_(mark), label_("label", false, Part::Kind::Text) {
+    Toggle(std::string label, const char* mark, const char* box = "box") : box_(box, true), mark_(mark), label_("label", false, Part::Kind::Text) {
         label_.text = std::move(label);
         parts = {&box_, &mark_, &label_};
     }
@@ -617,6 +617,38 @@ public:
 
 private:
     bool& value_;
+    bool shown_;
+};
+
+class Switch : public Toggle {
+public:
+    Switch(std::string label, bool& value, std::function<void()> on_change) : Toggle(std::move(label), "thumb", "track"), value_(value), on_change_(std::move(on_change)), shown_(value) {}
+
+    const char* type() const override { return "toggle"; }
+
+    bool checked() const override { return value_; }
+
+    void click() override {
+        value_ = !value_;
+        if (on_change_) on_change_();
+    }
+
+    bool changed() const override { return value_ != shown_; }
+
+    void synced() override { shown_ = value_; }
+
+    void place(float x, float y) override {
+        Toggle::place(x, y);
+        Rect in = box_.inner();
+        Edges m = mark_.margins();
+        float width = mark_.rect.width;
+        float left = value_ ? in.x + in.width - m.right - width : in.x + m.left;
+        mark_.at(std::round(left), mark_.rect.y, width, mark_.rect.height);
+    }
+
+private:
+    bool& value_;
+    std::function<void()> on_change_;
     bool shown_;
 };
 
@@ -3040,6 +3072,8 @@ NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries) { return s
 NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(parts), std::move(on_click)); }
 
 NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+
+NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
 
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change) { return std::make_unique<Radio>(std::move(label), value, number, std::move(on_change)); }
 

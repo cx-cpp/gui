@@ -163,6 +163,7 @@ NodePtr makeRow();
 void addChild(Node& parent, NodePtr child);
 NodePtr checkbox(std::string label, bool& value);
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
+NodePtr toggle(std::string label, bool& value, std::function<void()> on_change = nullptr);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
 NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);

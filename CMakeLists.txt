@@ -146,6 +146,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME spin COMMAND cx_gui_test_spin)
   set_tests_properties(spin PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
+  add_executable(cx_gui_test_toggle tests/test_toggle.cpp)
+  target_link_libraries(cx_gui_test_toggle PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME toggle COMMAND cx_gui_test_toggle)
+  set_tests_properties(toggle PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
   add_executable(cx_gui_test_dialog tests/test_dialog.cpp)
   target_link_libraries(cx_gui_test_dialog PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME dialog COMMAND cx_gui_test_dialog)
