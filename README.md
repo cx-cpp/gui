@@ -33,7 +33,7 @@ The code of this window is in [Examples](docs/examples.md#player).
 | Text input | `input` (one line), `textarea` (several lines), placeholder text, selection, clipboard, Hangul composition |
 | Numbers | `spin`, `slider`, `progress` |
 | Lists | `combo`, `list`, `table` (sortable, resizable columns), `tree` (expandable rows) |
-| Containers | `column`, `row`, `scroll`, `hsplit`, `vsplit`, `collapse`, `tabs` |
+| Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, panes that fold), `collapse`, `tabs` |
 | Overlays | `dialog` (modal), `tooltip`, `contextmenu`, toast notifications |
 | Window parts | System title bar or one built from widgets, menu bar with submenus and shortcuts, status bar |
 | Keyboard | Tab and Shift+Tab focus, arrow keys, Enter, Space, Escape, menu key |

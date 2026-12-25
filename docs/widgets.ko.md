@@ -24,7 +24,7 @@
 | 반환값 | 모든 위젯 함수는 `std::unique_ptr<Node>`인 `NodePtr`를 반환 |
 | 소유권 | `add`, 담는 위젯, `setMenuBar`가 위젯을 가져감. 넘긴 뒤의 `NodePtr`는 보관하거나 다시 쓰지 않음 |
 | 연결된 변수 | 참조로 넘긴 변수는 화면을 그릴 때마다 읽음. `Ui`보다 오래 살아 있어야 함 |
-| 이어 붙이기 | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 모든 위젯 함수 뒤에 붙일 수 있음. [이어 붙이기](#이어-붙이기)를 보세요 |
+| 이어 붙이기 | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 모든 위젯 함수 뒤에 붙일 수 있음. [이어 붙이기](#이어-붙이기)를 보세요. `.minSize()`와 `.collapsible()`은 [hsplit과 vsplit](#hsplit과-vsplit)용 |
 | 복사되는 값 | 문자열 리터럴, 임시 값, `const&`나 `&&`로 넘긴 목록은 한 번 복사됨 |
 | 함수 | 사용자가 조작한 뒤 `run()` 안의 메인 스레드에서 실행됨. 코드에서 변수를 바꾸면 실행되지 않음 |
 | 오류 | 위젯 함수는 예외를 던지지 않고 오류를 알리지 않음. 인자 종류가 틀리면 `static_assert` 메시지와 함께 컴파일이 멈춤 |
@@ -519,24 +519,43 @@ std::string memo;
 ui.add(hsplit(label("Files"), vsplit(textarea("Memo", memo), label("Output")), side));
 ```
 
+```cpp
+float side = 0.25f;
+float bottom = 0.7f;
+bool panel_closed = false;
+std::string code;
+NodePtr editor_area = vsplit(textarea("Code", code), label("Output"), bottom).minSize(120, 80).collapsible(Pane::Second, panel_closed);
+ui.add(column(button("Panel", [&] { panel_closed = !panel_closed; }),
+              hsplit(label("Files"), std::move(editor_area), side).minSize(160, 240)));
+```
+
 | 함수 모양 | 결과 |
 |---|---|
 | `hsplit(첫째, 둘째)` | 나란히 놓인 두 칸. 반씩 |
 | `hsplit(첫째, 둘째, float&)` | 변수는 첫째 칸의 비율. 0부터 1 |
 | `vsplit(첫째, 둘째)`, `vsplit(첫째, 둘째, float&)` | 위아래로 놓인 두 칸 |
+| `.minSize(첫째, 둘째)` | 각 칸의 가장 작은 크기(px). `hsplit`은 너비, `vsplit`은 높이 |
+| `.collapsible(Pane)` | 선을 두 번 누르면 접히는 칸: `Pane::First`(기본), `Pane::Second`, `Pane::None` |
+| `.collapsible(Pane, bool&)` | 같은 동작에 더해 칸이 접혀 있는 동안 변수가 `true`. 코드에서 바꾸면 접히거나 펴짐 |
 
 | 항목 | 규칙 |
 |---|---|
 | 크기 바꾸기 | 칸 사이의 선을 끎. 잡는 영역은 7 px |
-| 최소 | 각 칸의 `min-width`(`hsplit`)나 `min-height`(`vsplit`). 없으면 24 px |
-| 크기 | 부모를 채우도록 커짐. 크기를 고정하려면 CSS로 `width`와 `height`를 정함 |
+| 최소 | `.minSize()`가 있으면 그 값, 없으면 각 칸의 `min-width`(`hsplit`)나 `min-height`(`vsplit`), 그것도 없으면 24 px |
+| 자리가 모자랄 때 | 첫째 칸이 최소 크기를 지키고 둘째 칸이 자기 최소보다 작아짐. 자리가 첫째 최소보다도 작으면 첫째 칸이 전부 가짐 |
+| 접기 | 선을 두 번 누르거나, 포커스가 있을 때 Enter를 누르거나, 변수를 바꿈. 접힌 칸은 숨고 다른 칸이 자리를 다 가짐. 선은 남아 있어서 다시 두 번 누를 수 있음 |
+| 펴기 | 다시 두 번 누르기, Enter, 변수를 `false`로, 또는 선을 끌기. 접기 전 비율로 돌아감. 접어도 `float&`는 바뀌지 않음 |
+| 겹치기 | 분할 칸 안에 다른 분할을 넣을 수 있음 |
+| 크기 | `column` 안에서 너비를 다 차지함. 남은 높이도 차지하려면 CSS로 `flex: 1`을, 크기를 고정하려면 `width`와 `height`를 줌 |
+| 다른 위젯 | 분할이 아닌 위젯에서 `.minSize()`와 `.collapsible()`은 아무것도 안 함 |
 
 | 키, 포커스가 있을 때 | 동작 |
 |---|---|
 | Left, Right(`hsplit`), Up, Down(`vsplit`) | 선을 10 px, Shift와 함께 50 px 옮김 |
 | Home, End | 선을 처음이나 끝으로 옮김 |
+| Enter | `.collapsible()`로 고른 칸을 접거나 폄 |
 
-CSS 종류: `hsplit`, `vsplit`, 둘 다는 `splitter`. 부분: `::handle`, `:hover`와 `:active`. `width`(`hsplit`)나 `height`(`vsplit`)가 두께입니다.
+CSS 종류: `hsplit`, `vsplit`, 둘 다는 `splitter`. 부분: `::handle`, `:hover`와 `:active`. `width`(`hsplit`)나 `height`(`vsplit`)가 두께입니다. 칸이 접힌 분할은 `:collapsed` 상태가 되어 `vsplit:collapsed::handle`로 선을 꾸밀 수 있습니다.
 
 ### collapse
 

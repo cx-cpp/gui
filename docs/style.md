@@ -80,7 +80,7 @@ button { background: #2563eb; }
 | Kind | Names |
 |---|---|
 | Types | `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon` |
-| States | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:placeholder` `:first-child` `:last-child` `:root` |
+| States | `:hover` `:active` `:focus` `:disabled` `:checked` `:expanded` `:collapsed` `:placeholder` `:first-child` `:last-child` `:root` |
 
 More specific selectors and `!important` take priority, as in CSS.
 
@@ -90,6 +90,7 @@ More specific selectors and `!important` take priority, as in CSS.
 |---|---|
 | `:checked` | A checkbox, radio, toggle or menu check is on, a list, table or tree row is selected, a tab or combo item is chosen, a table is sorted by the column, a collapse is open |
 | `:expanded` | A tree folder or a collapse is open |
+| `:collapsed` | An `hsplit` or `vsplit` has a folded pane |
 | `:placeholder` | The hint of an empty `input` or `textarea` is shown. It styles the hint text. |
 
 `hsplit` and `vsplit` also match `splitter`. A tooltip and the widget part of a context menu do not appear in selectors, so `row > button` still matches a wrapped button.

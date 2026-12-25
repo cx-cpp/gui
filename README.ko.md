@@ -33,7 +33,7 @@
 | 글자 입력 | `input`(한 줄), `textarea`(여러 줄), 안내 글자, 선택, 클립보드, 한글 조합 |
 | 숫자 | `spin`, `slider`, `progress` |
 | 목록 | `combo`, `list`, `table`(정렬, 열 너비 조절), `tree`(펼치고 접는 줄) |
-| 담는 위젯 | `column`, `row`, `scroll`, `hsplit`, `vsplit`, `collapse`, `tabs` |
+| 담는 위젯 | `column`, `row`, `scroll`, `hsplit`과 `vsplit`(최소 크기, 접히는 칸), `collapse`, `tabs` |
 | 위에 뜨는 위젯 | `dialog`(모달), `tooltip`, `contextmenu`, 알림 |
 | 창의 부분 | 시스템 타이틀바 또는 위젯으로 만든 타이틀바, 하위 메뉴와 단축키가 있는 메뉴바, 상태 줄 |
 | 키보드 | Tab과 Shift+Tab 포커스, 방향키, Enter, Space, Esc, 메뉴 키 |
