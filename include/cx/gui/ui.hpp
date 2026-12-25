@@ -71,6 +71,7 @@ public:
     NodePtr&& icon(const std::string& source) &&;
     NodePtr&& style(const std::string& names) &&;
     NodePtr&& enabled(bool& flag) &&;
+    NodePtr&& enabled(bool&& value) &&;
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
     NodePtr&& collapsible(Pane pane, bool& collapsed) &&;
@@ -94,6 +95,7 @@ public:
     bool disabled = false;
     bool focused = false;
     const bool* enabled_flag = nullptr;
+    bool fixed_enabled = true;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
     std::vector<Node*> parts;
@@ -530,6 +532,7 @@ NodePtr check(std::string label, bool& value);
 NodePtr check(std::string label, std::string shortcut, bool& value);
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
 NodePtr enabled(bool& flag, NodePtr widget);
+NodePtr enabled(bool&& value, NodePtr widget);
 NodePtr style(const std::string& names, NodePtr widget);
 
 template <class... Children>

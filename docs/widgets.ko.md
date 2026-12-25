@@ -44,14 +44,13 @@
 ### 메서드 체이닝
 
 ```cpp
-bool never = false;
 ui.add(
     row(
         button("Save", [] {}).icon("save"),
         button("Delete", [] {}).icon("trash").style("danger"),
         button("Print", [] {})
             .icon("file")
-            .enabled(never)
+            .enabled(false)
             .tooltip("Not available")
     )
 );
@@ -61,7 +60,7 @@ ui.add(
 |---|---|
 | `.icon(name or path)` | `button`, `item`, `tab`, `toggle`, `checkbox`, `radio`, `collapse`의 텍스트 앞에 [아이콘](#icon)을 추가합니다. 다른 위젯에서는 무시됩니다. |
 | `.style(names)` | `style(names, widget)`과 같습니다. 호출할 때마다 이름이 추가됩니다. |
-| `.enabled(bool&)` | `enabled(flag, widget)`과 같습니다 |
+| `.enabled(bool&)`, `.enabled(bool)` | `enabled(flag, widget)`, `enabled(value, widget)`과 같습니다 |
 | `.tooltip(text...)` | `tooltip(text..., widget)`과 같습니다 |
 | `.minSize(first, second)`, `.collapsible(...)` | [hsplit and vsplit](#hsplit-and-vsplit) 전용입니다 |
 
@@ -695,7 +694,7 @@ ui.add(
 | 숨겨진 페이지 | 상태를 유지하며, 그리지 않고, Tab 포커스에서 제외됩니다 |
 | 높이 | 가장 높은 페이지의 높이 |
 | 범위를 벗어난 인덱스 | 첫 번째 페이지를 표시합니다 |
-| 비활성화된 탭 | `tab(...).enabled(flag)` 또는 `enabled(flag, tab(...))` |
+| 비활성화된 탭 | `tab(...).enabled(flag)`, `tab(...).enabled(false)` 또는 `enabled(flag, tab(...))` |
 | 벡터 변경 | 벡터의 크기가 바뀌거나 저장 공간이 재할당되면 원소마다 `make`를 호출해 탭을 다시 만듭니다. `textarea`의 스크롤 위치처럼 페이지 위젯 안에만 있는 상태는 초기화됩니다. 원소의 값만 바뀌면 탭을 다시 만들지 않고 바인딩된 텍스트에 반영합니다. |
 | 닫기 콜백 | 현재 이벤트 처리가 끝난 뒤에 호출하므로, 콜백 안에서 벡터의 원소를 지울 수 있습니다. 원소를 지우지 않으면 탭은 그대로 남습니다. |
 | 닫은 뒤의 페이지 | 표시 중인 페이지보다 앞의 탭을 닫으면 변수를 1 줄여 같은 페이지를 계속 표시합니다. 표시 중인 탭을 닫으면 그 자리에 오는 탭이나 새 마지막 탭을 표시하고 `tabs`의 콜백을 호출합니다. |
@@ -783,14 +782,13 @@ ui.add(
 
 ```cpp
 std::string last;
-bool never = false;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
         item("Copy", "Ctrl+C", [&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
-        item("Unavailable", [] {}).enabled(never)
+        item("Unavailable", [] {}).enabled(false)
     )
 );
 ```
@@ -815,14 +813,23 @@ ui.add(
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
+ui.add(
+    column(
+        checkbox("Agree", agree),
+        button("Send", [] {}).enabled(agree),
+        button("Print", [] {}).enabled(false)
+    )
+);
 ```
 
 | 시그니처 | 설명 |
 |---|---|
 | `widget.enabled(bool&)`, `enabled(bool&, widget)` | 변수가 `false`인 동안 위젯과 하위 위젯을 비활성화합니다 |
+| `widget.enabled(bool)`, `enabled(bool, widget)` | 상태를 주어진 값으로 고정합니다. `false`이면 위젯과 하위 위젯을 비활성화합니다. |
 
-비활성화된 위젯에는 `:disabled` 의사 클래스가 적용되며, 입력을 받지 않고 Tab 포커스에서 제외됩니다.
+변수를 넘기면 상태가 변수에 바인딩됩니다. `false`, `true`, `a && b` 같은 값은 위젯을 만들 때 한 번만 읽으므로, 이후 `a`나 `b`가 바뀌어도 상태는 바뀌지 않습니다.
+
+비활성화된 위젯에는 `:disabled` 의사 클래스가 적용되며, 입력을 받지 않고 Tab 포커스에서 제외됩니다. 비활성화된 메뉴 `item`과 `menu`는 단축키에도 반응하지 않습니다.
 
 ### style
 

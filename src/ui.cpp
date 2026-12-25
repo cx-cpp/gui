@@ -5183,6 +5183,11 @@ NodePtr&& NodePtr::enabled(bool& flag) && {
     return std::move(*this);
 }
 
+NodePtr&& NodePtr::enabled(bool&& value) && {
+    *this = cx::gui::enabled(std::move(value), std::move(*this));
+    return std::move(*this);
+}
+
 NodePtr&& NodePtr::minSize(float first, float second) && {
     if (*this) (*this)->setPaneMin(first, second);
     return std::move(*this);
@@ -5210,6 +5215,13 @@ NodePtr&& NodePtr::dirty(bool& flag) && {
 
 NodePtr enabled(bool& flag, NodePtr widget) {
     if (widget) widget->enabled_flag = &flag;
+    return widget;
+}
+
+NodePtr enabled(bool&& value, NodePtr widget) {
+    if (!widget) return widget;
+    widget->fixed_enabled = value;
+    widget->enabled_flag = &widget->fixed_enabled;
     return widget;
 }
 

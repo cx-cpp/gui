@@ -44,14 +44,13 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 ### Method chaining
 
 ```cpp
-bool never = false;
 ui.add(
     row(
         button("Save", [] {}).icon("save"),
         button("Delete", [] {}).icon("trash").style("danger"),
         button("Print", [] {})
             .icon("file")
-            .enabled(never)
+            .enabled(false)
             .tooltip("Not available")
     )
 );
@@ -61,7 +60,7 @@ ui.add(
 |---|---|
 | `.icon(name or path)` | Adds an [icon](#icon) before the text of `button`, `item`, `tab`, `toggle`, `checkbox`, `radio` and `collapse`. Other widgets ignore it. |
 | `.style(names)` | Same as `style(names, widget)`. Each call adds names. |
-| `.enabled(bool&)` | Same as `enabled(flag, widget)` |
+| `.enabled(bool&)`, `.enabled(bool)` | Same as `enabled(flag, widget)` and `enabled(value, widget)` |
 | `.tooltip(text...)` | Same as `tooltip(text..., widget)` |
 | `.minSize(first, second)`, `.collapsible(...)` | Only for [hsplit and vsplit](#hsplit-and-vsplit) |
 
@@ -695,7 +694,7 @@ ui.add(
 | Hidden pages | Keep their state, are not drawn and are skipped by Tab |
 | Height | Height of the tallest page |
 | Index outside the pages | The first page is shown |
-| Disabled tab | `tab(...).enabled(flag)` or `enabled(flag, tab(...))` |
+| Disabled tab | `tab(...).enabled(flag)`, `tab(...).enabled(false)` or `enabled(flag, tab(...))` |
 | Vector changes | When the size of the vector changes or its storage is reallocated, the tabs are created again by calling `make` for each element. State that exists only inside the widgets of a page, such as the scroll position of a `textarea`, is reset. Elements changed in place update the bound texts without recreating the tabs. |
 | Close callback | Called after the current event has been processed, so the callback can erase the element from the vector. If the callback does not erase it, the tab stays. |
 | Page after closing | Closing a tab before the shown page decrements the variable, so the same page stays shown. Closing the shown tab shows the tab that takes its position, or the new last tab, and calls the `tabs` callback. |
@@ -783,14 +782,13 @@ The tooltip takes no space.
 
 ```cpp
 std::string last;
-bool never = false;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
         item("Copy", "Ctrl+C", [&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
-        item("Unavailable", [] {}).enabled(never)
+        item("Unavailable", [] {}).enabled(false)
     )
 );
 ```
@@ -815,14 +813,23 @@ The entries are the same as in the [menu bar](#menu-bar): `item`, `check`, `item
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
+ui.add(
+    column(
+        checkbox("Agree", agree),
+        button("Send", [] {}).enabled(agree),
+        button("Print", [] {}).enabled(false)
+    )
+);
 ```
 
 | Signature | Description |
 |---|---|
 | `widget.enabled(bool&)`, `enabled(bool&, widget)` | Disables the widget and its descendants while the variable is `false` |
+| `widget.enabled(bool)`, `enabled(bool, widget)` | Fixes the state to the value. `false` disables the widget and its descendants. |
 
-A disabled widget has the `:disabled` pseudo-class, receives no input and is skipped by Tab.
+A variable binds the state. A value such as `false`, `true` or `a && b` is read once when the widget is created, and later changes to `a` or `b` have no effect.
+
+A disabled widget has the `:disabled` pseudo-class, receives no input and is skipped by Tab. A disabled menu `item` or `menu` also ignores its shortcut.
 
 ### style
 

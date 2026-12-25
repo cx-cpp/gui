@@ -35,6 +35,7 @@
 | 분할 패널 | `.minSize(first, second)`로 패널의 최소 크기를 지정합니다. `.collapsible(Pane, bool&)`로 분할선 더블 클릭이나 Enter로 접을 패널을 지정합니다. `:collapsed` 의사 클래스를 지원합니다. |
 | CSS `@import` | CSS 파일에서 다른 CSS 파일을 가져옵니다. 경로는 가져오는 파일을 기준으로 합니다. `watchStyle`은 가져온 파일을 모두 감시합니다. 없는 파일과 순환 참조는 `styleError()`가 보고합니다. |
 | 메서드 체이닝 | 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 사용합니다. 예: `button("Save", callback).icon("save").style("primary")`. 감싸는 형식도 계속 사용할 수 있습니다. |
+| `.enabled(bool)` | `.enabled(false)`, `enabled(false, widget)`는 상태를 값으로 고정합니다. `.enabled(bool&)`는 계속 변수에 바인딩됩니다. |
 | 위젯을 담는 `radio` | `radio(int&, value, widget)`는 위젯 전체를 하나의 선택 항목으로 만듭니다. CSS `radioitem`을 지원합니다. |
 | 벡터로 만드는 탭 | `tabs(int&, std::vector<T>&, make)`는 원소마다 탭을 만들고 벡터의 변경을 따라갑니다. `tab(...).closable(callback)`은 닫기 버튼을 추가하고 가운데 버튼 클릭으로도 닫습니다. 콜백은 이벤트 처리가 끝난 뒤에 호출하므로 원소를 지울 수 있습니다. `tab(...).dirty(bool&)`는 저장하지 않은 변경을 점으로 표시합니다. 탭 행이 넘치면 가로로 스크롤됩니다. CSS `tabbutton::close`, `tabbutton::dirty`를 지원합니다. |
 | 아이콘 | `icon(name or path)`, 기본 SVG 아이콘 44개, `button`·`item`·`tab`·`toggle`·`collapse`의 첫 번째 인자로 쓰는 아이콘, CSS 타입 `icon`, `icon-size`, 상태 색상, `ui.iconError()`. `mark-shape`도 같은 SVG 도형을 사용합니다. `third_party/`에 nanosvg를 추가했습니다. |
