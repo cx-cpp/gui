@@ -98,6 +98,62 @@ static void testItems() {
     CHECK(dark && darks == 1 && quits == 0);
 }
 
+static void mouse(Ui& ui, EventType t, float x, float y, MouseButton b = MouseButton::Left) {
+    Event e;
+    e.type = t;
+    e.x = x;
+    e.y = y;
+    e.button = b;
+    ui.handle(e);
+}
+
+static bool drawn(Ui& ui, const std::string& s) {
+    ui.paint();
+    for (const auto& t : ui.drawList().texts())
+        if (t.text == s) return true;
+    return false;
+}
+
+static void testShortcut() {
+    Window window{"callbacks", 400, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    if (has_font) ui.setFont(font, 16);
+    int times = 0, a = 0, b = 0, copies = 0;
+    bool wrap = false;
+    ui.setMenuBar(menuBar(menu(
+        "Edit",
+        item("Time/Date").shortcut("F5").onClick([&] { ++times; }),
+        item("Old", "Ctrl+A", [&] { ++a; }).shortcut("Ctrl+B"),
+        item("Plain", [&] { ++b; }).shortcut("Ctrl+P").shortcut(""),
+        check("Wrap", wrap).shortcut("Alt+W")
+    )));
+    ui.add(contextmenu(label("Area"), item("Copy").shortcut("Ctrl+C").onClick([&] { ++copies; })));
+    ui.paint();
+    key(ui, Key::F5);
+    CHECK(times == 1);
+    key(ui, Key::A, true);
+    CHECK(a == 0);
+    key(ui, Key::B, true);
+    CHECK(a == 1);
+    key(ui, Key::P, true);
+    CHECK(b == 0);
+    Event alt;
+    alt.type = EventType::KeyDown;
+    alt.key = Key::W;
+    alt.alt = true;
+    ui.handle(alt);
+    CHECK(wrap);
+    if (!has_font) return;
+    mouse(ui, EventType::MouseDown, 20, 12);
+    mouse(ui, EventType::MouseUp, 20, 12);
+    CHECK(drawn(ui, "F5") && drawn(ui, "Ctrl+B") && !drawn(ui, "Ctrl+A") && drawn(ui, "Alt+W") && !drawn(ui, "Ctrl+P"));
+    key(ui, Key::Escape);
+    mouse(ui, EventType::MouseDown, 20, 60, MouseButton::Right);
+    mouse(ui, EventType::MouseUp, 20, 60, MouseButton::Right);
+    CHECK(drawn(ui, "Ctrl+C"));
+}
+
 static void testEnabled() {
     int a = 0, b = 0, c = 0, d = 0, e = 0;
     bool on = false;
@@ -235,6 +291,7 @@ int main() {
     testLists();
     testTabs();
     testIgnored();
+    testShortcut();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

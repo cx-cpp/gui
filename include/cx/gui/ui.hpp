@@ -86,6 +86,7 @@ public:
     NodePtr&& onChange(std::function<void()> callback) &&;
     NodePtr&& onSubmit(std::function<void()> callback) &&;
     NodePtr&& onOpen(std::function<void()> callback) &&;
+    NodePtr&& shortcut(const std::string& keys) &&;
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
     NodePtr&& collapsible(Pane pane, bool& collapsed) &&;
@@ -208,6 +209,7 @@ public:
     virtual void addOnChange(std::function<void()> callback);
     virtual void addOnSubmit(std::function<void()> callback);
     virtual void addOnOpen(std::function<void()> callback);
+    virtual void setShortcut(const std::string& keys);
     static void chain(std::function<void()>& slot, std::function<void()> callback);
 };
 

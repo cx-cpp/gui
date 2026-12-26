@@ -2172,6 +2172,11 @@ public:
         if (run) run();
     }
 
+    void setShortcut(const std::string& keys) override {
+        shortcut_.text = keys;
+        keys_ = parseShortcut(keys);
+    }
+
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
 private:
@@ -2188,6 +2193,11 @@ public:
         parts = {&mark_, &shortcut_};
         left_ = &mark_;
         right_ = &shortcut_;
+    }
+
+    void setShortcut(const std::string& keys) override {
+        shortcut_.text = keys;
+        keys_ = parseShortcut(keys);
     }
 
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
@@ -4484,6 +4494,10 @@ public:
         if (Node* child = widget()) child->addOnOpen(std::move(f));
     }
 
+    void setShortcut(const std::string& keys) override {
+        if (Node* child = widget()) child->setShortcut(keys);
+    }
+
     void setDirty(bool* flag) override {
         if (Node* child = widget()) child->setDirty(flag);
     }
@@ -5008,6 +5022,8 @@ void Node::addOnSubmit(std::function<void()>) {}
 
 void Node::addOnOpen(std::function<void()>) {}
 
+void Node::setShortcut(const std::string&) {}
+
 void Node::chain(std::function<void()>& slot, std::function<void()> f) {
     if (!f) return;
     if (!slot) {
@@ -5270,6 +5286,11 @@ NodePtr&& NodePtr::onSubmit(std::function<void()> callback) && {
 
 NodePtr&& NodePtr::onOpen(std::function<void()> callback) && {
     if (*this) (*this)->addOnOpen(std::move(callback));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::shortcut(const std::string& keys) && {
+    if (*this) (*this)->setShortcut(keys);
     return std::move(*this);
 }
 
