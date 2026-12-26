@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <iterator>
 #include <mutex>
+#include <stdexcept>
+#include <map>
 
 #include "box.hpp"
 #include "css.hpp"
@@ -512,9 +514,9 @@ private:
     float shown_ = -1;
 };
 
-class Slider : public Progress {
+class SliderBox : public Progress {
 public:
-    Slider(Number get, std::function<void(double)> set, Number min, Number max, double step, std::function<void()> on_change)
+    SliderBox(Number get, std::function<void(double)> set, Number min, Number max, double step, std::function<void()> on_change)
         : Progress(std::move(get), std::move(min), std::move(max)), set_(std::move(set)), step_(step), on_change_(std::move(on_change)), thumb_("thumb", true) {
         parts.push_back(&thumb_);
     }
@@ -2641,11 +2643,11 @@ public:
     }
 };
 
-class Combo;
+class ComboBox;
 
 class Option : public Entry {
 public:
-    Option(Combo& owner, int at) : index(at), owner_(owner) {
+    Option(ComboBox& owner, int at) : index(at), owner_(owner) {
         parts = {&mark_};
         right_ = &mark_;
     }
@@ -2667,12 +2669,12 @@ public:
     int index;
 
 private:
-    Combo& owner_;
+    ComboBox& owner_;
 };
 
-class Combo : public Node {
+class ComboBox : public Node {
 public:
-    Combo(int& selected, std::vector<std::string>* list, std::vector<std::string> own, std::function<void()> on_change)
+    ComboBox(int& selected, std::vector<std::string>* list, std::vector<std::string> own, std::function<void()> on_change)
         : selected_(selected), own_(std::move(own)), list_(list ? list : &own_), on_change_(std::move(on_change)), arrow_("arrow"), popup_("popup"), shown_(selected) {
         if (list) shown_list_ = *list;
         parts = {&arrow_, &popup_, &bar_.node()};
@@ -4831,7 +4833,24 @@ void collectDialogs(Node& node, std::vector<Node*>& out, bool blocked) {
 
 Node::Node() = default;
 
-Node::~Node() = default;
+Node::~Node() {
+    if (std::shared_ptr<Link> held = link.lock()) held->node = nullptr;
+}
+
+std::shared_ptr<Link> detail::linkTo(Node* node) {
+    if (!node) return nullptr;
+    if (std::shared_ptr<Link> held = node->link.lock()) return held;
+    auto held = std::make_shared<Link>();
+    held->node = node;
+    node->link = held;
+    return held;
+}
+
+std::shared_ptr<Link> detail::linkNew(NodePtr node) {
+    std::shared_ptr<Link> held = linkTo(node.get());
+    if (held) held->pending = std::move(node);
+    return held;
+}
 
 void Node::updateEnabled(bool parent_enabled) {
     shown_enabled = isEnabled();
@@ -5217,7 +5236,11 @@ NodePtr detail::makeButton(std::vector<LabelPart> parts, std::function<void()> o
 
 NodePtr detail::makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
 
-NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+NodePtr checkbox(std::string label, bool& value) {
+    NodePtr node = std::make_unique<Checkbox>(std::move(label), value);
+    node->values.flag = &value;
+    return node;
+}
 
 NodePtr tree(int& selected, std::vector<TreeNode>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<Tree>(selected, &items, std::vector<TreeNode>(), rows, std::move(on_change), std::move(on_open));
@@ -5257,11 +5280,16 @@ NodePtr vsplit(NodePtr first, NodePtr second) { return makeSplitter(std::move(fi
 
 NodePtr vsplit(NodePtr first, NodePtr second, float& ratio) { return makeSplitter(std::move(first), std::move(second), true, &ratio); }
 
-NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
+NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) {
+    NodePtr node = std::make_unique<Switch>(std::move(label), value, std::move(on_change));
+    node->values.flag = &value;
+    return node;
+}
 
 NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change) {
     auto node = std::make_unique<Switch>(std::move(label), value, std::move(on_change));
     node->setIcon(std::move(icon));
+    node->values.flag = &value;
     return node;
 }
 
@@ -5270,19 +5298,30 @@ NodePtr radio(std::string label, int& value, int number, std::function<void()> o
 NodePtr radio(int& value, int number, NodePtr content, std::function<void()> on_change) { return std::make_unique<RadioItem>(value, number, std::move(content), std::move(on_change)); }
 
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, &list, std::vector<std::string>(), std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, &list, std::vector<std::string>(), std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, nullptr, list, std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, nullptr, list, std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, nullptr, std::move(list), std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, nullptr, std::move(list), std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr detail::makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
-    return std::make_unique<Slider>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
+    std::function<double()> read = get;
+    std::function<void(double)> write = set;
+    NodePtr node = std::make_unique<SliderBox>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
+    node->values.get_number = std::move(read);
+    node->values.set_number = std::move(write);
+    return node;
 }
 
 NodePtr detail::makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
@@ -5304,15 +5343,21 @@ NodePtr detail::makePages(int& value, std::vector<NodePtr> pages) { return std::
 NodePtr detail::makePages(int& value, TabSource source) { return std::make_unique<Tabs>(value, std::move(source), nullptr, TabsMode::PagesOnly); }
 
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr list(int& selected, const std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr detail::makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
@@ -5362,10 +5407,12 @@ std::string detail::formatNumber(double value) {
 
 NodePtr scroll(float height, NodePtr content) { return std::make_unique<Scroll>(height, std::move(content)); }
 
-NodePtr check(std::string label, bool& value) { return std::make_unique<CheckItem>(std::move(label), std::string(), value); }
+NodePtr check(std::string label, bool& value) { return check(std::move(label), std::string(), value); }
 
 NodePtr check(std::string label, std::string shortcut, bool& value) {
-    return std::make_unique<CheckItem>(std::move(label), std::move(shortcut), value);
+    NodePtr node = std::make_unique<CheckItem>(std::move(label), std::move(shortcut), value);
+    node->values.flag = &value;
+    return node;
 }
 
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click) {
@@ -7022,6 +7069,200 @@ void Ui::run() {
         tick();
     }
     tellClosed();
+}
+
+namespace {
+
+template <class T, class Make>
+NodePtr holding(T start, Make make) {
+    auto value = std::make_shared<T>(std::move(start));
+    NodePtr node = make(*value);
+    node->own = value;
+    return node;
+}
+
+}  // namespace
+
+Check checkbox(std::string label) { return detail::ownedCheckbox(std::move(label), false); }
+
+Check toggle(std::string label) { return detail::ownedToggle(std::move(label), false, nullptr); }
+
+Check detail::ownedCheckbox(std::string label, bool checked) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return checkbox(std::move(label), v); })));
+}
+
+Check detail::ownedToggle(std::string label, bool checked, std::function<void()> on_change) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return toggle(std::move(label), v, std::move(on_change)); })));
+}
+
+Check detail::ownedCheck(std::string label, std::string shortcut, bool checked) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return check(std::move(label), std::move(shortcut), v); })));
+}
+
+Combo combo(std::vector<std::string> list, int index, std::function<void()> on_change) {
+    return Combo(linkNew(holding(index, [&](int& v) { return combo(v, std::move(list), std::move(on_change)); })));
+}
+
+List list(std::vector<std::string> items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return List(linkNew(holding(-1, [&](int& v) { return list(v, std::move(items), rows, std::move(on_change), std::move(on_open)); })));
+}
+
+Slider detail::ownedSlider(double min, double max, double value, bool integral, std::function<void()> on_change) {
+    auto number = std::make_shared<double>(value);
+    double* at = number.get();
+    NodePtr node = makeSlider([at] { return *at; }, [at, integral](double next) { *at = integral ? std::round(next) : next; }, [min] { return min; }, [max] { return max; }, integral ? 1 : 0, std::move(on_change));
+    node->own = number;
+    return Slider(linkNew(std::move(node)));
+}
+
+void detail::setId(Node& node, const std::string& name) {
+    if (!node.id.empty()) node.names.erase(std::remove(node.names.begin(), node.names.end(), "#" + node.id), node.names.end());
+    node.id = name;
+    if (!name.empty()) node.names.push_back("#" + name);
+}
+
+NodePtr&& NodePtr::id(const std::string& name) && {
+    if (*this) setId(**this, name);
+    return std::move(*this);
+}
+
+namespace {
+
+std::string kindOf(const Node& node) { return std::string(node.type()); }
+
+}  // namespace
+
+std::string Input::text() const { return node() && node()->values.text ? *node()->values.text : std::string(); }
+
+void Input::setText(std::string text) const {
+    if (node() && node()->values.text) *node()->values.text = std::move(text);
+}
+
+bool Input::accepts(const Node& node) { return node.values.text && kindOf(node) == "input"; }
+
+std::string TextArea::text() const { return node() && node()->values.text ? *node()->values.text : std::string(); }
+
+void TextArea::setText(std::string text) const {
+    if (node() && node()->values.text) *node()->values.text = std::move(text);
+}
+
+bool TextArea::accepts(const Node& node) { return node.values.text && kindOf(node) == "textarea"; }
+
+bool Check::checked() const { return node() && node()->values.flag && *node()->values.flag; }
+
+void Check::setChecked(bool checked) const {
+    if (node() && node()->values.flag) *node()->values.flag = checked;
+}
+
+bool Check::accepts(const Node& node) { return node.values.flag != nullptr; }
+
+int Combo::index() const { return node() && node()->values.index ? *node()->values.index : -1; }
+
+void Combo::setIndex(int index) const {
+    if (node() && node()->values.index) *node()->values.index = index;
+}
+
+bool Combo::accepts(const Node& node) { return node.values.index && kindOf(node) == "combo"; }
+
+int List::index() const { return node() && node()->values.index ? *node()->values.index : -1; }
+
+void List::setIndex(int index) const {
+    if (node() && node()->values.index) *node()->values.index = index;
+}
+
+bool List::accepts(const Node& node) { return node.values.index && kindOf(node) == "list"; }
+
+double Slider::value() const { return node() && node()->values.get_number ? node()->values.get_number() : 0; }
+
+void Slider::setValue(double value) const {
+    if (node() && node()->values.set_number) node()->values.set_number(value);
+}
+
+bool Slider::accepts(const Node& node) { return node.values.get_number && kindOf(node) == "slider"; }
+
+double Spin::value() const { return node() && node()->values.get_number ? node()->values.get_number() : 0; }
+
+void Spin::setValue(double value) const {
+    if (node() && node()->values.set_number) node()->values.set_number(value);
+}
+
+bool Spin::accepts(const Node& node) { return node.values.get_number && kindOf(node) == "spin"; }
+
+namespace {
+
+void collectIds(Node& node, const std::string& name, std::vector<Node*>& out) {
+    if (!node.id.empty() && node.id == name) out.push_back(&node);
+    for (const NodePtr& child : node.children) collectIds(*child, name, out);
+}
+
+void collectAllIds(const Node& node, std::map<std::string, int>& count) {
+    if (!node.id.empty()) ++count[node.id];
+    for (const NodePtr& child : node.children) collectAllIds(*child, count);
+}
+
+}  // namespace
+
+void Ui::idProblem(const std::string& message) {
+    if (std::find(id_problems_.begin(), id_problems_.end(), message) == id_problems_.end()) id_problems_.push_back(message);
+}
+
+Node* Ui::findId(const std::string& name, const char* kind, bool (*accepts)(const Node&)) {
+    std::vector<Node*> found;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectIds(**tree, name, found);
+    if (found.empty()) {
+        idProblem("no widget has the id '" + name + "'");
+        return nullptr;
+    }
+    if (found.size() > 1) {
+        idProblem("the id '" + name + "' is used by " + std::to_string(found.size()) + " widgets");
+        return nullptr;
+    }
+    if (kind && accepts && !accepts(*found.front())) {
+        idProblem("'" + name + "' is a " + std::string(found.front()->type()) + ", not a " + kind);
+        return nullptr;
+    }
+    return found.front();
+}
+
+void Ui::on(const std::string& name, std::function<void()> function) {
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    const Values& v = node->values;
+    if (v.text || v.flag || v.index || v.get_number)
+        node->addOnChange(std::move(function));
+    else
+        node->addOnClick(std::move(function));
+}
+
+void Ui::on(const std::string& name, const std::string& event, std::function<void()> function) {
+    if (event != "click" && event != "change" && event != "submit" && event != "open") {
+        idProblem("unknown event '" + event + "' for '" + name + "' (use click, change, submit or open)");
+        return;
+    }
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    if (event == "click") node->addOnClick(std::move(function));
+    if (event == "change") node->addOnChange(std::move(function));
+    if (event == "submit") node->addOnSubmit(std::move(function));
+    if (event == "open") node->addOnOpen(std::move(function));
+}
+
+const std::string& Ui::idError() const {
+    id_error_.clear();
+    std::map<std::string, int> count;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectAllIds(**tree, count);
+    for (const auto& [name, times] : count)
+        if (times > 1) id_error_ += "the id '" + name + "' is used by " + std::to_string(times) + " widgets\n";
+    for (const std::string& problem : id_problems_)
+        if (id_error_.find(problem + "\n") == std::string::npos) id_error_ += problem + "\n";
+    return id_error_;
+}
+
+App& Ui::app() const {
+    if (!app_) throw std::logic_error("cx::gui: Ui::app() needs a window opened with App::open()");
+    return *app_;
 }
 
 }  // namespace cx::gui

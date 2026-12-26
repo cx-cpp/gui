@@ -1,4 +1,5 @@
 #pragma once
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -15,6 +16,8 @@ public:
     App& operator=(const App&) = delete;
 
     Ui& open(const std::string& title, int width, int height, const WindowOptions& options = {});
+    Ui& open(const std::string& title, int width, int height, std::function<void(Ui&)> build);
+    Ui& open(const std::string& title, int width, int height, const WindowOptions& options, std::function<void(Ui&)> build);
     void run();
     void quit();
     std::size_t windows() const;

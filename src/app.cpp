@@ -78,6 +78,14 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
     return ui;
 }
 
+Ui& App::open(const std::string& title, int width, int height, std::function<void(Ui&)> build) { return open(title, width, height, WindowOptions{}, std::move(build)); }
+
+Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options, std::function<void(Ui&)> build) {
+    Ui& ui = open(title, width, height, options);
+    if (build) build(ui);
+    return ui;
+}
+
 void App::quit() { quit_ = true; }
 
 std::size_t App::windows() const {

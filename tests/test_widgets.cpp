@@ -1,0 +1,263 @@
+#include <SDL3/SDL.h>
+
+#include <cstdio>
+#include <cx/gui/ui.hpp>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+static int failed = 0;
+#define CHECK(c)                                               \
+    do {                                                       \
+        if (!(c)) {                                            \
+            std::printf("FAILED line %d: %s\n", __LINE__, #c); \
+            ++failed;                                          \
+        }                                                      \
+    } while (0)
+
+using namespace cx::gui;
+using namespace cx::gui::detail;
+
+static Font font;
+
+static void send(Ui& ui, EventType type, float x = 0, float y = 0) {
+    Event e;
+    e.type = type;
+    e.x = x;
+    e.y = y;
+    e.button = MouseButton::Left;
+    ui.handle(e);
+}
+
+static void typeText(Ui& ui, const std::string& text) {
+    Event e;
+    e.type = EventType::Text;
+    e.text = text;
+    ui.handle(e);
+}
+
+static void press(Ui& ui, Key k, bool ctrl = false, bool shift = false) {
+    Event e;
+    e.type = EventType::KeyDown;
+    e.key = k;
+    e.ctrl = ctrl;
+    e.shift = shift;
+    ui.handle(e);
+}
+
+static const TextCommand* findText(Ui& ui, const std::string& s) {
+    ui.paint();
+    for (const TextCommand& t : ui.drawList().texts())
+        if (t.text == s) return &t;
+    return nullptr;
+}
+
+static void clickText(Ui& ui, const std::string& s) {
+    const TextCommand* t = findText(ui, s);
+    CHECK(t);
+    if (!t) return;
+    float x = t->x + 2;
+    float y = t->y + 4;
+    send(ui, EventType::MouseDown, x, y);
+    send(ui, EventType::MouseUp, x, y);
+}
+
+static NodePtr menuPart() {
+    return menuBar(
+        menu("File",
+             item("Save").id("save").shortcut("Ctrl+S"),
+             item("Open").id("open")),
+        menu("View", check("Word wrap", true).id("word-wrap")));
+}
+
+static NodePtr bodyPart() {
+    return column(
+        textarea("Type here").id("editor"),
+        input("Name").id("name"),
+        combo({"Small", "Large"}, 1).id("size"),
+        list({"a", "b", "c"}).id("pick"),
+        slider(0, 100, 50).id("volume"),
+        spin(0.0, 1.0, 0.5, 0.1).id("ratio"),
+        checkbox("Bold").id("bold"),
+        toggle("Dark", true).id("dark"),
+        button("Go").id("go"));
+}
+
+static void testOwnedValues() {
+    Window window("owned", 500, 600);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    auto edit = textarea("Type here");
+    auto wrap = check("Wrap", true);
+    auto size = combo({"Small", "Large"}, 1);
+    auto volume = slider(0, 100, 50);
+    auto ratio = spin(0.0, 1.0, 0.25, 0.05);
+    auto bold = checkbox("Bold");
+    CHECK(edit && wrap && size && volume && ratio && bold);
+    edit.setText("hello");
+    CHECK(edit.text() == "hello");
+    CHECK(wrap.checked() && !bold.checked());
+    CHECK(size.index() == 1);
+    CHECK(volume.value() == 50);
+    volume.setValue(70.4);
+    CHECK(volume.value() == 70);
+    CHECK(ratio.value() == 0.25);
+    ui.setMenuBar(menuBar(menu("View", wrap)));
+    ui.add(column(edit, size, volume, ratio, bold));
+    CHECK(findText(ui, "hello") && findText(ui, "Large"));
+    clickText(ui, "Bold");
+    CHECK(bold.checked());
+    bold.setChecked(false);
+    CHECK(!bold.checked());
+    clickText(ui, "hello");
+    press(ui, Key::End, true);
+    typeText(ui, "!");
+    CHECK(edit.text() == "hello!");
+    size.setIndex(0);
+    CHECK(findText(ui, "Small"));
+    clickText(ui, "View");
+    clickText(ui, "Wrap");
+    CHECK(!wrap.checked());
+    NodePtr again = edit;
+    CHECK(!again);
+}
+
+static void testHandleAfterClose() {
+    TextArea kept;
+    CHECK(!kept && kept.text().empty());
+    {
+        Window window("gone", 300, 200);
+        Renderer renderer(window);
+        Ui ui(window, renderer);
+        kept = textarea("x");
+        kept.setText("abc");
+        ui.add(kept);
+        CHECK(kept && kept.text() == "abc");
+    }
+    CHECK(!kept && kept.text().empty());
+    kept.setText("ignored");
+    auto never = input("never added");
+    never.setText("z");
+    CHECK(never.text() == "z");
+}
+
+static void testFindAndOn() {
+    Window window("ids", 600, 700);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    ui.setMenuBar(menuPart());
+    ui.add(bodyPart());
+    CHECK(ui.setStyle("#editor { color: #ff0000; }"));
+    auto editor = ui.find<TextArea>("editor");
+    CHECK(editor);
+    editor.setText("from find");
+    const TextCommand* t = findText(ui, "from find");
+    CHECK(t && t->color == (Color{255, 0, 0, 255}));
+    CHECK(ui.find<Combo>("size").index() == 1);
+    CHECK(ui.find<List>("pick").index() == -1);
+    CHECK(ui.find<Slider>("volume").value() == 50);
+    CHECK(ui.find<Spin>("ratio").value() == 0.5);
+    CHECK(ui.find<Check>("word-wrap").checked());
+    CHECK(ui.find<Check>("dark").checked() && !ui.find<Check>("bold").checked());
+    CHECK(ui.find<Input>("name"));
+    CHECK(ui.find("go"));
+    CHECK(ui.idError().empty());
+    CHECK(!ui.find<Combo>("editor"));
+    CHECK(ui.idError().find("'editor' is a textarea, not a combo") != std::string::npos);
+    CHECK(!ui.find<TextArea>("missing"));
+    CHECK(ui.idError().find("no widget has the id 'missing'") != std::string::npos);
+
+    std::vector<std::string> ran;
+    ui.on("save", [&] { ran.push_back("save"); });
+    ui.on("go", [&] { ran.push_back("go"); });
+    ui.on("bold", [&] { ran.push_back("bold"); });
+    ui.on("name", "submit", [&] { ran.push_back("submit"); });
+    ui.on("go", "hover", [&] { ran.push_back("never"); });
+    CHECK(ui.idError().find("unknown event 'hover'") != std::string::npos);
+    ui.paint();
+    press(ui, Key::S, true);
+    clickText(ui, "Go");
+    clickText(ui, "Bold");
+    clickText(ui, "Name");
+    typeText(ui, "x");
+    press(ui, Key::Enter);
+    CHECK((ran == std::vector<std::string>{"save", "go", "bold", "submit"}));
+    CHECK(ui.find<Input>("name").text() == "x");
+}
+
+static void testDuplicateIds() {
+    Window window("dupe", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.add(column(button("A").id("x"), button("B").id("x")));
+    CHECK(ui.idError().find("the id 'x' is used by 2 widgets") != std::string::npos);
+    CHECK(!ui.find("x"));
+}
+
+static void testBoundStillWorks() {
+    Window window("bound", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    std::string text = "start";
+    bool flag = false;
+    int index = 0;
+    std::vector<std::string> names{"a", "b"};
+    ui.add(column(textarea("t", text).id("t"), checkbox("c", flag).id("c"), combo(index, names).id("k")));
+    ui.find<TextArea>("t").setText("changed");
+    ui.find<Check>("c").setChecked(true);
+    ui.find<Combo>("k").setIndex(1);
+    CHECK(text == "changed" && flag && index == 1);
+}
+
+static void notepad(Ui& ui) {
+    ui.setMenuBar(menuPart());
+    ui.add(bodyPart());
+}
+
+static void testAppOpenBuild() {
+    App app;
+    int built = 0;
+    Ui& first = app.open("build-a", 300, 200, [&](Ui& ui) {
+        ++built;
+        notepad(ui);
+    });
+    CHECK(built == 1 && first.find<TextArea>("editor"));
+    CHECK(&first.app() == &app);
+    Ui& second = first.app().open("build-b", 300, 200, {.resizable = false}, notepad);
+    CHECK(second.find<TextArea>("editor") && first.find<TextArea>("editor"));
+    second.find<TextArea>("editor").setText("two");
+    CHECK(first.find<TextArea>("editor").text().empty());
+    first.every(5, [&] { app.quit(); });
+    app.run();
+    Window window("alone", 200, 100);
+    Renderer renderer(window);
+    Ui alone(window, renderer);
+    bool threw = false;
+    try {
+        alone.app();
+    } catch (const std::logic_error&) {
+        threw = true;
+    }
+    CHECK(threw);
+}
+
+int main() {
+    if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
+        std::printf("no font, skipped\n");
+        return 77;
+    }
+    testOwnedValues();
+    testHandleAfterClose();
+    testFindAndOn();
+    testDuplicateIds();
+    testBoundStillWorks();
+    testAppOpenBuild();
+    if (failed) {
+        std::printf("%d FAILED\n", failed);
+        return 1;
+    }
+    std::printf("all checks passed\n");
+    return 0;
+}
