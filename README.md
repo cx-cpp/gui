@@ -144,7 +144,7 @@ cmake --build build
 
 With MinGW on Windows, add `-G "MinGW Makefiles"` to the first `cmake` command.
 
-The examples are built as `build/cx_gui_example_window`, and as `cx_gui_example_player`, `cx_gui_example_showcase` and `cx_gui_example_memo` in `build/examples/<name>/` next to a copy of their `assets` folder.
+The examples are built as `build/cx_gui_example_window`, and as `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo` and `cx_gui_example_notepad` in `build/examples/<name>/` next to a copy of their `assets` folder.
 
 ## Usage
 

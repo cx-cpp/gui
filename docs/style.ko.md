@@ -12,6 +12,7 @@ CSS로 위젯 스타일을 지정하는 방법을 설명하는 레퍼런스입�
 - [값](#값)
 - [변수](#변수)
 - [@import](#import)
+- [@media](#media)
 - [레이아웃 속성](#레이아웃-속성)
 - [박스 속성](#박스-속성)
 - [텍스트 속성](#텍스트-속성)
@@ -38,6 +39,8 @@ if (!ui.watchStyle("assets/style.css")) {
 세 불러오기 함수는 CSS에 오류가 있으면 `false`를 반환합니다. 오류가 없는 규칙은 그대로 적용됩니다. 호출할 때마다 이전 스타일을 대체합니다.
 
 `url()`의 상대 경로는 CSS 파일이 있는 폴더, 현재 폴더, 실행 파일이 있는 폴더 순서로 검색합니다.
+
+`ui.inspect(true)`를 호출하면 포인터 아래 위젯에 맞는 규칙을 볼 수 있습니다. [inspector](widgets.ko.md#inspector)를 참고합니다.
 
 ## 기본 스타일
 
@@ -99,7 +102,7 @@ button { background: #2563eb; }
 |---|---|
 | `button` | 위젯 타입 |
 | `.card` | `.style("card")`로 지정한 클래스 |
-| `#main` | `.style("#main")`으로 지정한 ID |
+| `#main` | `.id("main")` 또는 `.style("#main")`으로 지정한 id |
 | `*` | 모든 위젯 |
 | `.card button` | 하위 위젯 |
 | `.card > button` | 직계 자식 |
@@ -203,6 +206,31 @@ dialog::title { font-weight: bold; }
 | `;` 누락 | `line 1: missing ';' after @import` | 다음 줄을 `@import`의 일부로 읽습니다 |
 | 미디어 또는 레이어 조건 | `line 1: @import conditions are not supported: 'screen'` | 해당 `@import`를 건너뜁니다 |
 | 가져온 파일의 오류 | `dialogs/settings.css line 3: unknown property 'colr'` | 줄 번호는 해당 파일 기준이며, 이름은 `@import`에 작성한 경로입니다 |
+
+## @media
+
+```css
+window { background: #ffffff; color: #1f2328; }
+
+@media (prefers-color-scheme: dark) {
+    window { background: #1e1f22; color: #e6e8ec; }
+    button { background: #2b2d31; border-color: #4a4d55; }
+}
+```
+
+| 항목 | 규칙 |
+|---|---|
+| 조건 | `(prefers-color-scheme: dark)`와 `(prefers-color-scheme: light)`만 지원합니다 |
+| 테마 | 운영체제의 밝은 모드와 어두운 모드를 따릅니다. 실행 중에 바뀌면 바로 적용합니다. 시스템이 모드를 알려 주지 않으면 `light`를 적용합니다. |
+| 순서 | `@media` 안의 규칙은 다른 규칙처럼 `@media` 블록의 위치를 따릅니다 |
+| 변수 | `@media` 안에서 변수를 다시 정의할 수 있습니다 |
+| 기본값 | [기본 스타일](#기본-스타일)은 밝은 화면 그대로입니다. 어두운 색은 프로그램의 CSS에서만 지정합니다. |
+
+| 오류 | `styleError()` 메시지 | 결과 |
+|---|---|---|
+| 다른 조건 | `line 1: @media supports only (prefers-color-scheme: dark) and (prefers-color-scheme: light)` | 블록을 건너뜁니다 |
+| 중첩된 `@media` | `line 2: @media cannot be nested` | 안쪽 블록을 건너뜁니다 |
+| 블록 안의 오류 | `line 3: unknown property 'colr'` | 줄 번호는 파일 기준입니다 |
 
 ## 레이아웃 속성
 
@@ -483,6 +511,10 @@ radioitem:checked .status {
 | `dialog::title` | 제목 텍스트 |
 | `dialog::close` | 닫기 버튼. `mark-shape`, `:hover` `:active` `:focus`. `display: none`으로 숨길 수 있습니다. |
 | `dialog::body` | 내용을 감싸는 영역 |
+| `dialog.ask` | [`ui.ask`](widgets.ko.md#ask)의 상자 |
+| `dialog.ask .message` | 상자의 텍스트 |
+| `dialog.ask .buttons` | 버튼 줄. 오른쪽으로 정렬됩니다. |
+| `dialog.ask button.default` | 첫 번째 버튼. 강조 색으로 그립니다. |
 
 ### tooltip
 
@@ -572,7 +604,7 @@ radioitem:checked .status {
 | 종류 | 항목 |
 |---|---|
 | 레이아웃 | `grid`, `float`, `position: relative`, `position: fixed` |
-| 규칙 | `@media`, `@keyframes`, 미디어나 레이어 조건이 있는 `@import`, 중첩 규칙 |
+| 규칙 | `prefers-color-scheme` 이외 조건의 `@media`, `@keyframes`, 미디어나 레이어 조건이 있는 `@import`, `@media` 이외의 중첩 규칙 |
 | 선택자 | `::before`, `::after`, [위젯별 레퍼런스](#위젯별-레퍼런스)에 없는 의사 요소, `:nth-child()`, `+`, `~`, `[attribute]` |
 | 효과 | `transform`, `filter`, 안쪽 그림자, `radial-gradient`, `solid` 이외의 `border-style` |
 | 텍스트 | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |

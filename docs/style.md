@@ -12,6 +12,7 @@ Reference for styling widgets with CSS. The syntax follows CSS, but only the sel
 - [Values](#values)
 - [Variables](#variables)
 - [@import](#import)
+- [@media](#media)
 - [Layout properties](#layout-properties)
 - [Box properties](#box-properties)
 - [Text properties](#text-properties)
@@ -38,6 +39,8 @@ if (!ui.watchStyle("assets/style.css")) {
 The three loading functions return `false` when the CSS has an error. Rules without errors are still applied. Each call replaces the previous style.
 
 A relative path in `url()` is searched in the folder of the CSS file, then in the current folder, then in the folder of the program.
+
+`ui.inspect(true)` shows the rules that match the widget under the pointer. See [inspector](widgets.md#inspector).
 
 ## Built-in style
 
@@ -99,7 +102,7 @@ button { background: #2563eb; }
 |---|---|
 | `button` | Widget type |
 | `.card` | Class given with `.style("card")` |
-| `#main` | ID given with `.style("#main")` |
+| `#main` | Id given with `.id("main")` or `.style("#main")` |
 | `*` | Every widget |
 | `.card button` | Descendant |
 | `.card > button` | Direct child |
@@ -203,6 +206,31 @@ dialog::title { font-weight: bold; }
 | Missing `;` | `line 1: missing ';' after @import` | The next line is read as part of the `@import` |
 | Media or layer condition | `line 1: @import conditions are not supported: 'screen'` | The `@import` is skipped |
 | Error in an imported file | `dialogs/settings.css line 3: unknown property 'colr'` | The line number is counted in that file. The name is the path written in the `@import`. |
+
+## @media
+
+```css
+window { background: #ffffff; color: #1f2328; }
+
+@media (prefers-color-scheme: dark) {
+    window { background: #1e1f22; color: #e6e8ec; }
+    button { background: #2b2d31; border-color: #4a4d55; }
+}
+```
+
+| Item | Rule |
+|---|---|
+| Conditions | `(prefers-color-scheme: dark)` and `(prefers-color-scheme: light)` only |
+| Theme | Follows the light or dark mode of the operating system. A change while the program runs is applied at once. When the system reports no mode, `light` applies. |
+| Order | Rules inside `@media` take the position of the `@media` block, like other rules |
+| Variables | Variables can be redefined inside `@media` |
+| Default | The [built-in style](#built-in-style) stays light. Dark colors come only from the program's CSS. |
+
+| Error | Message in `styleError()` | Result |
+|---|---|---|
+| Other condition | `line 1: @media supports only (prefers-color-scheme: dark) and (prefers-color-scheme: light)` | The block is skipped |
+| Nested `@media` | `line 2: @media cannot be nested` | The inner block is skipped |
+| Error inside the block | `line 3: unknown property 'colr'` | The line number is counted in the file |
 
 ## Layout properties
 
@@ -483,6 +511,10 @@ A split takes the full width of a `column`. `flex: 1` makes it take the remainin
 | `dialog::title` | Title text |
 | `dialog::close` | Close button. `mark-shape`, `:hover` `:active` `:focus`. `display: none` hides it. |
 | `dialog::body` | Area around the contents |
+| `dialog.ask` | Box of [`ui.ask`](widgets.md#ask) |
+| `dialog.ask .message` | Text of the box |
+| `dialog.ask .buttons` | Row of the buttons, aligned to the right |
+| `dialog.ask button.default` | First button, drawn in the accent color |
 
 ### tooltip
 
@@ -572,7 +604,7 @@ The built-in style gives the status icons their colors. When an application rule
 | Kind | Items |
 |---|---|
 | Layout | `grid`, `float`, `position: relative`, `position: fixed` |
-| Rules | `@media`, `@keyframes`, `@import` with a media or layer condition, nested rules |
+| Rules | `@media` conditions other than `prefers-color-scheme`, `@keyframes`, `@import` with a media or layer condition, nested rules other than `@media` |
 | Selectors | `::before`, `::after`, pseudo-elements not listed in [Widget reference](#widget-reference), `:nth-child()`, `+`, `~`, `[attribute]` |
 | Effects | `transform`, `filter`, inset shadows, `radial-gradient`, `border-style` other than `solid` |
 | Text | `font-family`, `font-style`, `text-decoration`, `letter-spacing` |

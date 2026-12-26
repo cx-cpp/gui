@@ -80,7 +80,8 @@ static NodePtr bodyPart() {
         spin(0.0, 1.0, 0.5, 0.1).id("ratio"),
         checkbox("Bold").id("bold"),
         toggle("Dark", true).id("dark"),
-        button("Go").id("go"));
+        button("Go").id("go"),
+        button("Styled").style("#styled"));
 }
 
 static void testOwnedValues() {
@@ -163,6 +164,7 @@ static void testFindAndOn() {
     CHECK(ui.find<Check>("dark").checked() && !ui.find<Check>("bold").checked());
     CHECK(ui.find<Input>("name"));
     CHECK(ui.find("go"));
+    CHECK(ui.find("styled"));
     CHECK(ui.idError().empty());
     CHECK(!ui.find<Combo>("editor"));
     CHECK(ui.idError().find("'editor' is a textarea, not a combo") != std::string::npos);

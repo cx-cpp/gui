@@ -47,11 +47,25 @@
 | 위젯을 담는 `radio` | `radio(int&, value, widget)`는 위젯 전체를 하나의 선택 항목으로 만듭니다. CSS `radioitem`을 지원합니다. |
 | 벡터로 만드는 탭 | `tabs(int&, std::vector<T>&, make)`는 원소마다 탭을 만들고 벡터의 변경을 따라갑니다. `tab(...).closable(callback)`은 닫기 버튼을 추가하고 가운데 버튼 클릭으로도 닫습니다. 콜백은 이벤트 처리가 끝난 뒤에 호출하므로 원소를 지울 수 있습니다. `tab(...).dirty(bool&)`는 저장하지 않은 변경을 점으로 표시합니다. 탭 행이 넘치면 가로로 스크롤됩니다. CSS `tabbutton::close`, `tabbutton::dirty`를 지원합니다. |
 | 아이콘 | `icon(name or path)`, 기본 SVG 아이콘 44개, `button`·`item`·`tab`·`toggle`·`collapse`의 첫 번째 인자로 쓰는 아이콘, CSS 타입 `icon`, `icon-size`, 상태 색상, `ui.iconError()`. `mark-shape`도 같은 SVG 도형을 사용합니다. `third_party/`에 nanosvg를 추가했습니다. |
+| 값을 가지는 위젯 | `input(hint)`, `textarea(hint)`, `checkbox(text)`, `toggle(text)`, `check(text, true)`, `combo({...})`, `list({...})`, `slider(min, max, value)`, `spin(min, max, value)`는 값을 직접 보관하고 핸들 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`을 반환합니다. 변수를 받는 형식은 그대로입니다. |
+| id | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
+| 만드는 함수를 받는 `App::open` | `app.open(title, width, height[, options], build)`는 `build(ui)`를 호출합니다. `ui.app()`은 창의 `App`을 반환합니다. |
+| 창 닫기 | `ui.onCloseRequest(callback)`은 콜백이 `false`를 반환하면 창을 닫지 않습니다 |
+| 메시지 상자 | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`를 지원합니다. |
+| 다른 스레드에서 넘기기 | `ui.post(callback)`과 `ui.poster()`는 메인 스레드에서 콜백을 실행합니다 |
+| 끌어다 놓기 | `.onDrop(callback)`과 `ui.onDrop(callback)`이 끌어다 놓은 파일을 받습니다. `EventType::Drop`, `Event::files`를 추가했습니다. |
+| 클립보드 | `ui.clipboard()`, `ui.setClipboard(text)` |
+| 창 상태 | `ui.windowState()`, `ui.restoreWindowState(state)` |
+| `@media (prefers-color-scheme)` | 시스템의 밝은 모드와 어두운 모드에 따른 CSS 규칙이며, 모드가 바뀌면 다시 적용합니다 |
+| 메뉴 액세스 키 | `menu`, `item`, `check` 텍스트의 `&`. Alt+키, 왼쪽 Alt 단독 입력, 열린 메뉴 안의 키를 지원합니다. `Key::Alt`를 추가했습니다. |
+| 위젯 살펴보기 | `ui.inspect(true)`와 F12로 포인터 아래 위젯의 선택자 경로, 크기, 맞는 CSS 규칙을 표시합니다 |
+| 메모장 예제 | `examples/notepad`는 함수와 id로 창을 만듭니다 |
 
 ### 변경
 
 | 변경 사항 | 코드 이전 방법 |
 |---|---|
+| `menu`, `item`, `check` 텍스트에서 글자가 뒤따르는 `&`는 액세스 키를 지정하며 화면에 표시하지 않습니다 | `&`를 그대로 표시하려면 `&&`로 씁니다. 뒤에 공백이 오는 `&`는 그대로 표시합니다. |
 | `Node`, `Layout`, `Look`, `DrawList`, `Rect`, `TextStyle`, `Cursor` 등 내부 타입을 `cx::gui::detail`로 옮겼습니다 | 위젯 함수, `Ui`, `Window`, `Renderer`, `Font`, `NodePtr` 등 공개 타입만 사용하는 프로그램은 수정할 필요가 없습니다. 내부 타입을 직접 사용하는 코드는 이름 앞에 `detail::`을 붙입니다. |
 | `makeButton`, `makeColumn`, `addChild`, `labelPart` 등 내부 함수를 `cx::gui::detail`로 옮겨 편집기의 자동 완성에 표시되지 않습니다 | `button`, `column` 등 위젯 함수는 바뀌지 않았습니다. `makeColumn()` 또는 `makeRow()`와 `addChild`를 사용하던 코드는 `std::vector<NodePtr>`와 `column(std::move(list))` 또는 `row(std::move(list))`를 사용합니다. |
 | 기본 스타일이 밝은 스타일로 바뀌었습니다. 흰색 창, 어두운 텍스트, 강조색 `#3b6cf6`을 사용합니다. 이전에는 어두운 스타일이었습니다. | 어두운 스타일이 필요하면 [showcase/assets/dark.css](examples/showcase/assets/dark.css)처럼 `window`와 사용하는 위젯에 `background`와 `color`를 지정합니다. 필요 없는 기본 규칙은 `all: unset`으로 제거합니다. |

@@ -7191,12 +7191,13 @@ bool Spin::accepts(const Node& node) { return node.values.get_number && kindOf(n
 namespace {
 
 void collectIds(Node& node, const std::string& name, std::vector<Node*>& out) {
-    if (!node.id.empty() && node.id == name) out.push_back(&node);
+    if (!name.empty() && std::find(node.names.begin(), node.names.end(), "#" + name) != node.names.end()) out.push_back(&node);
     for (const NodePtr& child : node.children) collectIds(*child, name, out);
 }
 
 void collectAllIds(const Node& node, std::map<std::string, int>& count) {
-    if (!node.id.empty()) ++count[node.id];
+    for (const std::string& name : node.names)
+        if (name.size() > 1 && name[0] == '#') ++count[name.substr(1)];
     for (const NodePtr& child : node.children) collectAllIds(*child, count);
 }
 

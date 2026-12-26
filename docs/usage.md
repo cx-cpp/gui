@@ -7,6 +7,8 @@ This guide covers adding the library to a project and the structure of a program
 - [Add to a project](#add-to-a-project)
 - [Program structure](#program-structure)
 - [Window options](#window-options)
+- [Multiple windows](#multiple-windows)
+- [Closing a window](#closing-a-window)
 - [Layout](#layout)
 - [Fonts and images](#fonts-and-images)
 - [File paths](#file-paths)
@@ -216,6 +218,8 @@ int main() {
 | Function | Description |
 |---|---|
 | `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | Opens a window and returns its `Ui`. Can be called before `run()` or from a callback. |
+| `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | Opens a window, calls `build(ui)` with its `Ui`, and returns the `Ui`. `build` is `std::function<void(Ui&)>`. |
+| `App& Ui::app() const` | The `App` that opened the window. Throws `std::logic_error` for a `Ui` that `App::open` did not create. |
 | `void App::run()` | Processes the events of every window. Returns when the last window closes or `quit()` is called. |
 | `void App::quit()` | Closes every window |
 | `std::size_t App::windows() const` | Number of open windows |
@@ -252,6 +256,62 @@ settings.onClose([&] { done = true; });
 |---|---|
 | `parent` | The window stays above the parent and closes when the parent closes |
 | `modal` | With `parent`, the parent ignores mouse and keyboard input until the window closes. A click on the parent brings the window to the front. |
+
+A function that builds one window can open more windows of the same kind. Each window keeps its own widgets, [values](widgets.md#widgets-that-hold-their-value) and [ids](widgets.md#ids).
+
+```cpp
+#include <cx/gui/ui.hpp>
+
+using namespace cx::gui;
+
+void notepadWindow(Ui& ui) {
+    ui.setMenuBar(
+        menuBar(
+            menu(
+                "File",
+                item("New Window").id("new-window").shortcut("Ctrl+Shift+N")
+            )
+        )
+    );
+    ui.add(textarea("Text").id("editor"));
+    ui.on("new-window", [&ui] { ui.app().open("Notepad", 900, 600, notepadWindow); });
+}
+
+int main() {
+    App app;
+    app.open("Notepad", 900, 600, notepadWindow);
+    app.run();
+}
+```
+
+## Closing a window
+
+```cpp
+bool changed = false;
+ui.onCloseRequest([&] {
+    if (!changed) return true;
+    ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int picked) {
+        if (picked == 2) return;
+        changed = false;
+        ui.close();
+    });
+    return false;
+});
+```
+
+| Function | Description |
+|---|---|
+| `void Ui::onCloseRequest(std::function<bool()> callback)` | Called before the window closes. `true` closes the window, `false` keeps it open. |
+
+| Item | Rule |
+|---|---|
+| Requests | The close button, Alt+F4, `ui.close()`, `App::quit()` and a quit request from the system |
+| Closing later | Return `false`, change the state, and call `ui.close()` again. The callback is called again and decides with the new state. |
+| Inside the callback | A `ui.close()` call inside the callback is ignored |
+| Message box | While an [`ask`](widgets.md#ask) box is open, the close button, Alt+F4 and a quit request from the system are ignored. `ui.close()` and `App::quit()` still call the callback. |
+| `App::quit()` | Asks each window. Windows that return `false` stay open, and `App::run()` keeps running. |
+| Owned windows | A window opened with `parent` closes with its parent without calling its own callback |
+| `onClose` | Called after the window has closed. It cannot keep the window open. |
 
 ## Layout
 
@@ -367,7 +427,33 @@ Declare the variables, the window, the renderer and the fonts before the `Ui`.
 
 Use every object on the main thread only. Bound variables are not locked. File dialog callbacks also run on the main thread.
 
-Errors are reported through `ok()`, `error()`, `styleError()`, `iconError()` and return values. The library does not throw exceptions.
+```cpp
+int progress = 0;
+ui.add(label("Progress: ", progress, "%"));
+std::thread worker([post = ui.poster(), &progress] {
+    for (int i = 1; i <= 100; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        post([&progress, i] { progress = i; });
+    }
+});
+ui.run();
+worker.join();
+```
+
+| Function | Description |
+|---|---|
+| `void Ui::post(std::function<void()> callback)` | Runs the callback on the main thread before the next frame. Can be called from any thread. |
+| `Poster Ui::poster() const` | Returns a copyable object that posts to the window. `bool Poster::operator()(callback)` posts and returns `false` when the window has closed. `explicit operator bool` is `false` after the window has closed. |
+
+| Item | Rule |
+|---|---|
+| Order | Callbacks run in the order they were posted |
+| Waking | Posting wakes the event loop. The callback runs without other input. |
+| Closed window | Callbacks posted after the window has closed, and callbacks that have not run when it closes, are discarded without being called |
+| `ui.post` and `Poster` | `ui.post` needs the `Ui` to exist. A thread that may outlive the window uses a copy of `ui.poster()`, which stays safe after the `Ui` is destroyed. |
+| Lifetime | Variables used by a callback must stay alive until it runs or the window closes |
+
+Errors are reported through `ok()`, `error()`, `styleError()`, `iconError()`, `idError()` and return values. Only `Ui::app()` throws an exception.
 
 ## Platform differences
 

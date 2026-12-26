@@ -7,6 +7,8 @@
 - [프로젝트에 추가](#프로젝트에-추가)
 - [프로그램 구조](#프로그램-구조)
 - [창 옵션](#창-옵션)
+- [여러 창](#여러-창)
+- [창 닫기](#창-닫기)
 - [레이아웃](#레이아웃)
 - [글꼴과 이미지](#글꼴과-이미지)
 - [파일 경로](#파일-경로)
@@ -216,6 +218,8 @@ int main() {
 | 함수 | 설명 |
 |---|---|
 | `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | 창을 열고 그 창의 `Ui`를 반환합니다. `run()` 전에도, 콜백 안에서도 호출할 수 있습니다. |
+| `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | 창을 열고 그 창의 `Ui`로 `build(ui)`를 호출한 뒤 `Ui`를 반환합니다. `build`는 `std::function<void(Ui&)>`입니다. |
+| `App& Ui::app() const` | 이 창을 연 `App`입니다. `App::open`으로 만들지 않은 `Ui`에서는 `std::logic_error`를 던집니다. |
 | `void App::run()` | 모든 창의 이벤트를 처리합니다. 마지막 창이 닫히거나 `quit()`이 호출되면 반환됩니다. |
 | `void App::quit()` | 모든 창을 닫습니다 |
 | `std::size_t App::windows() const` | 열려 있는 창의 수를 반환합니다 |
@@ -252,6 +256,62 @@ settings.onClose([&] { done = true; });
 |---|---|
 | `parent` | 창이 부모 창보다 항상 위에 표시되며, 부모 창이 닫히면 함께 닫힙니다 |
 | `modal` | `parent`와 함께 지정하면 창이 닫힐 때까지 부모 창이 마우스와 키보드 입력을 받지 않습니다. 부모 창을 누르면 이 창을 앞으로 가져옵니다. |
+
+창 하나를 만드는 함수가 있으면 같은 종류의 창을 더 열 수 있습니다. 창마다 위젯, [값](widgets.ko.md#값을-가지는-위젯), [id](widgets.ko.md#id)를 따로 가집니다.
+
+```cpp
+#include <cx/gui/ui.hpp>
+
+using namespace cx::gui;
+
+void notepadWindow(Ui& ui) {
+    ui.setMenuBar(
+        menuBar(
+            menu(
+                "File",
+                item("New Window").id("new-window").shortcut("Ctrl+Shift+N")
+            )
+        )
+    );
+    ui.add(textarea("Text").id("editor"));
+    ui.on("new-window", [&ui] { ui.app().open("Notepad", 900, 600, notepadWindow); });
+}
+
+int main() {
+    App app;
+    app.open("Notepad", 900, 600, notepadWindow);
+    app.run();
+}
+```
+
+## 창 닫기
+
+```cpp
+bool changed = false;
+ui.onCloseRequest([&] {
+    if (!changed) return true;
+    ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int picked) {
+        if (picked == 2) return;
+        changed = false;
+        ui.close();
+    });
+    return false;
+});
+```
+
+| 함수 | 설명 |
+|---|---|
+| `void Ui::onCloseRequest(std::function<bool()> callback)` | 창이 닫히기 전에 호출됩니다. `true`를 반환하면 창이 닫히고, `false`를 반환하면 열려 있습니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 요청 | 닫기 버튼, Alt+F4, `ui.close()`, `App::quit()`, 시스템의 종료 요청 |
+| 나중에 닫기 | `false`를 반환한 뒤 상태를 바꾸고 `ui.close()`를 다시 호출합니다. 콜백이 다시 호출되어 바뀐 상태로 결정합니다. |
+| 콜백 안 | 콜백 안에서 호출한 `ui.close()`는 무시됩니다 |
+| 메시지 상자 | [`ask`](widgets.ko.md#ask) 상자가 열려 있는 동안 닫기 버튼, Alt+F4, 시스템의 종료 요청은 무시됩니다. `ui.close()`와 `App::quit()`는 콜백을 호출합니다. |
+| `App::quit()` | 창마다 콜백을 호출합니다. `false`를 반환한 창은 열려 있고 `App::run()`도 계속 실행됩니다. |
+| 딸린 창 | `parent`로 연 창은 자기 콜백을 호출하지 않고 부모와 함께 닫힙니다 |
+| `onClose` | 창이 닫힌 뒤에 호출됩니다. 창이 닫히는 것을 막을 수 없습니다. |
 
 ## 레이아웃
 
@@ -367,7 +427,33 @@ Windows에서는 사용자가 창을 끌거나 크기를 바꾸는 동안 콜백
 
 모든 객체는 메인 스레드에서만 사용합니다. 바인딩된 변수에는 잠금(lock)이 적용되지 않습니다. 파일 대화 상자의 콜백도 메인 스레드에서 실행됩니다.
 
-오류는 `ok()`, `error()`, `styleError()`, `iconError()`와 반환값으로 보고합니다. 라이브러리는 예외를 던지지 않습니다.
+```cpp
+int progress = 0;
+ui.add(label("Progress: ", progress, "%"));
+std::thread worker([post = ui.poster(), &progress] {
+    for (int i = 1; i <= 100; ++i) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        post([&progress, i] { progress = i; });
+    }
+});
+ui.run();
+worker.join();
+```
+
+| 함수 | 설명 |
+|---|---|
+| `void Ui::post(std::function<void()> callback)` | 다음 프레임 전에 메인 스레드에서 콜백을 실행합니다. 어느 스레드에서든 호출할 수 있습니다. |
+| `Poster Ui::poster() const` | 이 창으로 콜백을 넘기는, 복사할 수 있는 객체를 반환합니다. `bool Poster::operator()(callback)`은 콜백을 넘기고, 창이 닫혔으면 `false`를 반환합니다. 창이 닫힌 뒤에는 `explicit operator bool`이 `false`입니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 순서 | 넘긴 순서대로 실행합니다 |
+| 깨우기 | 콜백을 넘기면 이벤트 루프가 깨어납니다. 다른 입력이 없어도 실행됩니다. |
+| 닫힌 창 | 창이 닫힌 뒤에 넘긴 콜백과, 창이 닫힐 때까지 실행되지 않은 콜백은 호출하지 않고 버립니다 |
+| `ui.post`와 `Poster` | `ui.post`는 `Ui`가 살아 있어야 합니다. 창보다 오래 실행될 수 있는 스레드는 `ui.poster()`의 복사본을 사용합니다. 이 복사본은 `Ui`가 파괴된 뒤에도 안전합니다. |
+| 수명 | 콜백이 사용하는 변수는 콜백이 실행되거나 창이 닫힐 때까지 유지되어야 합니다 |
+
+오류는 `ok()`, `error()`, `styleError()`, `iconError()`, `idError()`와 반환값으로 보고합니다. 예외를 던지는 함수는 `Ui::app()`뿐입니다.
 
 ## 플랫폼별 차이
 

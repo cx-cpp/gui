@@ -4,7 +4,7 @@ English | [한국어](widgets.ko.md)
 
 API reference for every widget and `Ui` function. All names are in the `cx::gui` namespace and are declared in `<cx/gui/ui.hpp>`. Selectors and pseudo-elements of each widget are listed in [Style](style.md#widget-reference).
 
-- [Common rules](#common-rules): [text arguments](#text-arguments), [method chaining](#method-chaining), [keyboard focus](#keyboard-focus)
+- [Common rules](#common-rules): [text arguments](#text-arguments), [method chaining](#method-chaining), [widgets that hold their value](#widgets-that-hold-their-value), [ids](#ids), [keyboard focus](#keyboard-focus)
 - [Text](#text): [label](#label), [pick](#pick)
 - [Buttons and choices](#buttons-and-choices): [button](#button), [checkbox](#checkbox), [radio](#radio), [toggle](#toggle)
 - [Text input](#text-input): [input](#input), [textarea](#textarea)
@@ -15,13 +15,13 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 - [Modifiers](#modifiers): [enabled](#enabled), [style](#style)
 - [Icons and images](#icons-and-images): [icon](#icon), [image](#image)
 - [Window parts](#window-parts): [title bar](#title-bar), [menu bar](#menu-bar), [status bar](#status-bar)
-- [Ui functions](#ui-functions): [toast](#toast), [file dialogs](#file-dialogs)
+- [Ui functions](#ui-functions): [toast](#toast), [file dialogs](#file-dialogs), [ask](#ask), [drag and drop](#drag-and-drop), [clipboard](#clipboard), [window state](#window-state), [inspector](#inspector)
 
 ## Common rules
 
 | Item | Rule |
 |---|---|
-| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr` to the widget |
+| Return value | Every widget function returns `NodePtr`, a `std::unique_ptr` to the widget. A value widget created without a variable returns a [handle](#widgets-that-hold-their-value) instead. |
 | Ownership | `ui.add`, a container, `setTitleBar`, `setMenuBar` and `setStatusBar` take ownership of the widget. Do not use a `NodePtr` after passing it. |
 | Bound variables | A variable passed by non-const reference is bound to the widget. The widget shows its current value, and user input writes to it. The variable must outlive the `Ui`. |
 | Copied values | String literals, temporaries and lists passed by `const&` or `&&` are copied once |
@@ -70,6 +70,8 @@ ui.add(
 | `.onSubmit(callback)` | `input`: called when Enter is pressed |
 | `.onOpen(callback)` | `list`, `table`, `tree`: called on a double click or Enter |
 | `.shortcut(keys)` | Menu `item` and `check`: sets the [shortcut](#menu-bar) |
+| `.id(name)` | Sets the [id](#ids). A later call replaces it. |
+| `.onDrop(callback)` | Called when files are [dropped](#drag-and-drop) on the widget |
 | `.tooltip(text...)` | Same as `tooltip(text..., widget)` |
 | `.minSize(first, second)`, `.collapsible(...)` | Only for [hsplit and vsplit](#hsplit-and-vsplit) |
 
@@ -80,6 +82,94 @@ ui.add(
 | Order | `.style()` after `.tooltip()` names the tooltip box, like `style()` around `tooltip()`. `.icon()` after `.tooltip()` still applies to the widget. |
 | Wrapping forms | `style(...)`, `enabled(...)`, `tooltip(...)` and `button(icon(...), ...)` give the same result |
 | Callbacks | A callback passed as the last argument runs first, then each chained callback in the order of the calls. A widget without the event ignores the method. |
+
+### Widgets that hold their value
+
+```cpp
+auto name = input("Name");
+auto agree = checkbox("I agree");
+auto size = combo({"Small", "Medium", "Large"}, 1);
+ui.add(
+    column(
+        name,
+        agree,
+        size,
+        button("Send", [name, agree, size] {
+            if (agree.checked()) std::printf("%s %d\n", name.text().c_str(), size.index());
+        })
+    )
+);
+```
+
+A value widget created without a variable holds its value itself and returns a handle. The handle reads and changes the value.
+
+| Function | Handle | Value functions |
+|---|---|---|
+| `input(hint)` | `Input` | `std::string text() const`, `void setText(std::string) const` |
+| `textarea(hint)`, `textarea(hint, lines)` | `TextArea` | `std::string text() const`, `void setText(std::string) const` |
+| `checkbox(text)`, `checkbox(text, true)` | `Check` | `bool checked() const`, `void setChecked(bool) const` |
+| `toggle(text)`, `toggle(text, true[, callback])` | `Check` | Same as `checkbox` |
+| `check(text, true)`, `check(text, shortcut, true)` | `Check` | Same as `checkbox` |
+| `combo({...}[, index][, callback])` | `Combo` | `int index() const`, `void setIndex(int) const` |
+| `list({...}[, rows][, on_change][, on_open])` | `List` | `int index() const`, `void setIndex(int) const`. No row is selected at first (`-1`). |
+| `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
+| `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
+
+| Item | Rule |
+|---|---|
+| Copying | A handle is a shared reference. Copies refer to the same widget, so a handle can be captured by value in a lambda. |
+| Passing | A handle can be passed wherever a `NodePtr` is accepted. The first pass moves the widget. Later passes give an empty `NodePtr`. |
+| Method chaining | The [chaining methods](#method-chaining) return the same handle type |
+| Lifetime | The widget keeps its value until it is destroyed. After the window closes, `if (handle)` is `false`, reading gives `""`, `false`, `-1` or `0`, and changing does nothing. |
+| Number type | `slider` and `spin` round the value when `min`, `max` and `value` are all integers |
+| Callbacks | `setText`, `setChecked`, `setIndex` and `setValue` do not call `onChange` |
+| Variables | The forms with a variable are unchanged. `radio`, `table` and `tree` exist only with a variable. |
+| Threads | Use handles on the main thread only. From another thread, use [`ui.post`](usage.md#lifetime-and-threads). |
+
+### Ids
+
+```cpp
+NodePtr notepadMenu() {
+    return menuBar(
+        menu(
+            "File",
+            item("Save").id("save").shortcut("Ctrl+S")
+        )
+    );
+}
+
+NodePtr notepadBody() {
+    return textarea("Text").id("editor");
+}
+
+void notepadWindow(Ui& ui) {
+    ui.setMenuBar(notepadMenu());
+    ui.add(notepadBody());
+    auto editor = ui.find<TextArea>("editor");
+    ui.on("save", [editor] { writeText("memo.txt", editor.text()); });
+}
+```
+
+```css
+#editor { flex: 1; }
+```
+
+| Function | Description |
+|---|---|
+| `.id(name)` | Names a widget. CSS selects it with `#name`. `.style("#name")` gives the same id. |
+| `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin` or `Widget`. Without `T`, returns a `Widget`. |
+| `void Ui::on(const std::string& name, std::function<void()> callback)` | Adds the callback to the default event: `onChange` for a value widget, `onClick` for others |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | Adds the callback to `"click"`, `"change"`, `"submit"` or `"open"` |
+| `const std::string& Ui::idError() const` | Problems with ids, one per line |
+
+| Item | Rule |
+|---|---|
+| Scope | One `Ui`. The window content, the title bar, the menu bar and the status bar are searched. |
+| Not found | `find` returns an empty handle and `on` does nothing. `idError()` lists the id. |
+| Duplicate id | `find` returns an empty handle. `idError()` lists the id and the number of widgets. |
+| Wrong type | `find` returns an empty handle. `idError()` lists the widget type and the requested type. |
+| `Widget` | The base of every handle. `if (widget)` checks that the widget exists. It has no value functions. |
+| Timing | Call `find` and `on` after the widget is added with `ui.add`, `setMenuBar`, `setTitleBar` or `setStatusBar` |
 
 ### Keyboard focus
 
@@ -164,6 +254,7 @@ ui.add(checkbox("I agree", agree));
 | Signature | Description |
 |---|---|
 | `checkbox(text, bool&)` | Shows the variable and toggles it on click |
+| `checkbox(text)`, `checkbox(text, true)` | Holds its value. Returns a [`Check`](#widgets-that-hold-their-value). |
 
 | Key | Action |
 |---|---|
@@ -238,6 +329,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(text, bool&)` | Switch bound to the variable |
 | `toggle(text, bool&, callback)` | Also calls the callback after a click |
+| `toggle(text)`, `toggle(text, true[, callback])` | Holds its value. Returns a [`Check`](#widgets-that-hold-their-value). |
 | `toggle(...).icon(...)`, `toggle(icon(...), text, bool&[, callback])` | Shows an [icon](#icon) between the switch and the text |
 
 | Key | Action |
@@ -258,6 +350,7 @@ ui.add(input("Name", name).onSubmit([&] { ui.toast("Hello, ", name); }));
 | `input(hint, std::string&)` | Single-line text input. The hint is shown while the text is empty. |
 | `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed. Same as `.onSubmit(callback)`. |
 | `input(...).onChange(callback)` | Calls the callback after each edit |
+| `input(hint)` | Holds its text. Returns an [`Input`](#widgets-that-hold-their-value). |
 
 When Enter is pressed during Hangul IME composition, the composed character is inserted first and the callback is called once.
 
@@ -281,6 +374,7 @@ ui.add(textarea("Memo", memo, 6, [&] { std::printf("%zu\n", memo.size()); }));
 | `textarea(hint, std::string&)` | Multi-line text input with 4 visible lines |
 | `textarea(hint, std::string&, lines)` | Sets the number of visible lines |
 | `textarea(hint, std::string&, lines, callback)` | Also calls the callback after each change of the text |
+| `textarea(hint)`, `textarea(hint, lines)` | Holds its text. Returns a [`TextArea`](#widgets-that-hold-their-value). |
 
 Long lines wrap. Text taller than the box scrolls inside the box.
 
@@ -315,6 +409,7 @@ ui.add(
 | `spin(number&, min, max, step)` | Sets the step of the buttons and arrow keys |
 | `spin(number&, min, max, callback)` | Calls the callback when the user changes the value |
 | `spin(number&, min, max, step, callback)` | Both |
+| `spin(min, max, value[, step][, callback])` | Holds its value. Returns a [`Spin`](#widgets-that-hold-their-value). |
 
 | Item | Rule |
 |---|---|
@@ -348,6 +443,7 @@ ui.add(
 |---|---|
 | `slider(number&, min, max)` | Changes the variable by dragging |
 | `slider(number&, min, max, callback)` | Also calls the callback on each change |
+| `slider(min, max, value[, callback])` | Holds its value. Returns a [`Slider`](#widgets-that-hold-their-value). |
 
 | Key | Action |
 |---|---|
@@ -385,6 +481,7 @@ ui.add(
 | `combo(int&, std::vector<std::string>&)` | Drop-down list. The variable is the index of the selected option. The list is bound. |
 | `combo(int&, const std::vector<std::string>&)`, `combo(int&, {...})` | The list is copied once |
 | `combo(int&, list, callback)` | Calls the callback when the user selects another option |
+| `combo({...}[, index][, callback])` | Holds the index. Returns a [`Combo`](#widgets-that-hold-their-value). The list is copied. |
 
 An index outside the list selects no option.
 
@@ -417,6 +514,7 @@ ui.add(
 | `list(int&, items, rows)` | Sets the number of visible rows |
 | `list(int&, items, rows, on_change)` | Calls `on_change` when the user selects another row |
 | `list(int&, items, rows, on_change, on_open)` | Calls `on_open` on a double click or Enter |
+| `list({...}[, rows][, on_change][, on_open])` | Holds the index. Returns a [`List`](#widgets-that-hold-their-value). The items are copied. |
 
 | Item | Rule |
 |---|---|
@@ -1055,6 +1153,7 @@ ui.setMenuBar(
 | `item(text, shortcut, callback)` | Entry with a shortcut |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries are aligned. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | Entry that toggles a variable |
+| `check(text, true)`, `check(text, shortcut, true)` | Entry that holds its value. Returns a [`Check`](#widgets-that-hold-their-value). |
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | Sets the shortcut text and the key. Replaces a shortcut given as an argument. An empty string removes the shortcut. |
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
 | `separator()` | Separator line |
@@ -1088,6 +1187,34 @@ A shortcut is zero or more modifiers (`Ctrl`, `Shift`, `Alt`) and one key, joine
 When a menu bar has both `Ctrl+Plus` and `Ctrl+Shift+Plus`, Ctrl+Shift+= runs the entry with Shift.
 
 The menu shows the shortcut text as written. A shortcut that cannot be read does nothing, and `ui.shortcutError()` lists it with the entry text, one per line.
+
+```cpp
+bool saved = false;
+bool wrap = true;
+ui.setMenuBar(
+    menuBar(
+        menu(
+            "&File",
+            item("&Save", [&] { saved = true; }),
+            item("Save && E&xit", [&] { ui.close(); })
+        ),
+        menu("&View", check("&Wrap", wrap))
+    )
+);
+```
+
+An `&` in the text of a `menu`, `item` or `check` marks the next character as the access key. The `&` is not shown.
+
+| Item | Rule |
+|---|---|
+| Text | `&&` shows one `&`. An `&` followed by a space or at the end is shown as it is. Only the first `&` marks a key. |
+| Key | Letters `A` to `Z` and digits `0` to `9`. For another character, the underline is drawn but no key is assigned. |
+| Alt+key | Opens the menu of the menu bar with that key |
+| Left Alt alone | Shows the underlines while it is held. Pressing and releasing it keeps them; a key then opens the menu without Alt. Esc, a click or Alt again hides them. |
+| Open menu | A key runs the entry with that key, or opens its submenu. Context menus work the same way. |
+| Priority | A shortcut with the same keys runs instead of the access key |
+| Right Alt | Not used, because it is the Hangul/English key on Korean keyboards |
+| Dialog | Access keys are inactive while a dialog is open |
 
 ### status bar
 
@@ -1124,6 +1251,15 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `void run()` | Processes events until the window closes or `close()` is called. On a `Ui` returned by `App::open`, calls [`App::run()`](usage.md#multiple-windows). |
 | `void close()` | Ends `run()`. With `App`, closes this window only. |
 | `void onClose(std::function<void()> callback)` | Called once when the window closes |
+| `void onCloseRequest(std::function<bool()> callback)` | Decides whether the window [closes](usage.md#closing-a-window) |
+| `void post(std::function<void()> callback)`, `Poster poster() const` | Run a callback on the main thread from [another thread](usage.md#lifetime-and-threads) |
+| `ask(text, buttons, callback)` | Shows a [message box](#ask) |
+| `void onDrop(std::function<void(const std::vector<std::string>&)> callback)` | Receives [dropped files](#drag-and-drop) |
+| `clipboard`, `setClipboard` | [Clipboard](#clipboard) text |
+| `windowState`, `restoreWindowState` | [Window position and size](#window-state) |
+| `find`, `on`, `idError` | [Ids](#ids) |
+| `App& app() const` | The `App` that opened the window. Throws `std::logic_error` for a `Ui` that `App::open` did not create. |
+| `void inspect(bool on)` | Shows the [inspector](#inspector) |
 
 The tests of this library use `handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock`. These functions may change between versions.
 
@@ -1219,3 +1355,92 @@ struct FileFilter {
 | Windows | System dialog |
 | Linux | XDG desktop portal, or `zenity`. With neither, the result is empty. |
 | macOS | System dialog. Not tested. |
+
+### ask
+
+```cpp
+std::string text;
+ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int picked) {
+    if (picked == 0) writeText("memo.txt", text);
+    if (picked != 2) ui.close();
+});
+```
+
+| Signature | Description |
+|---|---|
+| `void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> callback = nullptr)` | Shows a message box with one button for each string. The callback receives the index of the chosen button. |
+
+| Item | Rule |
+|---|---|
+| Keys | Focus starts on the first button, so Enter chooses it. Esc chooses the last button. |
+| Close button | Same as Esc |
+| No buttons | One `OK` button |
+| Timing | Returns immediately. The callback runs after the box has closed, so it can call `ask` or `close` again. |
+| Several | A box opened while another is open appears on top |
+| Window close | While a box is open, the close button and Alt+F4 do nothing. `ui.close()` still works. |
+| Style | `dialog.ask`, `dialog.ask .message`, `dialog.ask .buttons`, `dialog.ask button.default` (the first button) |
+
+### drag and drop
+
+```cpp
+std::string dropped;
+ui.add(
+    label("Drop an image here")
+        .style("drop-zone")
+        .onDrop([&](const std::vector<std::string>& paths) { dropped = paths.front(); })
+);
+ui.onDrop([&](const std::vector<std::string>& paths) { ui.toast(paths.size(), " files"); });
+```
+
+| Function | Description |
+|---|---|
+| `.onDrop(callback)` | Called with the paths of the files dropped on the widget |
+| `void Ui::onDrop(callback)` | Called for files dropped where no widget has `onDrop` |
+
+| Item | Rule |
+|---|---|
+| Callback | `std::function<void(const std::vector<std::string>&)>`. Paths are UTF-8, one entry for each file or folder, never empty. |
+| Target | The innermost widget under the pointer that has `onDrop`. A disabled widget is skipped. |
+| Dialog | While a dialog is open, only widgets inside it receive files, and `Ui::onDrop` is not called |
+| Text | Dropped text is ignored |
+
+### clipboard
+
+| Function | Description |
+|---|---|
+| `std::string clipboard() const` | Text on the system clipboard, UTF-8. Empty when the clipboard has no text. |
+| `void setClipboard(const std::string& text)` | Puts the text on the system clipboard |
+
+### window state
+
+```cpp
+std::string state;
+if (readText("window.txt", state)) ui.restoreWindowState(state);
+ui.onClose([&] { writeText("window.txt", ui.windowState()); });
+```
+
+| Function | Description |
+|---|---|
+| `std::string windowState() const` | Position, size and maximized state of the window as text, such as `120 80 900 600 0` |
+| `bool restoreWindowState(const std::string& state)` | Applies a text from `windowState()`. Returns `false` and changes nothing for a text that cannot be read. |
+
+| Item | Rule |
+|---|---|
+| Format | `x y width height maximized`, integers separated by spaces. `maximized` is `0` or `1`. |
+| Maximized | The position and size are those of the window before it was maximized |
+| Missing monitor | When the top of the window would not be visible on any monitor, the window is centered on the main monitor |
+| Size | A size larger than the usable area of the monitor is reduced to it |
+
+### inspector
+
+```cpp
+ui.inspect(true);
+```
+
+| Item | Rule |
+|---|---|
+| Display | Outlines the widget under the pointer and shows a panel with its selector path, position and size, padding, border, font size, colors, and the CSS rules that match it, most specific first |
+| Rules | Each rule shows its file and line. Rules of the built-in style are marked `built-in`. |
+| F12 | After `inspect(true)`, F12 hides and shows the panel. Without `inspect(true)`, F12 goes to the program. |
+| `inspect(false)` | Hides the panel and releases F12 |
+| Input | Clicks and keys other than F12 still go to the widgets |

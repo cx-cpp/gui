@@ -4,7 +4,7 @@
 
 모든 위젯 함수와 `Ui` 함수의 API 레퍼런스입니다. 모든 이름은 `cx::gui` 네임스페이스에 있으며 `<cx/gui/ui.hpp>`에 선언되어 있습니다. 위젯별 선택자와 의사 요소는 [스타일](style.ko.md#위젯별-레퍼런스) 문서에 있습니다.
 
-- [공통 규칙](#공통-규칙): [텍스트 인자](#텍스트-인자), [메서드 체이닝](#메서드-체이닝), [키보드 포커스](#키보드-포커스)
+- [공통 규칙](#공통-규칙): [텍스트 인자](#텍스트-인자), [메서드 체이닝](#메서드-체이닝), [값을 가지는 위젯](#값을-가지는-위젯), [id](#id), [키보드 포커스](#키보드-포커스)
 - [텍스트](#텍스트): [label](#label), [pick](#pick)
 - [버튼과 선택](#버튼과-선택): [button](#button), [checkbox](#checkbox), [radio](#radio), [toggle](#toggle)
 - [텍스트 입력](#텍스트-입력): [input](#input), [textarea](#textarea)
@@ -15,13 +15,13 @@
 - [수정자](#수정자): [enabled](#enabled), [style](#style)
 - [아이콘과 이미지](#아이콘과-이미지): [icon](#icon), [image](#image)
 - [창 구성 요소](#창-구성-요소): [title bar](#title-bar), [menu bar](#menu-bar), [status bar](#status-bar)
-- [Ui 함수](#ui-함수): [toast](#toast), [file dialogs](#file-dialogs)
+- [Ui 함수](#ui-함수): [toast](#toast), [file dialogs](#file-dialogs), [ask](#ask), [drag and drop](#drag-and-drop), [clipboard](#clipboard), [window state](#window-state), [inspector](#inspector)
 
 ## 공통 규칙
 
 | 항목 | 규칙 |
 |---|---|
-| 반환값 | 모든 위젯 함수는 위젯을 가리키는 `std::unique_ptr`인 `NodePtr`를 반환합니다 |
+| 반환값 | 모든 위젯 함수는 위젯을 가리키는 `std::unique_ptr`인 `NodePtr`를 반환합니다. 변수 없이 만든 값 위젯은 대신 [핸들](#값을-가지는-위젯)을 반환합니다. |
 | 소유권 | `ui.add`, 컨테이너, `setTitleBar`, `setMenuBar`, `setStatusBar`가 위젯의 소유권을 가져갑니다. 전달한 뒤에는 `NodePtr`를 사용하지 않습니다. |
 | 바인딩된 변수 | const가 아닌 참조로 전달한 변수는 위젯에 바인딩됩니다. 위젯은 변수의 현재 값을 표시하고, 사용자 입력을 변수에 기록합니다. 변수는 `Ui`보다 오래 유지되어야 합니다. |
 | 복사되는 값 | 문자열 리터럴, 임시 객체, `const&` 또는 `&&`로 전달한 목록은 한 번 복사됩니다 |
@@ -70,6 +70,8 @@ ui.add(
 | `.onSubmit(callback)` | `input`: Enter를 누르면 호출합니다 |
 | `.onOpen(callback)` | `list`, `table`, `tree`: 두 번 클릭하거나 Enter를 누르면 호출합니다 |
 | `.shortcut(keys)` | 메뉴 `item`, `check`: [단축키](#menu-bar)를 지정합니다 |
+| `.id(name)` | [id](#id)를 지정합니다. 다시 호출하면 바뀝니다. |
+| `.onDrop(callback)` | 위젯에 파일을 [끌어다 놓으면](#drag-and-drop) 호출합니다 |
 | `.tooltip(text...)` | `tooltip(text..., widget)`과 같습니다 |
 | `.minSize(first, second)`, `.collapsible(...)` | [hsplit and vsplit](#hsplit-and-vsplit) 전용입니다 |
 
@@ -80,6 +82,94 @@ ui.add(
 | 순서 | `.tooltip()` 뒤의 `.style()`은 `tooltip()`을 감싼 `style()`처럼 툴팁 상자에 이름을 지정합니다. `.tooltip()` 뒤의 `.icon()`은 위젯에 적용됩니다. |
 | 감싸는 형식 | `style(...)`, `enabled(...)`, `tooltip(...)`, `button(icon(...), ...)`도 같은 결과를 냅니다 |
 | 콜백 | 마지막 인자로 넘긴 콜백을 먼저 호출하고, 체이닝한 콜백을 호출한 순서대로 이어서 호출합니다. 해당 이벤트가 없는 위젯에서는 무시됩니다. |
+
+### 값을 가지는 위젯
+
+```cpp
+auto name = input("Name");
+auto agree = checkbox("I agree");
+auto size = combo({"Small", "Medium", "Large"}, 1);
+ui.add(
+    column(
+        name,
+        agree,
+        size,
+        button("Send", [name, agree, size] {
+            if (agree.checked()) std::printf("%s %d\n", name.text().c_str(), size.index());
+        })
+    )
+);
+```
+
+값 위젯을 변수 없이 만들면 위젯이 값을 직접 보관하고 핸들을 반환합니다. 값은 핸들로 읽고 바꿉니다.
+
+| 함수 | 핸들 | 값 함수 |
+|---|---|---|
+| `input(hint)` | `Input` | `std::string text() const`, `void setText(std::string) const` |
+| `textarea(hint)`, `textarea(hint, lines)` | `TextArea` | `std::string text() const`, `void setText(std::string) const` |
+| `checkbox(text)`, `checkbox(text, true)` | `Check` | `bool checked() const`, `void setChecked(bool) const` |
+| `toggle(text)`, `toggle(text, true[, callback])` | `Check` | `checkbox`와 같습니다 |
+| `check(text, true)`, `check(text, shortcut, true)` | `Check` | `checkbox`와 같습니다 |
+| `combo({...}[, index][, callback])` | `Combo` | `int index() const`, `void setIndex(int) const` |
+| `list({...}[, rows][, on_change][, on_open])` | `List` | `int index() const`, `void setIndex(int) const`. 처음에는 선택된 행이 없습니다(`-1`). |
+| `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
+| `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
+
+| 항목 | 규칙 |
+|---|---|
+| 복사 | 핸들은 공유 참조입니다. 복사본도 같은 위젯을 가리키므로 람다에 값으로 캡처할 수 있습니다. |
+| 전달 | `NodePtr`를 받는 곳이면 어디든 핸들을 전달할 수 있습니다. 처음 전달할 때 위젯이 옮겨지고, 그 뒤에 전달하면 빈 `NodePtr`가 됩니다. |
+| 메서드 체이닝 | [체이닝 메서드](#메서드-체이닝)는 같은 핸들 타입을 반환합니다 |
+| 수명 | 위젯이 파괴될 때까지 값이 유지됩니다. 창이 닫힌 뒤에는 `if (handle)`이 `false`이고, 읽으면 `""`, `false`, `-1`, `0`을 반환하며, 바꾸는 함수는 아무것도 하지 않습니다. |
+| 숫자 타입 | `slider`와 `spin`은 `min`, `max`, `value`가 모두 정수이면 값을 반올림합니다 |
+| 콜백 | `setText`, `setChecked`, `setIndex`, `setValue`는 `onChange`를 호출하지 않습니다 |
+| 변수 | 변수를 받는 형식은 그대로입니다. `radio`, `table`, `tree`는 변수를 받는 형식만 있습니다. |
+| 스레드 | 핸들은 메인 스레드에서만 사용합니다. 다른 스레드에서는 [`ui.post`](usage.ko.md#수명과-스레드)를 사용합니다. |
+
+### id
+
+```cpp
+NodePtr notepadMenu() {
+    return menuBar(
+        menu(
+            "File",
+            item("Save").id("save").shortcut("Ctrl+S")
+        )
+    );
+}
+
+NodePtr notepadBody() {
+    return textarea("Text").id("editor");
+}
+
+void notepadWindow(Ui& ui) {
+    ui.setMenuBar(notepadMenu());
+    ui.add(notepadBody());
+    auto editor = ui.find<TextArea>("editor");
+    ui.on("save", [editor] { writeText("memo.txt", editor.text()); });
+}
+```
+
+```css
+#editor { flex: 1; }
+```
+
+| 함수 | 설명 |
+|---|---|
+| `.id(name)` | 위젯에 이름을 붙입니다. CSS에서는 `#name`으로 선택합니다. `.style("#name")`도 같은 id를 지정합니다. |
+| `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
+| `void Ui::on(const std::string& name, std::function<void()> callback)` | 기본 이벤트에 콜백을 추가합니다. 값 위젯은 `onChange`, 그 밖의 위젯은 `onClick`입니다. |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | `"click"`, `"change"`, `"submit"`, `"open"` 중 지정한 이벤트에 콜백을 추가합니다 |
+| `const std::string& Ui::idError() const` | id 관련 문제를 한 줄에 하나씩 반환합니다 |
+
+| 항목 | 규칙 |
+|---|---|
+| 범위 | `Ui` 하나입니다. 창 내용, 제목 표시줄, 메뉴 표시줄, 상태 표시줄에서 찾습니다. |
+| 없는 id | `find`는 빈 핸들을 반환하고 `on`은 아무것도 하지 않습니다. `idError()`에 그 id가 남습니다. |
+| 겹치는 id | `find`는 빈 핸들을 반환합니다. `idError()`에 id와 위젯 수가 남습니다. |
+| 타입 불일치 | `find`는 빈 핸들을 반환합니다. `idError()`에 위젯의 타입과 요청한 타입이 남습니다. |
+| `Widget` | 모든 핸들의 기반 클래스입니다. `if (widget)`으로 위젯이 있는지 확인합니다. 값 함수는 없습니다. |
+| 시점 | `ui.add`, `setMenuBar`, `setTitleBar`, `setStatusBar`로 위젯을 추가한 뒤에 `find`와 `on`을 호출합니다 |
 
 ### 키보드 포커스
 
@@ -164,6 +254,7 @@ ui.add(checkbox("I agree", agree));
 | 시그니처 | 설명 |
 |---|---|
 | `checkbox(text, bool&)` | 변수의 값을 표시하고 클릭하면 값을 반전합니다 |
+| `checkbox(text)`, `checkbox(text, true)` | 값을 직접 보관합니다. [`Check`](#값을-가지는-위젯)를 반환합니다. |
 
 | 키 | 동작 |
 |---|---|
@@ -238,6 +329,7 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 |---|---|
 | `toggle(text, bool&)` | 변수에 바인딩된 스위치 |
 | `toggle(text, bool&, callback)` | 클릭한 뒤 콜백도 호출합니다 |
+| `toggle(text)`, `toggle(text, true[, callback])` | 값을 직접 보관합니다. [`Check`](#값을-가지는-위젯)를 반환합니다. |
 | `toggle(...).icon(...)`, `toggle(icon(...), text, bool&[, callback])` | 스위치와 텍스트 사이에 [아이콘](#icon)을 표시합니다 |
 
 | 키 | 동작 |
@@ -258,6 +350,7 @@ ui.add(input("Name", name).onSubmit([&] { ui.toast("Hello, ", name); }));
 | `input(hint, std::string&)` | 한 줄 텍스트 입력. 텍스트가 비어 있으면 안내 문구 `hint`를 표시합니다. |
 | `input(hint, std::string&, callback)` | Enter를 누르면 콜백도 호출합니다. `.onSubmit(callback)`과 같습니다. |
 | `input(...).onChange(callback)` | 편집할 때마다 콜백을 호출합니다 |
+| `input(hint)` | 텍스트를 직접 보관합니다. [`Input`](#값을-가지는-위젯)을 반환합니다. |
 
 한글 조합 중에 Enter를 누르면 조합 중인 글자를 먼저 입력한 뒤 콜백을 한 번 호출합니다.
 
@@ -281,6 +374,7 @@ ui.add(textarea("Memo", memo, 6, [&] { std::printf("%zu\n", memo.size()); }));
 | `textarea(hint, std::string&)` | 4줄을 표시하는 여러 줄 텍스트 입력 |
 | `textarea(hint, std::string&, lines)` | 표시할 줄 수를 지정합니다 |
 | `textarea(hint, std::string&, lines, callback)` | 텍스트가 바뀔 때마다 콜백도 호출합니다 |
+| `textarea(hint)`, `textarea(hint, lines)` | 텍스트를 직접 보관합니다. [`TextArea`](#값을-가지는-위젯)를 반환합니다. |
 
 긴 줄은 줄 바꿈됩니다. 텍스트가 상자보다 높으면 상자 안에서 스크롤됩니다.
 
@@ -315,6 +409,7 @@ ui.add(
 | `spin(number&, min, max, step)` | 버튼과 방향키의 증감 단위를 지정합니다 |
 | `spin(number&, min, max, callback)` | 사용자가 값을 바꾸면 콜백을 호출합니다 |
 | `spin(number&, min, max, step, callback)` | 두 기능을 함께 사용합니다 |
+| `spin(min, max, value[, step][, callback])` | 값을 직접 보관합니다. [`Spin`](#값을-가지는-위젯)을 반환합니다. |
 
 | 항목 | 규칙 |
 |---|---|
@@ -348,6 +443,7 @@ ui.add(
 |---|---|
 | `slider(number&, min, max)` | 끌어서 변수의 값을 바꿉니다 |
 | `slider(number&, min, max, callback)` | 값이 바뀔 때마다 콜백도 호출합니다 |
+| `slider(min, max, value[, callback])` | 값을 직접 보관합니다. [`Slider`](#값을-가지는-위젯)를 반환합니다. |
 
 | 키 | 동작 |
 |---|---|
@@ -385,6 +481,7 @@ ui.add(
 | `combo(int&, std::vector<std::string>&)` | 드롭다운 목록. 변수는 선택된 옵션의 인덱스이며, 목록은 바인딩됩니다. |
 | `combo(int&, const std::vector<std::string>&)`, `combo(int&, {...})` | 목록을 한 번 복사합니다 |
 | `combo(int&, list, callback)` | 사용자가 다른 옵션을 선택하면 콜백을 호출합니다 |
+| `combo({...}[, index][, callback])` | 선택 번호를 직접 보관합니다. [`Combo`](#값을-가지는-위젯)를 반환합니다. 목록은 복사됩니다. |
 
 인덱스가 목록 범위를 벗어나면 아무 옵션도 선택되지 않습니다.
 
@@ -417,6 +514,7 @@ ui.add(
 | `list(int&, items, rows)` | 표시할 행 수를 지정합니다 |
 | `list(int&, items, rows, on_change)` | 사용자가 다른 행을 선택하면 `on_change`를 호출합니다 |
 | `list(int&, items, rows, on_change, on_open)` | 더블 클릭하거나 Enter를 누르면 `on_open`을 호출합니다 |
+| `list({...}[, rows][, on_change][, on_open])` | 선택 번호를 직접 보관합니다. [`List`](#값을-가지는-위젯)를 반환합니다. 항목은 복사됩니다. |
 
 | 항목 | 규칙 |
 |---|---|
@@ -1055,6 +1153,7 @@ ui.setMenuBar(
 | `item(text, shortcut, callback)` | 단축키가 있는 항목 |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | 텍스트 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 텍스트를 같은 위치에 정렬합니다. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | 변수를 반전하는 항목 |
+| `check(text, true)`, `check(text, shortcut, true)` | 값을 직접 보관하는 항목. [`Check`](#값을-가지는-위젯)를 반환합니다. |
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | 단축키 텍스트와 키를 함께 지정합니다. 인자로 준 단축키를 대체하며, 빈 문자열을 주면 단축키를 제거합니다. |
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
 | `separator()` | 구분선 |
@@ -1088,6 +1187,34 @@ ui.setMenuBar(
 메뉴 표시줄에 `Ctrl+Plus`와 `Ctrl+Shift+Plus`가 함께 있으면 Ctrl+Shift+=는 Shift가 있는 항목을 실행합니다.
 
 메뉴에는 단축키 텍스트를 지정한 그대로 표시합니다. 읽을 수 없는 단축키는 동작하지 않으며, `ui.shortcutError()`가 항목 텍스트와 함께 한 줄에 하나씩 반환합니다.
+
+```cpp
+bool saved = false;
+bool wrap = true;
+ui.setMenuBar(
+    menuBar(
+        menu(
+            "&File",
+            item("&Save", [&] { saved = true; }),
+            item("Save && E&xit", [&] { ui.close(); })
+        ),
+        menu("&View", check("&Wrap", wrap))
+    )
+);
+```
+
+`menu`, `item`, `check`의 텍스트에서 `&`는 바로 뒤 글자를 액세스 키로 지정합니다. `&`는 화면에 표시하지 않습니다.
+
+| 항목 | 규칙 |
+|---|---|
+| 텍스트 | `&&`는 `&` 하나로 표시합니다. 뒤에 공백이 오거나 맨 끝에 있는 `&`는 그대로 표시합니다. 첫 번째 `&`만 키를 지정합니다. |
+| 키 | 영문자 `A`~`Z`와 숫자 `0`~`9`입니다. 그 밖의 글자는 밑줄만 그리고 키는 지정하지 않습니다. |
+| Alt+키 | 그 키를 가진 메뉴 표시줄의 메뉴를 엽니다 |
+| 왼쪽 Alt만 누름 | 누르고 있는 동안 밑줄을 표시합니다. 눌렀다 떼면 밑줄이 유지되고, 그 상태에서는 Alt 없이 키만 눌러도 메뉴가 열립니다. Esc, 클릭, Alt를 다시 누르면 밑줄이 사라집니다. |
+| 열린 메뉴 | 키를 누르면 그 키를 가진 항목을 실행하거나 하위 메뉴를 엽니다. 컨텍스트 메뉴에서도 같습니다. |
+| 우선순위 | 같은 키 조합의 단축키가 있으면 단축키를 실행합니다 |
+| 오른쪽 Alt | 한국어 키보드에서 한/영 키이므로 사용하지 않습니다 |
+| 대화 상자 | 대화 상자가 열려 있는 동안에는 액세스 키가 동작하지 않습니다 |
 
 ### status bar
 
@@ -1124,6 +1251,15 @@ ui.setStatusBar(
 | `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다. `App::open`이 반환한 `Ui`에서는 [`App::run()`](usage.ko.md#여러-창)을 호출합니다. |
 | `void close()` | `run()`을 종료합니다. `App`에서는 이 창만 닫습니다. |
 | `void onClose(std::function<void()> callback)` | 창이 닫힐 때 한 번 호출됩니다 |
+| `void onCloseRequest(std::function<bool()> callback)` | 창을 [닫을지](usage.ko.md#창-닫기) 정합니다 |
+| `void post(std::function<void()> callback)`, `Poster poster() const` | [다른 스레드](usage.ko.md#수명과-스레드)에서 메인 스레드로 콜백을 넘깁니다 |
+| `ask(text, buttons, callback)` | [메시지 상자](#ask)를 표시합니다 |
+| `void onDrop(std::function<void(const std::vector<std::string>&)> callback)` | [끌어다 놓은 파일](#drag-and-drop)을 받습니다 |
+| `clipboard`, `setClipboard` | [클립보드](#clipboard)의 텍스트 |
+| `windowState`, `restoreWindowState` | [창 위치와 크기](#window-state) |
+| `find`, `on`, `idError` | [id](#id) |
+| `App& app() const` | 이 창을 연 `App`입니다. `App::open`으로 만들지 않은 `Ui`에서는 `std::logic_error`를 던집니다. |
+| `void inspect(bool on)` | [위젯 살펴보기](#inspector)를 표시합니다 |
 
 `handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하는 함수이며 버전에 따라 바뀔 수 있습니다.
 
@@ -1219,3 +1355,92 @@ struct FileFilter {
 | Windows | 시스템 대화 상자 |
 | Linux | XDG desktop portal 또는 `zenity`. 둘 다 없으면 빈 결과를 전달합니다. |
 | macOS | 시스템 대화 상자. 테스트하지 않았습니다. |
+
+### ask
+
+```cpp
+std::string text;
+ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int picked) {
+    if (picked == 0) writeText("memo.txt", text);
+    if (picked != 2) ui.close();
+});
+```
+
+| 시그니처 | 설명 |
+|---|---|
+| `void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> callback = nullptr)` | 문자열마다 버튼이 하나씩 있는 메시지 상자를 표시합니다. 콜백은 고른 버튼의 번호를 받습니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 키 | 포커스가 첫 번째 버튼에서 시작하므로 Enter는 첫 번째 버튼을 고릅니다. Esc는 마지막 버튼을 고릅니다. |
+| 닫기 버튼 | Esc와 같습니다 |
+| 버튼 없음 | `OK` 버튼 하나를 표시합니다 |
+| 시점 | 바로 반환합니다. 콜백은 상자가 닫힌 뒤 호출되므로 그 안에서 `ask`나 `close`를 다시 호출할 수 있습니다. |
+| 여러 개 | 상자가 열려 있는 동안 새로 연 상자는 위에 표시됩니다 |
+| 창 닫기 | 상자가 열려 있는 동안 닫기 버튼과 Alt+F4는 동작하지 않습니다. `ui.close()`는 동작합니다. |
+| 스타일 | `dialog.ask`, `dialog.ask .message`, `dialog.ask .buttons`, `dialog.ask button.default`(첫 번째 버튼) |
+
+### drag and drop
+
+```cpp
+std::string dropped;
+ui.add(
+    label("Drop an image here")
+        .style("drop-zone")
+        .onDrop([&](const std::vector<std::string>& paths) { dropped = paths.front(); })
+);
+ui.onDrop([&](const std::vector<std::string>& paths) { ui.toast(paths.size(), " files"); });
+```
+
+| 함수 | 설명 |
+|---|---|
+| `.onDrop(callback)` | 위젯에 놓은 파일의 경로로 콜백을 호출합니다 |
+| `void Ui::onDrop(callback)` | `onDrop`이 있는 위젯이 없는 곳에 파일을 놓으면 호출합니다 |
+
+| 항목 | 규칙 |
+|---|---|
+| 콜백 | `std::function<void(const std::vector<std::string>&)>`입니다. 경로는 UTF-8이고 파일이나 폴더마다 하나씩이며, 비어 있는 경우는 없습니다. |
+| 대상 | 포인터 아래에서 `onDrop`이 있는 가장 안쪽 위젯입니다. 비활성화된 위젯은 건너뜁니다. |
+| 대화 상자 | 대화 상자가 열려 있는 동안에는 그 안의 위젯만 파일을 받으며 `Ui::onDrop`은 호출되지 않습니다 |
+| 텍스트 | 끌어다 놓은 텍스트는 무시합니다 |
+
+### clipboard
+
+| 함수 | 설명 |
+|---|---|
+| `std::string clipboard() const` | 시스템 클립보드의 텍스트를 UTF-8로 반환합니다. 텍스트가 없으면 빈 문자열입니다. |
+| `void setClipboard(const std::string& text)` | 텍스트를 시스템 클립보드에 넣습니다 |
+
+### window state
+
+```cpp
+std::string state;
+if (readText("window.txt", state)) ui.restoreWindowState(state);
+ui.onClose([&] { writeText("window.txt", ui.windowState()); });
+```
+
+| 함수 | 설명 |
+|---|---|
+| `std::string windowState() const` | 창의 위치, 크기, 최대화 여부를 `120 80 900 600 0` 같은 텍스트로 반환합니다 |
+| `bool restoreWindowState(const std::string& state)` | `windowState()`가 반환한 텍스트를 적용합니다. 읽을 수 없는 텍스트면 아무것도 바꾸지 않고 `false`를 반환합니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 형식 | `x y width height maximized` 순서의 정수를 공백으로 구분합니다. `maximized`는 `0` 또는 `1`입니다. |
+| 최대화 | 위치와 크기는 최대화하기 전 창의 값입니다 |
+| 없는 모니터 | 창의 윗부분이 어느 모니터에도 보이지 않으면 주 모니터의 가운데에 엽니다 |
+| 크기 | 모니터의 사용 가능 영역보다 크면 그 영역에 맞게 줄입니다 |
+
+### inspector
+
+```cpp
+ui.inspect(true);
+```
+
+| 항목 | 규칙 |
+|---|---|
+| 표시 | 포인터 아래 위젯에 테두리를 그리고, 선택자 경로, 위치와 크기, padding, border, 글자 크기, 색, 그 위젯에 맞는 CSS 규칙을 우선순위가 높은 것부터 패널에 표시합니다 |
+| 규칙 | 규칙마다 파일과 줄 번호를 표시합니다. 기본 스타일의 규칙에는 `built-in`을 표시합니다. |
+| F12 | `inspect(true)`를 호출한 뒤에는 F12로 패널을 숨기고 표시합니다. `inspect(true)`를 호출하지 않으면 F12는 프로그램에 전달됩니다. |
+| `inspect(false)` | 패널을 숨기고 F12를 프로그램에 돌려줍니다 |
+| 입력 | F12를 제외한 클릭과 키는 그대로 위젯에 전달됩니다 |
