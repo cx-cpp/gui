@@ -37,6 +37,8 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | Method chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` after any widget function, such as `button("Save", callback).icon("save").style("primary")`. The wrapping forms remain available. |
 | `.enabled(bool)`, `.enabled(condition)` | `.enabled(false)` and `enabled(false, widget)` fix the state to a value. `.enabled([&] { return changed; })` calls a condition. `.enabled(bool&)` still binds a variable. |
 | `.shortcut()` | `item(...).shortcut("F5")` and `check(...).shortcut(keys)` set the shortcut text and key, and replace a shortcut given as an argument. |
+| `tabbar` | `tabbar(int&, std::vector<T>&, make)` creates only the row of tabs, for example in a title bar. `tab(text...)` creates a tab without content. |
+| Widgets in the menu bar, `spacer()` | `menuBar()` takes buttons, combos, labels and other widgets besides menus. `spacer()` takes the remaining space in a row, column, title bar or menu bar. |
 | Shortcut keys `Plus` and `Minus` | `Ctrl++`, `Ctrl+Plus` and `Ctrl+Minus` work with the main keyboard and the keypad. `ui.shortcutError()` lists shortcuts that cannot be read. New `Key::Plus` for the keypad `+`. |
 | Callback methods | `.onClick()`, `.onChange()`, `.onSubmit()` and `.onOpen()` add callbacks. `button(text...)`, `item(text)` and `item(text, shortcut)` create widgets without a callback. `input` calls `.onChange()` callbacks after each edit. |
 | `radio` with a widget | `radio(int&, value, widget)` makes a whole widget one selectable item. CSS `radioitem`. |

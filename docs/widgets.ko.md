@@ -539,6 +539,17 @@ ui.add(
 | `column(widgets...)` | 위에서 아래 |
 | `row(widgets...)` | 왼쪽에서 오른쪽 |
 | `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | 반복문에서 만든 위젯용입니다. 벡터는 `std::move`로 전달합니다. |
+| `spacer()` | `row`, `column`, 제목 표시줄, 메뉴 표시줄에서 남는 공간을 차지하는 빈 위젯입니다 |
+
+```cpp
+ui.add(
+    row(
+        label("Left"),
+        spacer(),
+        button("Right")
+    )
+);
+```
 
 ```cpp
 std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
@@ -701,6 +712,26 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | 사용자가 페이지를 바꾸면 콜백도 호출합니다 |
 | `tab(...).closable(callback)` | 탭에 닫기 버튼을 추가합니다. 버튼을 클릭하거나 탭을 가운데 버튼으로 클릭하면 콜백을 호출합니다. |
 | `tab(...).dirty(bool&)` | 변수가 `true`인 동안 점을 표시합니다. 닫기 버튼이 있는 탭에서는 포인터가 탭 위에 올라올 때까지 점이 닫기 버튼 자리에 표시됩니다. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | 페이지 없이 탭 줄만 만듭니다. `make`는 내용이 없는 `tab(text...)`을 반환합니다. 변수에 맞는 내용은 애플리케이션이 다른 곳에 표시합니다. |
+| `tab(text...)` | `tabbar`용 내용 없는 탭 |
+
+```cpp
+std::vector<std::string> files{"a.txt", "b.txt"};
+std::vector<std::string> texts{"first", "second"};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, files, [](std::string& name) { return tab(name); }),
+        button(icon("plus")).onClick([&] {
+            files.push_back("new.txt");
+            texts.push_back("");
+        })
+    )
+);
+ui.add(label("Page ", page));
+```
+
+벡터 변경, 닫기, 닫은 뒤 페이지, 넘침은 아래 벡터 탭 규칙을 따릅니다. 제목 표시줄 안에서 탭을 끌면 탭이 선택되고, 탭 옆의 빈 곳을 끌면 창이 이동합니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -963,7 +994,7 @@ ui.setMenuBar(
 
 | 함수 | 설명 |
 |---|---|
-| `menuBar(menus...)` | `setMenuBar`에 전달할 메뉴 표시줄 |
+| `menuBar(widgets...)` | `setMenuBar`에 전달할 메뉴 표시줄입니다. `menu` 외에 `button`, `combo`, `label`, `spacer()` 같은 위젯도 받습니다. |
 | `menu(title, entries...)` | 메뉴. 메뉴 안에 두면 하위 메뉴가 됩니다. |
 | `item(text)`, `item(text, shortcut)` | 콜백이 없는 항목입니다. `.onClick()`으로 콜백을 추가합니다. |
 | `item(text, callback)` | 콜백을 호출하는 항목 |
@@ -973,6 +1004,22 @@ ui.setMenuBar(
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | 단축키 텍스트와 키를 함께 지정합니다. 인자로 준 단축키를 대체하며, 빈 문자열을 주면 단축키를 제거합니다. |
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
 | `separator()` | 구분선 |
+
+```cpp
+int heading = 0;
+std::vector<std::string> headings{"Body", "Title"};
+ui.setMenuBar(
+    menuBar(
+        menu("File", item("Quit").onClick([&] { ui.close(); })),
+        combo(heading, headings),
+        button("B"),
+        spacer(),
+        button(icon("settings"))
+    )
+);
+```
+
+`menu`가 아닌 위젯은 왼쪽부터 순서대로 배치하며 세로 가운데에 정렬합니다. 메뉴가 열린 상태에서 포인터를 올려도 다른 메뉴가 열리지 않으며, Tab 포커스를 받지 않습니다.
 
 단축키는 수정 키(`Ctrl`, `Shift`, `Alt`) 0개 이상과 키 하나를 `+`로 연결해 지정합니다. 예: `Ctrl+Shift+S`. 이름은 대소문자를 구분하지 않으며 공백은 무시합니다. macOS에서는 Command 키가 `Ctrl`로 동작합니다. 대화 상자가 열려 있는 동안 단축키는 동작하지 않습니다.
 

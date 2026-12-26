@@ -33,9 +33,9 @@
 | 텍스트 입력 | `input`(한 줄), `textarea`(여러 줄), 안내 문구(placeholder), 선택, 클립보드, 한글 IME 조합 |
 | 숫자 | `spin`, `slider`, `progress` |
 | 목록 | `combo`, `list`, `table`(정렬, 열 너비 조절), `tree`(펼침과 접기) |
-| 컨테이너 | `column`, `row`, `scroll`, `hsplit`과 `vsplit`(최소 크기, 패널 접기), `collapse`, `tabs`(고정 페이지, 또는 벡터 원소마다 닫을 수 있는 탭) |
+| 컨테이너 | `column`, `row`, `scroll`, `hsplit`과 `vsplit`(최소 크기, 패널 접기), `collapse`, `tabs`(고정 페이지, 또는 벡터 원소마다 닫을 수 있는 탭), `tabbar`(탭 줄만), `spacer` |
 | 오버레이 | `dialog`(모달), `tooltip`, `contextmenu`, 토스트 알림 |
-| 창 구성 요소 | 시스템 제목 표시줄 또는 위젯으로 만든 제목 표시줄, 하위 메뉴와 단축키를 지원하는 메뉴 표시줄, 상태 표시줄 |
+| 창 구성 요소 | 시스템 제목 표시줄 또는 위젯으로 만든 제목 표시줄, 하위 메뉴, 단축키, 다른 위젯을 둘 수 있는 메뉴 표시줄, 상태 표시줄 |
 | 키보드 | Tab·Shift+Tab 포커스 이동, 방향키, Enter, Space, Esc, 메뉴 키 |
 | 메서드 체이닝 | 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`, `.onClick()`, `.onChange()`, `.onSubmit()`, `.onOpen()`, `.shortcut()` 사용 |
 | 레이아웃 | CSS flexbox 속성을 사용하는 행과 열 |

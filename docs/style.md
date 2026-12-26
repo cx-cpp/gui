@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 Specificity and `!important` work as in CSS.
 
-The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
+The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
 
 ## Pseudo-classes
 
@@ -432,6 +432,12 @@ radioitem:checked .status {
 
 `scrollbar-color` sets the thumb and track colors when no rule sets `scrollbar` or `scrollbar::thumb`.
 
+### spacer
+
+| Selector | Target |
+|---|---|
+| `spacer` | Empty widget. The built-in style is `flex: 1`. `width` or `height` sets a fixed size with `flex: 0`. |
+
 ### hsplit and vsplit
 
 | Selector | Target |
@@ -455,7 +461,7 @@ A split takes the full width of a `column`. `flex: 1` makes it take the remainin
 
 | Selector | Target |
 |---|---|
-| `tabs` | Whole widget |
+| `tabs` | Whole widget. `tabbar()` also creates a `tabs` with only a `tabbar` and no `tabpage`. |
 | `tabbar` | Row of tab buttons. Tabs that do not fit are clipped and scroll horizontally. |
 | `tabbutton` | Tab button. `:hover` `:checked` `:focus` `:disabled`. |
 | `tabbutton::close` | Close button of a closable tab. `mark-shape`, `:hover` `:active`. |
@@ -525,7 +531,7 @@ The built-in style gives the status icons their colors. When an application rule
 
 | Selector | Target |
 |---|---|
-| `menubar` | Menu bar |
+| `menubar` | Menu bar. `gap` sets the space between its widgets. |
 | `menu` | Menu title |
 | `menu::popup` | Open menu |
 | `item` | Entry. `:hover` `:checked` `:disabled`. |

@@ -539,6 +539,17 @@ ui.add(
 | `column(widgets...)` | Top to bottom |
 | `row(widgets...)` | Left to right |
 | `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | Same, for widgets created in a loop. Pass the vector with `std::move`. |
+| `spacer()` | Empty widget that takes the remaining space in a `row`, `column`, title bar or menu bar |
+
+```cpp
+ui.add(
+    row(
+        label("Left"),
+        spacer(),
+        button("Right")
+    )
+);
+```
 
 ```cpp
 std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
@@ -701,6 +712,26 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | Also calls the callback when the user switches pages |
 | `tab(...).closable(callback)` | Adds a close button to the tab. Clicking the button, or clicking the tab with the middle button, calls the callback. |
 | `tab(...).dirty(bool&)` | Shows a dot while the variable is `true`. On a closable tab, the dot replaces the close button until the pointer is over the tab. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | Only the row of tabs, without pages. `make` returns `tab(text...)` without content. The application shows the content for the variable elsewhere. |
+| `tab(text...)` | Tab without content, for `tabbar` |
+
+```cpp
+std::vector<std::string> files{"a.txt", "b.txt"};
+std::vector<std::string> texts{"first", "second"};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, files, [](std::string& name) { return tab(name); }),
+        button(icon("plus")).onClick([&] {
+            files.push_back("new.txt");
+            texts.push_back("");
+        })
+    )
+);
+ui.add(label("Page ", page));
+```
+
+`tabbar` follows the vector tab rules below for vector changes, closing, the page after closing and overflow. In a title bar, dragging a tab selects it. Dragging the empty area beside the tabs moves the window.
 
 | Item | Rule |
 |---|---|
@@ -963,7 +994,7 @@ ui.setMenuBar(
 
 | Function | Description |
 |---|---|
-| `menuBar(menus...)` | Menu bar for `setMenuBar` |
+| `menuBar(widgets...)` | Menu bar for `setMenuBar`. Besides `menu`, it takes other widgets such as `button`, `combo`, `label` and `spacer()`. |
 | `menu(title, entries...)` | Menu, or a submenu inside a menu |
 | `item(text)`, `item(text, shortcut)` | Entry without a callback. `.onClick()` adds one. |
 | `item(text, callback)` | Entry that calls the callback |
@@ -973,6 +1004,22 @@ ui.setMenuBar(
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | Sets the shortcut text and the key. Replaces a shortcut given as an argument. An empty string removes the shortcut. |
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
 | `separator()` | Separator line |
+
+```cpp
+int heading = 0;
+std::vector<std::string> headings{"Body", "Title"};
+ui.setMenuBar(
+    menuBar(
+        menu("File", item("Quit").onClick([&] { ui.close(); })),
+        combo(heading, headings),
+        button("B"),
+        spacer(),
+        button(icon("settings"))
+    )
+);
+```
+
+Widgets other than `menu` are placed in order from the left, centered vertically. Moving the pointer over them while a menu is open does not open another menu. They are not Tab stops.
 
 A shortcut is zero or more modifiers (`Ctrl`, `Shift`, `Alt`) and one key, joined by `+`, such as `Ctrl+Shift+S`. Names are case-insensitive, and spaces are ignored. On macOS, Command works as `Ctrl`. Shortcuts are inactive while a dialog is open.
 
