@@ -210,6 +210,7 @@ public:
     virtual void addOnSubmit(std::function<void()> callback);
     virtual void addOnOpen(std::function<void()> callback);
     virtual void setShortcut(const std::string& keys);
+    virtual std::string shortcutError() const;
     static void chain(std::function<void()>& slot, std::function<void()> callback);
 };
 
@@ -701,6 +702,7 @@ public:
     bool checkStyle();
     const std::string& styleError() const;
     const std::string& iconError() const;
+    const std::string& shortcutError() const;
     void every(int milliseconds, std::function<void()> function);
     void run();
 
@@ -732,6 +734,7 @@ private:
     bool switchTabs(bool backwards);
     bool syncDialogs();
     bool syncTabs(bool run_pending);
+    detail::Node* findMenuShortcut(const Event& e);
     bool inDialog(const detail::Node* node) const;
     detail::Node* dialogOf(const detail::Node* node) const;
     detail::Node* tipAt(float x, float y);
@@ -796,6 +799,7 @@ private:
     std::vector<Timer> timers_;
     std::string style_error_;
     mutable std::string icon_error_;
+    mutable std::string shortcut_error_;
     bool dirty_ = true;
     bool closed_ = false;
 };

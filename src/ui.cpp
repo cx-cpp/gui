@@ -24,13 +24,19 @@ using namespace detail;
 
 namespace {
 
+bool loose_plus = false;
+
 struct Shortcut {
     Key key = Key::None;
     bool ctrl = false;
     bool shift = false;
     bool alt = false;
 
-    bool matches(const Event& e) const { return key != Key::None && e.key == key && e.ctrl == ctrl && e.shift == shift && e.alt == alt; }
+    bool matches(const Event& e) const {
+        if (key == Key::None || e.ctrl != ctrl || e.alt != alt) return false;
+        if (key == Key::Plus) return (e.key == Key::Plus || e.key == Key::Equal) && (e.shift == shift || (loose_plus && !shift));
+        return e.key == key && e.shift == shift;
+    }
 };
 
 Key keyFromName(const std::string& name) {
@@ -47,16 +53,27 @@ Key keyFromName(const std::string& name) {
         {"del", Key::Delete},     {"delete", Key::Delete},     {"left", Key::Left},   {"right", Key::Right}, {"up", Key::Up},
         {"down", Key::Down},      {"home", Key::Home},         {"end", Key::End},     {"pageup", Key::PageUp}, {"pagedown", Key::PageDown},
         {"insert", Key::Insert},  {"space", Key::Space},       {"-", Key::Minus},     {"=", Key::Equal},     {",", Key::Comma},
-        {".", Key::Period},       {"/", Key::Slash},
+        {".", Key::Period},       {"/", Key::Slash},           {"+", Key::Plus},      {"plus", Key::Plus},   {"minus", Key::Minus},
     };
     for (const auto& [text, key] : names)
         if (name == text) return key;
     return Key::None;
 }
 
-Shortcut parseShortcut(const std::string& text) {
+Shortcut parseShortcut(std::string text) {
+    text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
     Shortcut s;
     std::string part;
+    if (text.size() >= 2 && text.back() == '+' && text[text.size() - 2] == '+') {
+        Shortcut mods = text.size() == 2 ? Shortcut{} : parseShortcut(text.substr(0, text.size() - 2) + "+a");
+        if (text.size() > 2 && mods.key == Key::None) return Shortcut{};
+        mods.key = Key::Plus;
+        return mods;
+    }
+    if (text == "+") {
+        s.key = Key::Plus;
+        return s;
+    }
     auto finish = [&] {
         if (part == "ctrl")
             s.ctrl = true;
@@ -2177,6 +2194,8 @@ public:
         keys_ = parseShortcut(keys);
     }
 
+    std::string shortcutError() const override { return !shortcut_.text.empty() && keys_.key == Key::None ? "Unknown shortcut: " + shortcut_.text + " (" + label_ + ")\n" : ""; }
+
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
 private:
@@ -2199,6 +2218,8 @@ public:
         shortcut_.text = keys;
         keys_ = parseShortcut(keys);
     }
+
+    std::string shortcutError() const override { return !shortcut_.text.empty() && keys_.key == Key::None ? "Unknown shortcut: " + shortcut_.text + " (" + label_ + ")\n" : ""; }
 
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
@@ -5024,6 +5045,8 @@ void Node::addOnOpen(std::function<void()>) {}
 
 void Node::setShortcut(const std::string&) {}
 
+std::string Node::shortcutError() const { return {}; }
+
 void Node::chain(std::function<void()>& slot, std::function<void()> f) {
     if (!f) return;
     if (!slot) {
@@ -5665,6 +5688,29 @@ bool Ui::checkStyle() {
 
 const std::string& Ui::styleError() const { return style_error_; }
 
+static void collectShortcutErrors(const Node& node, std::string& out) {
+    out += node.shortcutError();
+    for (const NodePtr& child : node.children) collectShortcutErrors(*child, out);
+}
+
+Node* Ui::findMenuShortcut(const Event& e) {
+    loose_plus = false;
+    Node* found = bar_->findShortcut(e);
+    if (!found && e.shift && (e.key == Key::Equal || e.key == Key::Plus)) {
+        loose_plus = true;
+        found = bar_->findShortcut(e);
+        loose_plus = false;
+    }
+    return found;
+}
+
+const std::string& Ui::shortcutError() const {
+    shortcut_error_.clear();
+    for (const NodePtr* node : {&root_, &title_, &bar_, &status_})
+        if (*node) collectShortcutErrors(**node, shortcut_error_);
+    return shortcut_error_;
+}
+
 const std::string& Ui::iconError() const {
     icon_error_.clear();
     for (const NodePtr* node : {&root_, &title_, &bar_, &status_})
@@ -6180,7 +6226,7 @@ void Ui::handle(const Event& e) {
                 revealFocus();
             } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {
                 break;
-            } else if (Node* node = bar_ && !e.repeat && dialogs_.empty() ? bar_->findShortcut(e) : nullptr) {
+            } else if (Node* node = bar_ && !e.repeat && dialogs_.empty() ? findMenuShortcut(e) : nullptr) {
                 activate(node, true);
                 aiming_ = false;
                 dirty_ = true;

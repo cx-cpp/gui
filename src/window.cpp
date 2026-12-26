@@ -90,7 +90,10 @@ Key toKey(SDL_Keycode k) {
         case SDLK_PAGEDOWN: return Key::PageDown;
         case SDLK_INSERT: return Key::Insert;
         case SDLK_SPACE: return Key::Space;
-        case SDLK_MINUS: return Key::Minus;
+        case SDLK_MINUS:
+        case SDLK_KP_MINUS: return Key::Minus;
+        case SDLK_PLUS:
+        case SDLK_KP_PLUS: return Key::Plus;
         case SDLK_EQUALS: return Key::Equal;
         case SDLK_COMMA: return Key::Comma;
         case SDLK_PERIOD: return Key::Period;
