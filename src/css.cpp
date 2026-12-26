@@ -1412,6 +1412,9 @@ void StyleSheet::parseRule(const std::string& selectors, const std::string& body
         }
         rule.declarations = declarations;
         rule.base = parsing_base_;
+        rule.text = trim(part);
+        rule.file = file_.empty() ? origin_name_ : file_;
+        rule.line = selector_line;
         parsed.push_back(std::move(rule));
     }
     rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
@@ -1652,6 +1655,23 @@ std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<cons
         if (rule.hint == hint && rule.part == part && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
     std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
     return found;
+}
+
+std::vector<ExplainedRule> StyleSheet::explain(const std::vector<const Node*>& path, const Node& target) const {
+    std::vector<const Rule*> found;
+    if (target.part_name && !path.empty()) found = matching(path, false, target.part_name, &target);
+    std::vector<const Node*> full = path;
+    full.push_back(&target);
+    std::vector<const Rule*> own = matching(full);
+    found.insert(found.end(), own.begin(), own.end());
+    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
+    std::vector<ExplainedRule> out;
+    for (auto it = found.rbegin(); it != found.rend(); ++it) {
+        ExplainedRule rule{(*it)->text, (*it)->file, (*it)->line, (*it)->base, {}};
+        for (const Declaration& d : (*it)->declarations) rule.values.emplace_back(d.name, d.value + (d.important ? " !important" : ""));
+        out.push_back(std::move(rule));
+    }
+    return out;
 }
 
 void StyleSheet::cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables) {

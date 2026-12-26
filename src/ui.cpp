@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 #include <iterator>
+#include <mutex>
 
 #include "box.hpp"
 #include "css.hpp"
@@ -5470,7 +5471,69 @@ void findPath(const Node& node, float x, float y, std::vector<const Node*>& path
     if (!inside) path.pop_back();
 }
 
+bool chainTo(const Node& from, const Node* target, std::vector<const Node*>& out) {
+    out.push_back(&from);
+    if (&from == target) return true;
+    for (const NodePtr& child : from.children)
+        if (chainTo(*child, target, out)) return true;
+    for (const Node* part : from.parts)
+        if (chainTo(*part, target, out)) return true;
+    out.pop_back();
+    return false;
+}
+
+std::string hexColor(Color c) {
+    char text[12];
+    if (c.a == 255)
+        std::snprintf(text, sizeof(text), "#%02x%02x%02x", c.r, c.g, c.b);
+    else
+        std::snprintf(text, sizeof(text), "#%02x%02x%02x%02x", c.r, c.g, c.b, c.a);
+    return text;
+}
+
+std::string edgesText(const Edges& e) {
+    if (e.top == e.right && e.top == e.bottom && e.top == e.left) return formatNumber(e.top);
+    return formatNumber(e.top) + " " + formatNumber(e.right) + " " + formatNumber(e.bottom) + " " + formatNumber(e.left);
+}
+
+std::string selectorOf(const Node& node) {
+    std::string out = node.part_name ? std::string("::") + node.part_name : std::string(node.type());
+    for (const std::string& name : node.names) out += name[0] == '#' ? name : "." + name;
+    if ((node.hovered || node.open) && !node.disabled) out += ":hover";
+    if (node.pressed && !node.disabled) out += ":active";
+    if (node.focused) out += ":focus";
+    if (node.disabled) out += ":disabled";
+    if (node.checked()) out += ":checked";
+    return out;
+}
+
 }  // namespace
+
+struct Poster::Mailbox {
+    std::mutex mutex;
+    std::vector<std::function<void()>> list;
+    unsigned window = 0;
+    bool alive = true;
+    bool woken = false;
+};
+
+bool Poster::operator()(std::function<void()> function) const {
+    if (!box_ || !function) return false;
+    std::lock_guard<std::mutex> lock(box_->mutex);
+    if (!box_->alive) return false;
+    box_->list.push_back(std::move(function));
+    if (!box_->woken) {
+        box_->woken = true;
+        Window::wake(box_->window);
+    }
+    return true;
+}
+
+Poster::operator bool() const {
+    if (!box_) return false;
+    std::lock_guard<std::mutex> lock(box_->mutex);
+    return box_->alive;
+}
 
 struct Ui::Fonts {
     Font regular;
@@ -5482,9 +5545,15 @@ struct Ui::Fonts {
 Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), fonts_(std::make_shared<Fonts>()), sheet_(std::make_unique<StyleSheet>()) {
     window_.stopTextInput();
     clock_ = steadyTime;
+    mail_.box_ = std::make_shared<Poster::Mailbox>();
+    mail_.box_->window = window_.id();
 }
 
 Ui::~Ui() {
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        mail_.box_->alive = false;
+    }
     if (title_) window_.setFrame(nullptr);
     window_.setFrameLook({});
 }
@@ -6216,6 +6285,12 @@ void Ui::stopAiming() {
 }
 
 void Ui::handle(const Event& e) {
+    if (inspect_key_ && e.type == EventType::KeyDown && e.key == Key::F12 && !e.ctrl && !e.alt && !e.shift) {
+        if (!e.repeat) inspect_ = !inspect_;
+        dirty_ = true;
+        return;
+    }
+    if (inspect_ && (e.type == EventType::MouseMove || e.type == EventType::MouseLeave || e.type == EventType::MouseWheel)) dirty_ = true;
     if (syncTabs(false)) layout();
     for (Node* node : all_dialogs_)
         if (static_cast<Dialog*>(node)->isOpen() != (std::find(dialogs_.begin(), dialogs_.end(), node) != dialogs_.end())) {
@@ -6233,7 +6308,7 @@ void Ui::handle(const Event& e) {
     Node* focus_before = focused_;
     switch (e.type) {
         case EventType::Close:
-            closed_ = true;
+            requestClose();
             break;
         case EventType::Resize:
         case EventType::Expose:
@@ -6333,28 +6408,34 @@ void Ui::handle(const Event& e) {
     if (pointer || e.type == EventType::MouseLeave) updateCursor();
 }
 
+std::vector<const Node*> Ui::pathAt(float x, float y) {
+    std::vector<const Node*> path;
+    if (Node* toast = toastAt(x, y))
+        path.push_back(toast);
+    else {
+        const Node* menu = listOpen() ? popup_->hitOverlay(x, y) : bar_ ? bar_->hitOverlay(x, y) : nullptr;
+        if (menu)
+            path.push_back(menu);
+        else if (!dialogs_.empty() && !(title_ && title_->rect.contains(x, y))) {
+            if (Node* node = pick(x, y)) path.push_back(node);
+        } else if (bar_ && bar_->rect.contains(x, y))
+            findPath(*bar_, x, y, path);
+        else if (title_ && title_->rect.contains(x, y))
+            findPath(*title_, x, y, path);
+        else if (status_ && !status_->layout.hidden && status_->rect.contains(x, y) && !popupOpen())
+            findPath(*status_, x, y, path);
+        else if (!popupOpen())
+            findPath(*root_, x, y, path);
+    }
+    if (!path.empty() && !listOpen())
+        if (Node* picked = pick(x, y); picked && picked->part_name && picked != path.back()) path.push_back(picked);
+    return path;
+}
+
 void Ui::updateCursor() {
     if (pressed_) return;
     std::vector<const Node*> path;
-    if (Node* toast = mouse_inside_ ? toastAt(mouse_x_, mouse_y_) : nullptr)
-        path.push_back(toast);
-    else if (mouse_inside_) {
-        const Node* menu = listOpen() ? popup_->hitOverlay(mouse_x_, mouse_y_) : bar_ ? bar_->hitOverlay(mouse_x_, mouse_y_) : nullptr;
-        if (menu)
-            path.push_back(menu);
-        else if (!dialogs_.empty() && !(title_ && title_->rect.contains(mouse_x_, mouse_y_))) {
-            if (Node* node = pick(mouse_x_, mouse_y_)) path.push_back(node);
-        } else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
-            findPath(*bar_, mouse_x_, mouse_y_, path);
-        else if (title_ && title_->rect.contains(mouse_x_, mouse_y_))
-            findPath(*title_, mouse_x_, mouse_y_, path);
-        else if (status_ && !status_->layout.hidden && status_->rect.contains(mouse_x_, mouse_y_) && !popupOpen())
-            findPath(*status_, mouse_x_, mouse_y_, path);
-        else if (!popupOpen())
-            findPath(*root_, mouse_x_, mouse_y_, path);
-    }
-    if (!path.empty() && !listOpen())
-        if (Node* picked = pick(mouse_x_, mouse_y_); picked && picked->part_name && picked != path.back()) path.push_back(picked);
+    if (mouse_inside_) path = pathAt(mouse_x_, mouse_y_);
     Cursor next = path.empty() ? Cursor::Default : path.back()->defaultCursor();
     if (!path.empty() && path.back()->disabled) next = Cursor::Default;
     for (auto it = path.rbegin(); it != path.rend(); ++it)
@@ -6429,6 +6510,7 @@ void Ui::paint() {
     if (bar_) bar_->paintOverlay(list_, base);
     if (toasts_) toasts_->draw(list_, base);
     if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
+    if (inspect_) paintInspector();
     Color back = kBackground;
     std::optional<Color> own = content.look.background;
     if (start.animation) own = glideBackground(content, own.value_or(kBackground), animation_);
@@ -6445,15 +6527,147 @@ void Ui::paint() {
     updateCursor();
 }
 
+void Ui::inspect(bool on) {
+    inspect_ = on;
+    inspect_key_ = on;
+    dirty_ = true;
+}
+
+void Ui::paintInspector() {
+    if (!mouse_inside_) return;
+    std::vector<const Node*> found = pathAt(mouse_x_, mouse_y_);
+    if (found.empty()) return;
+    const Node& node = *found.back();
+    std::vector<const Node*> chain;
+    const Node& content = *root_->children.front();
+    for (const Node* bar : {title_.get(), bar_.get(), status_.get(), toasts_.get()})
+        if (bar && chain.empty() && chainTo(*bar, &node, chain)) chain.insert(chain.begin(), &content);
+    if (chain.empty() && chainTo(*root_, &node, chain)) {
+        chain.erase(chain.begin());
+        if (chain.empty() || chain.front() != &content) chain.insert(chain.begin(), &content);
+    }
+    if (chain.empty()) chain.push_back(&node);
+    std::vector<const Node*> css;
+    std::string selector;
+    for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+        const Node& n = *chain[i];
+        std::string_view kind = n.type();
+        if (kind.empty() || kind == "tooltip") continue;
+        if (kind == "contextmenu" && !n.children.empty() && chain[i + 1] == n.children.front().get()) continue;
+        css.push_back(&n);
+        selector += selectorOf(n) + (chain[i + 1]->part_name ? "" : " > ");
+    }
+    selector += selectorOf(node);
+
+    TextStyle ts = style_;
+    ts.size = 12;
+    ts.bold = false;
+    if (!hasFont(ts)) return;
+    Size view = window_.size();
+    const Rect& r = node.rect;
+    Edges b = node.border();
+    Edges p = node.padding();
+    list_.rect(r.x, r.y, r.width, r.height, Color{59, 108, 246, 40});
+    list_.rect(r.x + b.left + p.left, r.y + b.top + p.top, std::max(0.f, r.width - b.left - b.right - p.left - p.right), std::max(0.f, r.height - b.top - b.bottom - p.top - p.bottom), Color{59, 108, 246, 50});
+    BoxShape outline;
+    for (float& side : outline.border) side = 1;
+    list_.box(r.x, r.y, r.width, r.height, Color{59, 108, 246, 255}, outline);
+
+    std::vector<std::pair<std::string, Color>> lines;
+    Color plain{230, 232, 236, 255};
+    Color dim{150, 155, 165, 255};
+    Color rule_color{130, 170, 255, 255};
+    lines.push_back({selector, Color{255, 255, 255, 255}});
+    lines.push_back({formatNumber(r.x) + ", " + formatNumber(r.y) + "   " + formatNumber(r.width) + " x " + formatNumber(r.height), plain});
+    lines.push_back({"padding " + edgesText(p) + "   border " + edgesText(b) + "   font-size " + formatNumber(node.font_size), plain});
+    std::string colors;
+    if (node.look.color) colors += "color " + hexColor(*node.look.color) + "   ";
+    if (node.look.background) colors += "background " + hexColor(*node.look.background);
+    if (!colors.empty()) lines.push_back({colors, plain});
+    for (const ExplainedRule& rule : sheet_->explain(css, node)) {
+        if (rule.base) {
+            lines.push_back({rule.selector + "   built-in", dim});
+            continue;
+        }
+        lines.push_back({rule.selector + "   " + (rule.file.empty() ? "style" : rule.file) + ":" + std::to_string(rule.line), rule_color});
+        for (const auto& [name, value] : rule.values) lines.push_back({"  " + name + ": " + value + ";", plain});
+    }
+
+    float pad = 8;
+    float step = std::ceil(textHeight(ts) + 2);
+    float most_w = std::max(80.f, std::min(520.f, static_cast<float>(view.width) - 16 - pad * 2));
+    std::size_t room = static_cast<std::size_t>(std::max(3.f, (static_cast<float>(view.height) * 0.6f - pad * 2) / step));
+    if (lines.size() > room) {
+        lines.resize(room);
+        lines.back() = {"...", dim};
+    }
+    float width = 0;
+    for (auto& [text, color] : lines) {
+        TextLine line = shortenLine(ts, text, most_w);
+        text = line.text;
+        width = std::max(width, line.width);
+    }
+    float height = static_cast<float>(lines.size()) * step + pad * 2;
+    float x = 8;
+    float y = mouse_y_ > static_cast<float>(view.height) / 2 ? 8 : static_cast<float>(view.height) - height - 8;
+    BoxShape panel;
+    for (float& corner : panel.radius) corner = 6;
+    list_.box(x, y, width + pad * 2, height, Color{20, 22, 28, 235}, panel);
+    for (std::size_t i = 0; i < lines.size(); ++i) list_.text(*ts.font, x + pad, y + pad + static_cast<float>(i) * step, lines[i].first, ts.size, lines[i].second);
+}
+
 bool Ui::closed() const { return closed_; }
 
-void Ui::close() { closed_ = true; }
+void Ui::close() { requestClose(); }
 
 void Ui::onClose(std::function<void()> function) { on_close_ = std::move(function); }
+
+void Ui::onCloseRequest(std::function<bool()> function) { on_close_request_ = std::move(function); }
+
+bool Ui::requestClose() {
+    if (closed_) return true;
+    if (asking_close_) return false;
+    if (on_close_request_) {
+        asking_close_ = true;
+        std::function<bool()> function = on_close_request_;
+        bool yes = function();
+        asking_close_ = false;
+        if (!yes) {
+            dirty_ = true;
+            return false;
+        }
+    }
+    closed_ = true;
+    return true;
+}
+
+void Ui::post(std::function<void()> function) { mail_(std::move(function)); }
+
+Poster Ui::poster() const { return mail_; }
+
+void Ui::runPosts() {
+    std::vector<std::function<void()>> list;
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        list.swap(mail_.box_->list);
+        mail_.box_->woken = false;
+    }
+    for (std::function<void()>& function : list) {
+        if (closed_) break;
+        function();
+        dirty_ = true;
+    }
+}
 
 void Ui::tellClosed() {
     if (!closed_ || close_told_) return;
     close_told_ = true;
+    std::vector<std::function<void()>> dropped;
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        mail_.box_->alive = false;
+        dropped.swap(mail_.box_->list);
+    }
     if (on_close_) {
         std::function<void()> function = on_close_;
         function();
@@ -6520,6 +6734,8 @@ double Ui::waitTime() const {
 void Ui::tick() {
     if (closed_) return;
     if (aiming_ && steadyTime() >= aim_end_) stopAiming();
+    runPosts();
+    if (closed_) return;
     runTimers();
     if (closed_) return;
     if (syncTabs(false)) layout();

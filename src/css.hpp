@@ -17,6 +17,14 @@ namespace detail {
 class Node;
 struct Animation;
 
+struct ExplainedRule {
+    std::string selector;
+    std::string file;
+    int line = 0;
+    bool base = false;
+    std::vector<std::pair<std::string, std::string>> values;
+};
+
 class StyleSheet {
 public:
     StyleSheet();
@@ -24,6 +32,7 @@ public:
     void setOrigin(const std::string& file, const std::string& name);
     const std::vector<std::string>& imports() const { return imports_; }
     void apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page = nullptr);
+    std::vector<ExplainedRule> explain(const std::vector<const Node*>& path, const Node& target) const;
     bool animates() const { return animates_; }
     bool bold() const { return bold_; }
     const std::string& errors() const { return errors_; }
@@ -56,6 +65,9 @@ private:
         std::string part;
         std::vector<std::string> part_states;
         std::vector<Declaration> declarations;
+        std::string text;
+        std::string file;
+        int line = 0;
     };
 
     void parseRule(const std::string& selectors, const std::string& body, int selector_line, int body_line);

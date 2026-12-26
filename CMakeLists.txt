@@ -193,6 +193,11 @@ if(CX_GUI_BUILD_TESTS)
   add_test(NAME icon COMMAND cx_gui_test_icon)
   set_tests_properties(icon PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
 
+  add_executable(cx_gui_test_convenience tests/test_convenience.cpp)
+  target_link_libraries(cx_gui_test_convenience PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME convenience COMMAND cx_gui_test_convenience)
+  set_tests_properties(convenience PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software" SKIP_RETURN_CODE 77)
+
   add_executable(cx_gui_test_toggle tests/test_toggle.cpp)
   target_link_libraries(cx_gui_test_toggle PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME toggle COMMAND cx_gui_test_toggle)

@@ -113,9 +113,16 @@ void App::update(Entry& entry) {
 void App::sweep() {
     for (bool again = true; again;) {
         again = false;
-        for (const auto& entry : entries_)
-            if (quit_ || (entry->parent && entry->parent->ui->closed_)) entry->ui->closed_ = true;
+        bool quitting = quit_;
         quit_ = false;
+        for (std::size_t i = 0, count = entries_.size(); i < count; ++i) {
+            Entry& entry = *entries_[i];
+            if (entry.ui->closed_) continue;
+            if (entry.parent && entry.parent->ui->closed_)
+                entry.ui->closed_ = true;
+            else if (quitting)
+                entry.ui->requestClose();
+        }
         for (std::size_t i = entries_.size(); i-- > 0;) {
             Entry& entry = *entries_[i];
             if (entry.ui->closed_ && !entry.ui->close_told_) {

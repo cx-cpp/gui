@@ -40,6 +40,15 @@ Uint32 dialogEvent() {
     return type;
 }
 
+constexpr Sint32 kPostCode = 0x63786770;
+
+Uint32 postEvent() {
+    static Uint32 type = SDL_RegisterEvents(1);
+    return type;
+}
+
+bool isPost(const SDL_Event& s) { return s.type == postEvent() && s.user.code == kPostCode; }
+
 void SDLCALL dialogDone(void* data, const char* const* files, int) {
     auto* request = static_cast<DialogRequest*>(data);
     if (files)
@@ -113,6 +122,7 @@ MouseButton toButton(Uint8 b) {
 }
 
 SDL_WindowID windowOf(const SDL_Event& s) {
+    if (isPost(s)) return s.user.windowID;
     if (s.type >= SDL_EVENT_WINDOW_FIRST && s.type <= SDL_EVENT_WINDOW_LAST) return s.window.windowID;
     switch (s.type) {
         case SDL_EVENT_MOUSE_MOTION: return s.motion.windowID;
@@ -141,6 +151,10 @@ bool convert(const SDL_Event& s, Event& e) {
         auto* request = static_cast<DialogRequest*>(s.user.data1);
         if (request->done) request->done(std::move(request->result));
         delete request;
+        e.type = EventType::Expose;
+        return true;
+    }
+    if (isPost(s)) {
         e.type = EventType::Expose;
         return true;
     }
@@ -222,6 +236,7 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o)
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o, int x, int y) : impl_(std::make_unique<Impl>()) {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         impl_->error = SDL_GetError();
         return;
@@ -248,6 +263,7 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o,
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
     if (parent) SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_PARENT_POINTER, parent);
     if (parent && o.modal) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN, true);
+    postEvent();
     impl_->window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
     if (!impl_->window) impl_->error = SDL_GetError();
@@ -402,6 +418,14 @@ void Window::watchLive(std::function<void(unsigned window)> update) {
     if (current) SDL_RemoveEventWatch(watch, nullptr);
     current = std::move(update);
     if (current) SDL_AddEventWatch(watch, nullptr);
+}
+
+void Window::wake(unsigned window) {
+    SDL_Event e{};
+    e.type = postEvent();
+    e.user.code = kPostCode;
+    e.user.windowID = window;
+    SDL_PushEvent(&e);
 }
 
 bool Window::waitEvent(Event& e) {

@@ -709,6 +709,17 @@ template <class R, class P>
 inline constexpr bool is_duration<std::chrono::duration<R, P>> = true;
 }  // namespace detail
 
+class Poster {
+public:
+    bool operator()(std::function<void()> function) const;
+    explicit operator bool() const;
+
+private:
+    friend class Ui;
+    struct Mailbox;
+    std::shared_ptr<Mailbox> box_;
+};
+
 class Ui {
 public:
     Ui(Window& window, Renderer& renderer);
@@ -763,6 +774,10 @@ public:
     bool closed() const;
     void close();
     void onClose(std::function<void()> function);
+    void onCloseRequest(std::function<bool()> function);
+    void post(std::function<void()> function);
+    Poster poster() const;
+    void inspect(bool on);
     const detail::DrawList& drawList() const;
     bool animating() const;
     detail::Cursor cursor() const;
@@ -784,6 +799,10 @@ private:
     double waitTime() const;
     void tick();
     void tellClosed();
+    bool requestClose();
+    void runPosts();
+    void paintInspector();
+    std::vector<const detail::Node*> pathAt(float x, float y);
     void layout();
     void setHover(detail::Node* node);
     void setFocus(detail::Node* node);
@@ -833,6 +852,11 @@ private:
     std::shared_ptr<int> life_ = std::make_shared<int>(0);
     App* app_ = nullptr;
     std::function<void()> on_close_;
+    std::function<bool()> on_close_request_;
+    bool asking_close_ = false;
+    Poster mail_;
+    bool inspect_ = false;
+    bool inspect_key_ = false;
     bool close_told_ = false;
     double painted_ = 0;
     double aim_end_ = 0;
