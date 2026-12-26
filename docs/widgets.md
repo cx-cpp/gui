@@ -974,7 +974,19 @@ ui.setMenuBar(
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
 | `separator()` | Separator line |
 
-A shortcut is `Ctrl`, `Shift` or `Alt` joined with a key by `+`, such as `Ctrl+Shift+S`. On macOS, Command works as `Ctrl`. Shortcuts are inactive while a dialog is open.
+A shortcut is zero or more modifiers (`Ctrl`, `Shift`, `Alt`) and one key, joined by `+`, such as `Ctrl+Shift+S`. Names are case-insensitive, and spaces are ignored. On macOS, Command works as `Ctrl`. Shortcuts are inactive while a dialog is open.
+
+| Key | Names |
+|---|---|
+| Letters and digits | `A` to `Z`, `0` to `9` |
+| Function keys | `F1` to `F12` |
+| Plus | `Plus`, `+`. `Ctrl++` is the same as `Ctrl+Plus`. Matches the `=` key with or without Shift, and the keypad `+`. |
+| Minus | `Minus`, `-`. Matches the `-` key and the keypad `-`. |
+| Other keys | `Esc`, `Escape`, `Enter`, `Tab`, `Backspace`, `Del`, `Delete`, `Insert`, `Space`, `Left`, `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `=`, `,`, `.`, `/` |
+
+When a menu bar has both `Ctrl+Plus` and `Ctrl+Shift+Plus`, Ctrl+Shift+= runs the entry with Shift.
+
+The menu shows the shortcut text as written. A shortcut that cannot be read does nothing, and `ui.shortcutError()` lists it with the entry text, one per line.
 
 ### status bar
 
@@ -1007,6 +1019,7 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `toast(text...)`, `toast(text..., duration)` | Shows a [toast](#toast) |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | Open a [file dialog](#file-dialogs) |
 | `const std::string& iconError() const` | Icons that could not be found or read, one per line |
+| `const std::string& shortcutError() const` | Menu shortcuts that could not be read, one per line |
 | `void run()` | Processes events until the window closes or `close()` is called |
 | `void close()` | Ends `run()` |
 

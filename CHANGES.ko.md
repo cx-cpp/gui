@@ -37,6 +37,7 @@
 | 메서드 체이닝 | 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 사용합니다. 예: `button("Save", callback).icon("save").style("primary")`. 감싸는 형식도 계속 사용할 수 있습니다. |
 | `.enabled(bool)`, `.enabled(condition)` | `.enabled(false)`, `enabled(false, widget)`는 상태를 값으로 고정합니다. `.enabled([&] { return changed; })`는 조건 함수를 호출합니다. `.enabled(bool&)`는 계속 변수에 바인딩됩니다. |
 | `.shortcut()` | `item(...).shortcut("F5")`, `check(...).shortcut(keys)`는 단축키 텍스트와 키를 지정하고, 인자로 준 단축키를 대체합니다. |
+| 단축키 `Plus`, `Minus` | `Ctrl++`, `Ctrl+Plus`, `Ctrl+Minus`가 기본 키보드와 숫자 키패드에서 동작합니다. `ui.shortcutError()`는 읽지 못한 단축키를 반환합니다. 숫자 키패드 `+`용 `Key::Plus`를 추가했습니다. |
 | 콜백 메서드 | `.onClick()`, `.onChange()`, `.onSubmit()`, `.onOpen()`으로 콜백을 추가합니다. `button(text...)`, `item(text)`, `item(text, shortcut)`은 콜백 없이 위젯을 만듭니다. `input`은 편집할 때마다 `.onChange()` 콜백을 호출합니다. |
 | 위젯을 담는 `radio` | `radio(int&, value, widget)`는 위젯 전체를 하나의 선택 항목으로 만듭니다. CSS `radioitem`을 지원합니다. |
 | 벡터로 만드는 탭 | `tabs(int&, std::vector<T>&, make)`는 원소마다 탭을 만들고 벡터의 변경을 따라갑니다. `tab(...).closable(callback)`은 닫기 버튼을 추가하고 가운데 버튼 클릭으로도 닫습니다. 콜백은 이벤트 처리가 끝난 뒤에 호출하므로 원소를 지울 수 있습니다. `tab(...).dirty(bool&)`는 저장하지 않은 변경을 점으로 표시합니다. 탭 행이 넘치면 가로로 스크롤됩니다. CSS `tabbutton::close`, `tabbutton::dirty`를 지원합니다. |

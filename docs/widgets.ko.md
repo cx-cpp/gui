@@ -974,7 +974,19 @@ ui.setMenuBar(
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
 | `separator()` | 구분선 |
 
-단축키는 `Ctrl`, `Shift`, `Alt`와 키를 `+`로 연결해 지정합니다. 예: `Ctrl+Shift+S`. macOS에서는 Command 키가 `Ctrl`로 동작합니다. 대화 상자가 열려 있는 동안 단축키는 동작하지 않습니다.
+단축키는 수정 키(`Ctrl`, `Shift`, `Alt`) 0개 이상과 키 하나를 `+`로 연결해 지정합니다. 예: `Ctrl+Shift+S`. 이름은 대소문자를 구분하지 않으며 공백은 무시합니다. macOS에서는 Command 키가 `Ctrl`로 동작합니다. 대화 상자가 열려 있는 동안 단축키는 동작하지 않습니다.
+
+| 키 | 이름 |
+|---|---|
+| 문자와 숫자 | `A`~`Z`, `0`~`9` |
+| 기능 키 | `F1`~`F12` |
+| 더하기 | `Plus`, `+`. `Ctrl++`는 `Ctrl+Plus`와 같습니다. Shift 여부와 관계없이 `=` 키와 숫자 키패드 `+`에 반응합니다. |
+| 빼기 | `Minus`, `-`. `-` 키와 숫자 키패드 `-`에 반응합니다. |
+| 기타 키 | `Esc`, `Escape`, `Enter`, `Tab`, `Backspace`, `Del`, `Delete`, `Insert`, `Space`, `Left`, `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `=`, `,`, `.`, `/` |
+
+메뉴 표시줄에 `Ctrl+Plus`와 `Ctrl+Shift+Plus`가 함께 있으면 Ctrl+Shift+=는 Shift가 있는 항목을 실행합니다.
+
+메뉴에는 단축키 텍스트를 지정한 그대로 표시합니다. 읽을 수 없는 단축키는 동작하지 않으며, `ui.shortcutError()`가 항목 텍스트와 함께 한 줄에 하나씩 반환합니다.
 
 ### status bar
 
@@ -1007,6 +1019,7 @@ ui.setStatusBar(
 | `toast(text...)`, `toast(text..., duration)` | [토스트 알림](#toast)을 표시합니다 |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | [파일 대화 상자](#file-dialogs)를 엽니다 |
 | `const std::string& iconError() const` | 찾지 못했거나 읽지 못한 아이콘을 한 줄에 하나씩 반환합니다 |
+| `const std::string& shortcutError() const` | 읽지 못한 메뉴 단축키를 한 줄에 하나씩 반환합니다 |
 | `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다 |
 | `void close()` | `run()`을 종료합니다 |
 
