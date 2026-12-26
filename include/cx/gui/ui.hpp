@@ -432,6 +432,8 @@ struct TabSource {
 
 NodePtr makeTabs(int& value, TabSource source, std::function<void()> on_change);
 NodePtr makeTabBar(int& value, TabSource source, std::function<void()> on_change);
+NodePtr makePages(int& value, std::vector<NodePtr> pages);
+NodePtr makePages(int& value, TabSource source);
 }  // namespace detail
 
 template <class... Args>
@@ -498,6 +500,25 @@ NodePtr tabbar(int& value, std::vector<T>& items, Make make, std::function<void(
     source.data = [&items] { return static_cast<const void*>(items.data()); };
     source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
     return detail::makeTabBar(value, std::move(source), std::move(on_change));
+}
+
+template <class... Pages>
+    requires(sizeof...(Pages) >= 1 && (std::is_same_v<std::remove_cvref_t<Pages>, NodePtr> && ...))
+NodePtr pages(int& value, Pages&&... list) {
+    std::vector<NodePtr> all;
+    all.reserve(sizeof...(Pages));
+    (all.push_back(std::move(list)), ...);
+    return detail::makePages(value, std::move(all));
+}
+
+template <class T, class Make>
+    requires std::is_convertible_v<std::invoke_result_t<Make&, T&>, NodePtr>
+NodePtr pages(int& value, std::vector<T>& items, Make make) {
+    detail::TabSource source;
+    source.size = [&items] { return items.size(); };
+    source.data = [&items] { return static_cast<const void*>(items.data()); };
+    source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
+    return detail::makePages(value, std::move(source));
 }
 
 namespace detail {

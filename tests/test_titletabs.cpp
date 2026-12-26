@@ -157,12 +157,90 @@ static void testSpacer() {
     CHECK(bottom && bottom->y > 260);
 }
 
+static void key(Ui& ui, Key k, bool ctrl = false) {
+    Event e;
+    e.type = EventType::KeyDown;
+    e.key = k;
+    e.ctrl = ctrl;
+    ui.handle(e);
+}
+
+struct Note {
+    std::string name;
+    int presses = 0;
+};
+
+static void testPages() {
+    Window window{"pages", 600, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    ui.setFont(font, 16);
+    std::vector<Note> notes{{"alpha"}, {"beta"}};
+    int page = 0;
+    auto make = [](Note& n) {
+        return column(
+            button(n.name).onClick([&n] { ++n.presses; }),
+            collapse(n.name + " more", label(n.name + " inside"))
+        );
+    };
+    ui.add(pages(page, notes, make));
+    ui.paint();
+    CHECK(text(ui, "alpha") && !text(ui, "beta"));
+    const TextCommand* more = text(ui, "alpha more");
+    CHECK(more);
+    if (!more) return;
+    click(ui, more->x + 5, more->y + 5);
+    CHECK(text(ui, "alpha inside"));
+    key(ui, Key::Tab);
+    key(ui, Key::Enter);
+    CHECK(notes[0].presses == 1 && notes[1].presses == 0);
+    key(ui, Key::Tab);
+    key(ui, Key::Tab);
+    key(ui, Key::Enter);
+    CHECK(notes[0].presses == 2 && notes[1].presses == 0);
+    key(ui, Key::Tab, true);
+    CHECK(page == 1);
+    key(ui, Key::Tab);
+    key(ui, Key::Enter);
+    CHECK(notes[0].presses == 2 && notes[1].presses == 1);
+    page = 1;
+    CHECK(text(ui, "beta") && !text(ui, "alpha") && !text(ui, "alpha inside"));
+    page = 0;
+    CHECK(text(ui, "alpha inside"));
+    key(ui, Key::Tab, true);
+    CHECK(page == 1);
+    CHECK(text(ui, "beta"));
+    key(ui, Key::Enter);
+    CHECK(notes[0].presses == 2 && notes[1].presses == 1);
+    page = 7;
+    CHECK(!text(ui, "alpha") && !text(ui, "beta"));
+    page = -1;
+    CHECK(!text(ui, "alpha") && !text(ui, "beta"));
+    notes.push_back({"gamma"});
+    page = 2;
+    CHECK(text(ui, "gamma") && !text(ui, "beta"));
+    notes.erase(notes.begin());
+    page = 0;
+    CHECK(text(ui, "beta") && !text(ui, "gamma"));
+    int fixed = 1;
+    Ui other{window, renderer};
+    other.setFont(font, 16);
+    other.add(column(pages(fixed, label("first"), label("second")), label("below")));
+    CHECK(text(other, "second") && !text(other, "first"));
+    const TextCommand* below = text(other, "below");
+    const TextCommand* second = text(other, "second");
+    CHECK(below && second && below->y - second->y < 40);
+    fixed = 0;
+    CHECK(text(other, "first") && !text(other, "second"));
+}
+
 int main() {
     const char* custom = std::getenv("CX_GUI_TEST_FONT");
     if (!font.load(custom ? custom : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) return 77;
     testTabBar();
     testMenuBarWidgets();
     testSpacer();
+    testPages();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
