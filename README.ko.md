@@ -144,7 +144,7 @@ cmake --build build
 
 Windows에서 MinGW를 사용할 때는 첫 번째 `cmake` 명령에 `-G "MinGW Makefiles"`를 추가합니다.
 
-예제는 `build/cx_gui_example_window`와 `build/examples/<이름>/`의 `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo`로 빌드되며, 각 실행 파일 옆에 `assets` 폴더가 복사됩니다.
+예제는 `build/cx_gui_example_window`와 `build/examples/<이름>/`의 `cx_gui_example_player`, `cx_gui_example_showcase`, `cx_gui_example_memo`, `cx_gui_example_notepad`로 빌드되며, 각 실행 파일 옆에 `assets` 폴더가 복사됩니다.
 
 ## 사용 방법
 

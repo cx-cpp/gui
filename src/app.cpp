@@ -78,6 +78,14 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
     return ui;
 }
 
+Ui& App::open(const std::string& title, int width, int height, std::function<void(Ui&)> build) { return open(title, width, height, WindowOptions{}, std::move(build)); }
+
+Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options, std::function<void(Ui&)> build) {
+    Ui& ui = open(title, width, height, options);
+    if (build) build(ui);
+    return ui;
+}
+
 void App::quit() { quit_ = true; }
 
 std::size_t App::windows() const {
@@ -113,9 +121,18 @@ void App::update(Entry& entry) {
 void App::sweep() {
     for (bool again = true; again;) {
         again = false;
-        for (const auto& entry : entries_)
-            if (quit_ || (entry->parent && entry->parent->ui->closed_)) entry->ui->closed_ = true;
+        bool quitting = quit_;
+        bool user = system_quit_;
         quit_ = false;
+        system_quit_ = false;
+        for (std::size_t i = 0, count = entries_.size(); i < count; ++i) {
+            Entry& entry = *entries_[i];
+            if (entry.ui->closed_) continue;
+            if (entry.parent && entry.parent->ui->closed_)
+                entry.ui->closed_ = true;
+            else if (quitting)
+                entry.ui->requestClose(user);
+        }
         for (std::size_t i = entries_.size(); i-- > 0;) {
             Entry& entry = *entries_[i];
             if (entry.ui->closed_ && !entry.ui->close_told_) {
@@ -180,6 +197,7 @@ void App::run() {
         for (; got; got = Window::waitAny(routed, 0)) {
             if (routed.quit) {
                 quit_ = true;
+                system_quit_ = true;
                 continue;
             }
             Entry* entry = find(routed.window);

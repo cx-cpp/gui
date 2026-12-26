@@ -16,6 +16,8 @@
 #endif
 
 #include <algorithm>
+#include <cstdio>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -39,6 +41,15 @@ Uint32 dialogEvent() {
     static Uint32 type = SDL_RegisterEvents(1);
     return type;
 }
+
+constexpr Sint32 kPostCode = 0x63786770;
+
+Uint32 postEvent() {
+    static Uint32 type = SDL_RegisterEvents(1);
+    return type;
+}
+
+bool isPost(const SDL_Event& s) { return s.type == postEvent() && s.user.code == kPostCode; }
 
 void SDLCALL dialogDone(void* data, const char* const* files, int) {
     auto* request = static_cast<DialogRequest*>(data);
@@ -101,6 +112,7 @@ Key toKey(SDL_Keycode k) {
         case SDLK_COMMA: return Key::Comma;
         case SDLK_PERIOD: return Key::Period;
         case SDLK_SLASH: return Key::Slash;
+        case SDLK_LALT: return Key::Alt;
         default: return Key::None;
     }
 }
@@ -113,6 +125,7 @@ MouseButton toButton(Uint8 b) {
 }
 
 SDL_WindowID windowOf(const SDL_Event& s) {
+    if (isPost(s)) return s.user.windowID;
     if (s.type >= SDL_EVENT_WINDOW_FIRST && s.type <= SDL_EVENT_WINDOW_LAST) return s.window.windowID;
     switch (s.type) {
         case SDL_EVENT_MOUSE_MOTION: return s.motion.windowID;
@@ -123,8 +136,27 @@ SDL_WindowID windowOf(const SDL_Event& s) {
         case SDL_EVENT_KEY_UP: return s.key.windowID;
         case SDL_EVENT_TEXT_INPUT: return s.text.windowID;
         case SDL_EVENT_TEXT_EDITING: return s.edit.windowID;
+        case SDL_EVENT_DROP_BEGIN:
+        case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_TEXT:
+        case SDL_EVENT_DROP_POSITION:
+        case SDL_EVENT_DROP_COMPLETE: return s.drop.windowID;
         default: return 0;
     }
+}
+
+constexpr const char* kImplProperty = "cx.gui.window";
+
+void rememberNormal(SDL_WindowID id);
+
+int& themeCache() {
+    static int theme = -1;
+    return theme;
+}
+
+std::map<SDL_WindowID, std::vector<std::string>>& dropped() {
+    static std::map<SDL_WindowID, std::vector<std::string>> files;
+    return files;
 }
 
 bool convert(const SDL_Event& s, Event& e) {
@@ -141,6 +173,16 @@ bool convert(const SDL_Event& s, Event& e) {
         auto* request = static_cast<DialogRequest*>(s.user.data1);
         if (request->done) request->done(std::move(request->result));
         delete request;
+        e.type = EventType::Expose;
+        return true;
+    }
+    if (s.type == SDL_EVENT_WINDOW_MOVED || s.type == SDL_EVENT_WINDOW_RESIZED || s.type == SDL_EVENT_WINDOW_RESTORED) rememberNormal(s.window.windowID);
+    if (s.type == SDL_EVENT_SYSTEM_THEME_CHANGED) {
+        themeCache() = -1;
+        e.type = EventType::Expose;
+        return true;
+    }
+    if (isPost(s)) {
         e.type = EventType::Expose;
         return true;
     }
@@ -197,9 +239,47 @@ bool convert(const SDL_Event& s, Event& e) {
             e.type = EventType::Compose;
             e.text = s.edit.text ? s.edit.text : "";
             return true;
+        case SDL_EVENT_DROP_BEGIN:
+            dropped()[s.drop.windowID].clear();
+            return false;
+        case SDL_EVENT_DROP_FILE:
+            if (s.drop.data) dropped()[s.drop.windowID].emplace_back(s.drop.data);
+            return false;
+        case SDL_EVENT_DROP_COMPLETE: {
+            auto found = dropped().find(s.drop.windowID);
+            if (found == dropped().end()) return false;
+            e.files = std::move(found->second);
+            dropped().erase(found);
+            if (e.files.empty()) return false;
+            e.type = EventType::Drop;
+            e.x = s.drop.x;
+            e.y = s.drop.y;
+            return true;
+        }
         default:
             return false;
     }
+}
+
+}  // namespace
+
+namespace {
+
+void rememberNormal(SDL_WindowID id) {
+    SDL_Window* window = SDL_GetWindowFromID(id);
+    if (!window) return;
+    auto* rect = static_cast<SDL_Rect*>(SDL_GetPointerProperty(SDL_GetWindowProperties(window), kImplProperty, nullptr));
+    if (!rect || (SDL_GetWindowFlags(window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED | SDL_WINDOW_FULLSCREEN))) return;
+    SDL_GetWindowPosition(window, &rect->x, &rect->y);
+    SDL_GetWindowSize(window, &rect->w, &rect->h);
+}
+
+bool visibleOn(const SDL_Rect& r, const SDL_Rect& area) {
+    int left = std::max(r.x, area.x);
+    int right = std::min(r.x + r.w, area.x + area.w);
+    int top = std::max(r.y, area.y);
+    int bottom = std::min(r.y + 32, area.y + area.h);
+    return right - left >= std::min(r.w, 64) && bottom > top;
 }
 
 }  // namespace
@@ -209,6 +289,7 @@ Cursor shown_cursor = Cursor::Default;
 
 struct Window::Impl {
     SDL_Window* window = nullptr;
+    SDL_Rect normal{SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED, 0, 0};
     bool video = false;
     std::string error;
     SDL_Cursor* cursors[13] = {};
@@ -222,6 +303,7 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o)
 
 Window::Window(const char* title, int width, int height, const WindowOptions& o, int x, int y) : impl_(std::make_unique<Impl>()) {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    SDL_SetHint(SDL_HINT_QUIT_ON_LAST_WINDOW_CLOSE, "0");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         impl_->error = SDL_GetError();
         return;
@@ -248,10 +330,17 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o,
     SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
     if (parent) SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_PARENT_POINTER, parent);
     if (parent && o.modal) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN, true);
+    postEvent();
     impl_->window = SDL_CreateWindowWithProperties(props);
     SDL_DestroyProperties(props);
-    if (!impl_->window) impl_->error = SDL_GetError();
-    else SDL_StartTextInput(impl_->window);
+    impl_->normal = SDL_Rect{x, y, width, height};
+    if (!impl_->window) {
+        impl_->error = SDL_GetError();
+        return;
+    }
+    SDL_StartTextInput(impl_->window);
+    SDL_SetPointerProperty(SDL_GetWindowProperties(impl_->window), kImplProperty, &impl_->normal);
+    if (!o.maximized && !o.fullscreen) rememberNormal(SDL_GetWindowID(impl_->window));
 }
 
 Window::~Window() {
@@ -402,6 +491,75 @@ void Window::watchLive(std::function<void(unsigned window)> update) {
     if (current) SDL_RemoveEventWatch(watch, nullptr);
     current = std::move(update);
     if (current) SDL_AddEventWatch(watch, nullptr);
+}
+
+std::string Window::state() const {
+    if (!impl_->window) return {};
+    rememberNormal(SDL_GetWindowID(impl_->window));
+    SDL_Rect r = impl_->normal;
+    if (r.x == SDL_WINDOWPOS_UNDEFINED || r.y == SDL_WINDOWPOS_UNDEFINED || r.x == SDL_WINDOWPOS_CENTERED || r.y == SDL_WINDOWPOS_CENTERED) {
+        SDL_Rect area{};
+        SDL_DisplayID display = SDL_GetDisplayForWindow(impl_->window);
+        if (!display || !SDL_GetDisplayUsableBounds(display, &area)) area = SDL_Rect{0, 0, r.w, r.h};
+        r.x = area.x + (area.w - r.w) / 2;
+        r.y = area.y + (area.h - r.h) / 2;
+    }
+    bool maximized = (SDL_GetWindowFlags(impl_->window) & SDL_WINDOW_MAXIMIZED) != 0;
+    return std::to_string(r.x) + " " + std::to_string(r.y) + " " + std::to_string(r.w) + " " + std::to_string(r.h) + " " + (maximized ? "1" : "0");
+}
+
+bool Window::restoreState(const std::string& text) {
+    if (!impl_->window) return false;
+    SDL_Rect r{};
+    int maximized = 0;
+    char extra = 0;
+    if (std::sscanf(text.c_str(), "%d %d %d %d %d %c", &r.x, &r.y, &r.w, &r.h, &maximized, &extra) != 5 || r.w <= 0 || r.h <= 0 || (maximized != 0 && maximized != 1)) return false;
+    int count = 0;
+    SDL_DisplayID* displays = SDL_GetDisplays(&count);
+    bool seen = false;
+    for (int i = 0; displays && i < count && !seen; ++i) {
+        SDL_Rect area{};
+        if (!SDL_GetDisplayUsableBounds(displays[i], &area) || !visibleOn(r, area)) continue;
+        seen = true;
+        r.w = std::min(r.w, area.w);
+        r.h = std::min(r.h, area.h);
+        r.x = std::max(area.x, std::min(r.x, area.x + area.w - r.w));
+        r.y = std::max(area.y, std::min(r.y, area.y + area.h - r.h));
+    }
+    SDL_free(displays);
+    if (!seen) {
+        SDL_Rect area{};
+        SDL_DisplayID primary = SDL_GetPrimaryDisplay();
+        if (primary && SDL_GetDisplayUsableBounds(primary, &area) && area.w > 0 && area.h > 0) {
+            r.w = std::min(r.w, area.w);
+            r.h = std::min(r.h, area.h);
+            r.x = area.x + (area.w - r.w) / 2;
+            r.y = area.y + (area.h - r.h) / 2;
+        }
+    }
+    if (SDL_GetWindowFlags(impl_->window) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)) SDL_RestoreWindow(impl_->window);
+    SDL_SetWindowSize(impl_->window, r.w, r.h);
+    SDL_SetWindowPosition(impl_->window, r.x, r.y);
+    SDL_SyncWindow(impl_->window);
+    impl_->normal = r;
+    if (maximized) SDL_MaximizeWindow(impl_->window);
+    return true;
+}
+
+bool Window::darkTheme() {
+    int& theme = themeCache();
+    if (theme < 0) theme = SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK ? 1 : 0;
+    return theme == 1;
+}
+
+void Window::forceTheme(int theme) { themeCache() = theme; }
+
+void Window::wake(unsigned window) {
+    SDL_Event e{};
+    e.type = postEvent();
+    e.user.code = kPostCode;
+    e.user.windowID = window;
+    SDL_PushEvent(&e);
 }
 
 bool Window::waitEvent(Event& e) {

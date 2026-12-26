@@ -47,11 +47,25 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | `radio` with a widget | `radio(int&, value, widget)` makes a whole widget one selectable item. CSS `radioitem`. |
 | Tabs from a vector | `tabs(int&, std::vector<T>&, make)` creates one tab for each element and follows changes of the vector. `tab(...).closable(callback)` adds a close button and closes on a middle click. The callback runs after the event is processed, so it can erase the element. `tab(...).dirty(bool&)` shows a dot for unsaved changes. The row of tabs scrolls horizontally when it does not fit. CSS `tabbutton::close` and `tabbutton::dirty`. |
 | Icons | `icon(name or path)`, 44 built-in SVG icons, icons as the first argument of `button`, `item`, `tab`, `toggle` and `collapse`, CSS type `icon`, `icon-size`, status colors, `ui.iconError()`. `mark-shape` uses the same SVG shapes. Adds nanosvg to `third_party/`. |
+| Widgets that hold their value | `input(hint)`, `textarea(hint)`, `checkbox(text)`, `toggle(text)`, `check(text, true)`, `combo({...})`, `list({...})`, `slider(min, max, value)` and `spin(min, max, value)` hold their value and return the handles `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider` and `Spin`. The forms with a variable are unchanged. |
+| Ids | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
+| `App::open` with a build function | `app.open(title, width, height[, options], build)` calls `build(ui)`. `ui.app()` returns the `App` of the window. |
+| Closing a window | `ui.onCloseRequest(callback)` keeps the window open when the callback returns `false` |
+| Message box | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`. |
+| Posting from threads | `ui.post(callback)` and `ui.poster()` run a callback on the main thread |
+| Drag and drop | `.onDrop(callback)` and `ui.onDrop(callback)` receive dropped files. `EventType::Drop`, `Event::files`. |
+| Clipboard | `ui.clipboard()`, `ui.setClipboard(text)` |
+| Window state | `ui.windowState()`, `ui.restoreWindowState(state)` |
+| `@media (prefers-color-scheme)` | CSS rules for the light or dark mode of the system, applied again when the mode changes |
+| Menu access keys | `&` in the text of `menu`, `item` and `check`. Alt+key, left Alt alone and keys in open menus. `Key::Alt`. |
+| Inspector | `ui.inspect(true)` and F12 show the selector path, size and matching CSS rules of the widget under the pointer |
+| Notepad example | `examples/notepad` builds windows from functions with ids |
 
 ### Changed
 
 | Change | Migration |
 |---|---|
+| An `&` followed by a character in the text of `menu`, `item` or `check` marks an access key and is not shown | Write `&&` for a literal `&`. An `&` followed by a space is shown as it is. |
 | Internal types such as `Node`, `Layout`, `Look`, `DrawList`, `Rect`, `TextStyle` and `Cursor` moved into `cx::gui::detail` | Programs that use only widget functions, `Ui`, `Window`, `Renderer`, `Font`, `NodePtr` and the other public types need no changes. Code that names an internal type must prefix it with `detail::`. |
 | Internal functions such as `makeButton`, `makeColumn`, `addChild` and `labelPart` moved into `cx::gui::detail`, so editors no longer suggest them | Widget functions such as `button` and `column` are unchanged. Code that called `makeColumn()` or `makeRow()` with `addChild` uses `column(std::move(list))` or `row(std::move(list))` with a `std::vector<NodePtr>`. |
 | The built-in style is light: white window, dark text, accent color `#3b6cf6`. It was dark before. | For a dark style, set `background` and `color` on `window` and on the widgets in use, as in [showcase/assets/dark.css](examples/showcase/assets/dark.css). Unwanted built-in rules can be removed with `all: unset`. |

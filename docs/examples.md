@@ -6,6 +6,7 @@ English | [한국어](examples.ko.md)
 - [Player](#player)
 - [Showcase](#showcase)
 - [Memo](#memo)
+- [Notepad](#notepad)
 - [Empty window](#empty-window)
 
 ## Building the examples
@@ -24,6 +25,7 @@ With MinGW on Windows, add `-G "MinGW Makefiles"` to the first `cmake` command.
 | Player | `.\build\examples\player\cx_gui_example_player.exe` | `./build/examples/player/cx_gui_example_player` |
 | Showcase | `.\build\examples\showcase\cx_gui_example_showcase.exe` | `./build/examples/showcase/cx_gui_example_showcase` |
 | Memo | `.\build\examples\memo\cx_gui_example_memo.exe` | `./build/examples/memo/cx_gui_example_memo` |
+| Notepad | `.\build\examples\notepad\cx_gui_example_notepad.exe` | `./build/examples/notepad/cx_gui_example_notepad` |
 | Empty window | `.\build\cx_gui_example_window.exe` | `./build/cx_gui_example_window` |
 
 ## Player
@@ -146,6 +148,21 @@ button {
     font-weight: bold;
 }
 ```
+
+## Notepad
+
+A notepad with several windows. Each window is built by one function, and the menu and the text area are found by [id](widgets.md#ids).
+
+[examples/notepad/main.cpp](../examples/notepad/main.cpp), [examples/notepad/assets/style.css](../examples/notepad/assets/style.css)
+
+| Part | Code |
+|---|---|
+| Structure | `notepadMenu()` and `notepadBody()` return widgets with `.id(...)` and take no arguments |
+| Behavior | `notepadWindow(Ui&)` uses `ui.find<TextArea>("editor")` and `ui.on("save", ...)` |
+| Values | `textarea(hint, 20)` and `check(text, true)` hold their values. Shared state of one window is kept in `std::shared_ptr` values captured by the callbacks. |
+| New window | `ui.app().open("메모장", 900, 600, notepadWindow)` |
+| Closing | `ui.onCloseRequest` with `ui.ask` asks to save changes |
+| Menus | `&` in the menu texts gives Alt access keys |
 
 ## Empty window
 

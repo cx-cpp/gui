@@ -291,6 +291,12 @@ const char* const kBaseSheet =
     "dialog::close:hover { background: #f1f3f5; color: #1f2328; }"
     "dialog::close:active { background: #e3e6eb; }"
     "dialog::close:focus { outline: 2px solid accentcolor; outline-offset: 1px; }"
+    "dialog.ask { min-width: 320px; max-width: 520px; }"
+    "dialog.ask .message { margin-bottom: 20px; }"
+    "dialog.ask .buttons { justify-content: end; gap: 8px; }"
+    "dialog.ask button.default { background: accentcolor; border-color: accentcolor; color: #ffffff; }"
+    "dialog.ask button.default:hover { background: #2f5fe0; border-color: #2f5fe0; }"
+    "dialog.ask button.default:active { background: #2752c8; border-color: #2752c8; }"
     "tooltip { background: #1f2937; color: #ffffff; font-size: 13px; font-weight: normal; padding: 6px 8px; border-radius: 6px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18); max-width: 280px; show-delay: 500ms; }"
     "button { background: #f6f7f9; border: 1px solid #d0d4db; border-radius: 6px; padding: 5px 11px; }"
     "button:hover { background: #eceef2; }"
@@ -1292,6 +1298,7 @@ void StyleSheet::parse(const std::string& css) {
     bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
     imports_.clear();
+    uses_scheme_ = false;
     chain_.clear();
     chain_names_.clear();
     if (!origin_.empty()) {
@@ -1364,7 +1371,9 @@ void StyleSheet::parseText(const std::string& css) {
         }
         std::string body = text.substr(open + 1, close - open - 1);
         if (close >= text.size()) error(body_line, "missing '}'");
-        if (trim(selectors).compare(0, 1, "@") == 0)
+        if (lower(trim(selectors)).compare(0, 6, "@media") == 0 && (trim(selectors).size() == 6 || !isName(trim(selectors)[6])))
+            parseMedia(trim(selectors).substr(6), body, start_line, body_line);
+        else if (trim(selectors).compare(0, 1, "@") == 0)
             error(start_line, trim(selectors) + " is not supported");
         else if (body.find('{') != std::string::npos)
             error(start_line, "missing '}' or nested rule");
@@ -1373,7 +1382,26 @@ void StyleSheet::parseText(const std::string& css) {
         line = body_line + static_cast<int>(std::count(body.begin(), body.end(), '\n'));
         i = close + 1;
     }
-    if (chain_.size() <= (origin_.empty() ? 0u : 1u)) checkVariables();
+    if (!scheme_ && chain_.size() <= (origin_.empty() ? 0u : 1u)) checkVariables();
+}
+
+void StyleSheet::parseMedia(const std::string& condition, const std::string& body, int line, int body_line) {
+    std::string text;
+    for (char c : lower(condition))
+        if (!isSpace(c)) text += c;
+    int scheme = text == "(prefers-color-scheme:dark)" ? 2 : text == "(prefers-color-scheme:light)" ? 1 : 0;
+    if (!scheme) {
+        error(line, "@media supports only (prefers-color-scheme: dark) and (prefers-color-scheme: light)");
+        return;
+    }
+    if (scheme_) {
+        error(line, "@media cannot be nested");
+        return;
+    }
+    uses_scheme_ = true;
+    scheme_ = scheme;
+    parseText(std::string(static_cast<std::size_t>(std::max(0, body_line - 1)), '\n') + body);
+    scheme_ = 0;
 }
 
 void StyleSheet::checkVariables() {
@@ -1412,6 +1440,10 @@ void StyleSheet::parseRule(const std::string& selectors, const std::string& body
         }
         rule.declarations = declarations;
         rule.base = parsing_base_;
+        rule.text = trim(part);
+        rule.file = file_.empty() ? origin_name_ : file_;
+        rule.line = selector_line;
+        rule.scheme = scheme_;
         parsed.push_back(std::move(rule));
     }
     rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
@@ -1649,9 +1681,26 @@ std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<cons
     };
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
-        if (rule.hint == hint && rule.part == part && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
+        if (rule.hint == hint && rule.part == part && (!rule.scheme || rule.scheme == (dark_ ? 2 : 1)) && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
     std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
     return found;
+}
+
+std::vector<ExplainedRule> StyleSheet::explain(const std::vector<const Node*>& path, const Node& target) const {
+    std::vector<const Rule*> found;
+    if (target.part_name && !path.empty()) found = matching(path, false, target.part_name, &target);
+    std::vector<const Node*> full = path;
+    full.push_back(&target);
+    std::vector<const Rule*> own = matching(full);
+    found.insert(found.end(), own.begin(), own.end());
+    std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
+    std::vector<ExplainedRule> out;
+    for (auto it = found.rbegin(); it != found.rend(); ++it) {
+        ExplainedRule rule{(*it)->text, (*it)->file, (*it)->line, (*it)->base, {}};
+        for (const Declaration& d : (*it)->declarations) rule.values.emplace_back(d.name, d.value + (d.important ? " !important" : ""));
+        out.push_back(std::move(rule));
+    }
+    return out;
 }
 
 void StyleSheet::cascade(const std::vector<const Rule*>& found, Layout& layout, Look& look, const Variables& variables) {

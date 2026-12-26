@@ -10,6 +10,7 @@
 namespace cx::gui {
 
 class App;
+class Poster;
 class Ui;
 
 struct WindowOptions {
@@ -69,6 +70,7 @@ public:
 
 private:
     friend class App;
+    friend class Poster;
     friend class Renderer;
     friend class Ui;
     friend struct FrameProbe;
@@ -91,6 +93,11 @@ private:
     Window(const char* title, int width, int height, const WindowOptions& options, int x, int y);
     static bool waitAny(Routed& out, int timeout_ms);
     static void watchLive(std::function<void(unsigned window)> update);
+    static void wake(unsigned window);
+    std::string state() const;
+    bool restoreState(const std::string& text);
+    static bool darkTheme();
+    static void forceTheme(int theme);
     unsigned id() const;
     bool position(int& x, int& y) const;
     void applyCursor();

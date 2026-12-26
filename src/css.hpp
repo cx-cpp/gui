@@ -17,6 +17,14 @@ namespace detail {
 class Node;
 struct Animation;
 
+struct ExplainedRule {
+    std::string selector;
+    std::string file;
+    int line = 0;
+    bool base = false;
+    std::vector<std::pair<std::string, std::string>> values;
+};
+
 class StyleSheet {
 public:
     StyleSheet();
@@ -24,6 +32,9 @@ public:
     void setOrigin(const std::string& file, const std::string& name);
     const std::vector<std::string>& imports() const { return imports_; }
     void apply(Node& root, const std::vector<Node*>& bars, Animation& clock, Node* page = nullptr);
+    std::vector<ExplainedRule> explain(const std::vector<const Node*>& path, const Node& target) const;
+    void setDark(bool dark) { dark_ = dark; }
+    bool usesScheme() const { return uses_scheme_; }
     bool animates() const { return animates_; }
     bool bold() const { return bold_; }
     const std::string& errors() const { return errors_; }
@@ -56,6 +67,10 @@ private:
         std::string part;
         std::vector<std::string> part_states;
         std::vector<Declaration> declarations;
+        std::string text;
+        std::string file;
+        int line = 0;
+        int scheme = 0;
     };
 
     void parseRule(const std::string& selectors, const std::string& body, int selector_line, int body_line);
@@ -64,6 +79,7 @@ private:
     void error(int line, const std::string& message);
     void parseText(const std::string& css);
     void parseImport(const std::string& text, int line);
+    void parseMedia(const std::string& condition, const std::string& body, int line, int body_line);
     void importFile(const std::string& written, int line);
     void applyTo(Node& node, std::vector<const Node*>& path, const Variables& inherited, Animation& clock);
     void applyParts(Node& node, std::vector<const Node*>& path, const Variables& variables, Animation& clock);
@@ -79,6 +95,9 @@ private:
     std::map<std::string, Setter> resolved_;
     std::vector<Declaration> delayed_;
     bool parsing_base_ = false;
+    int scheme_ = 0;
+    bool dark_ = false;
+    bool uses_scheme_ = false;
     bool animates_ = false;
     bool bold_ = false;
     std::string errors_;

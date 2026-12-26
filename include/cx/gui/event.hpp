@@ -1,5 +1,6 @@
 #pragma once
 #include <string>
+#include <vector>
 
 namespace cx::gui {
 
@@ -16,6 +17,7 @@ enum class EventType {
     KeyUp,
     Text,
     Compose,
+    Drop,
 };
 
 enum class MouseButton { None, Left, Middle, Right };
@@ -49,6 +51,7 @@ enum class Key {
     F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,
     Menu,
     Plus,
+    Alt,
     // clang-format on
 };
 
@@ -64,6 +67,7 @@ struct Event {
     int clicks = 1;
     Key key = Key::None;
     std::string text;
+    std::vector<std::string> files;
     bool shift = false;
     bool ctrl = false;
     bool alt = false;

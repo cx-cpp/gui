@@ -88,6 +88,8 @@ public:
     NodePtr&& onChange(std::function<void()> callback) &&;
     NodePtr&& onSubmit(std::function<void()> callback) &&;
     NodePtr&& onOpen(std::function<void()> callback) &&;
+    NodePtr&& id(const std::string& name) &&;
+    NodePtr&& onDrop(std::function<void(const std::vector<std::string>&)> callback) &&;
     NodePtr&& shortcut(const std::string& keys) &&;
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
@@ -97,6 +99,147 @@ public:
     template <class... Parts>
     NodePtr&& tooltip(Parts&&... parts) &&;
 };
+
+namespace detail {
+struct Link {
+    Node* node = nullptr;
+    NodePtr pending;
+};
+
+struct Values {
+    std::string* text = nullptr;
+    bool* flag = nullptr;
+    int* index = nullptr;
+    std::function<double()> get_number;
+    std::function<void(double)> set_number;
+};
+
+std::shared_ptr<Link> linkTo(Node* node);
+void setId(Node& node, const std::string& name);
+std::shared_ptr<Link> linkNew(NodePtr node);
+}  // namespace detail
+
+class Widget {
+public:
+    Widget() = default;
+    explicit Widget(NodePtr node) : link_(detail::linkNew(std::move(node))) {}
+    explicit Widget(std::shared_ptr<detail::Link> link) : link_(std::move(link)) {}
+
+    operator NodePtr() const { return link_ ? std::move(link_->pending) : NodePtr{}; }
+    explicit operator bool() const { return link_ && link_->node; }
+    static const char* kind() { return nullptr; }
+    static bool accepts(const detail::Node&) { return true; }
+
+protected:
+    detail::Node* node() const { return link_ ? link_->node : nullptr; }
+    NodePtr& pending() const {
+        static NodePtr none;
+        none.reset();
+        return link_ ? link_->pending : none;
+    }
+    std::shared_ptr<detail::Link> link_;
+};
+
+template <class Self>
+class Handle : public Widget {
+public:
+    using Widget::Widget;
+
+    Self id(const std::string& name) const {
+        if (detail::Node* n = this->node()) detail::setId(*n, name);
+        return Self(this->link_);
+    }
+    Self style(const std::string& names) const { return apply([&](NodePtr& p) { std::move(p).style(names); }); }
+    Self icon(const std::string& source) const { return apply([&](NodePtr& p) { std::move(p).icon(source); }); }
+    Self enabled(bool& flag) const { return apply([&](NodePtr& p) { std::move(p).enabled(flag); }); }
+    Self enabled(bool&& value) const { return apply([&](NodePtr& p) { std::move(p).enabled(std::move(value)); }); }
+    Self onClick(std::function<void()> callback) const { return apply([&](NodePtr& p) { std::move(p).onClick(std::move(callback)); }); }
+    Self onChange(std::function<void()> callback) const { return apply([&](NodePtr& p) { std::move(p).onChange(std::move(callback)); }); }
+    Self onSubmit(std::function<void()> callback) const { return apply([&](NodePtr& p) { std::move(p).onSubmit(std::move(callback)); }); }
+    Self onOpen(std::function<void()> callback) const { return apply([&](NodePtr& p) { std::move(p).onOpen(std::move(callback)); }); }
+    Self onDrop(std::function<void(const std::vector<std::string>&)> callback) const { return apply([&](NodePtr& p) { std::move(p).onDrop(std::move(callback)); }); }
+    Self shortcut(const std::string& keys) const { return apply([&](NodePtr& p) { std::move(p).shortcut(keys); }); }
+    template <class... Parts>
+    Self tooltip(Parts&&... parts) const {
+        return apply([&](NodePtr& p) { std::move(p).tooltip(std::forward<Parts>(parts)...); });
+    }
+
+private:
+    template <class F>
+    Self apply(F&& change) const {
+        NodePtr& p = this->pending();
+        if (p) change(p);
+        return Self(this->link_);
+    }
+};
+
+class Input : public Handle<Input> {
+public:
+    using Handle::Handle;
+    std::string text() const;
+    void setText(std::string text) const;
+    static const char* kind() { return "input"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class TextArea : public Handle<TextArea> {
+public:
+    using Handle::Handle;
+    std::string text() const;
+    void setText(std::string text) const;
+    static const char* kind() { return "textarea"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class Check : public Handle<Check> {
+public:
+    using Handle::Handle;
+    bool checked() const;
+    void setChecked(bool checked) const;
+    static const char* kind() { return "checkbox, check or toggle"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class Combo : public Handle<Combo> {
+public:
+    using Handle::Handle;
+    int index() const;
+    void setIndex(int index) const;
+    static const char* kind() { return "combo"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class List : public Handle<List> {
+public:
+    using Handle::Handle;
+    int index() const;
+    void setIndex(int index) const;
+    static const char* kind() { return "list"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class Slider : public Handle<Slider> {
+public:
+    using Handle::Handle;
+    double value() const;
+    void setValue(double value) const;
+    static const char* kind() { return "slider"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class Spin : public Handle<Spin> {
+public:
+    using Handle::Handle;
+    double value() const;
+    void setValue(double value) const;
+    static const char* kind() { return "spin"; }
+    static bool accepts(const detail::Node& node);
+};
+
+namespace detail {
+template <class T>
+inline constexpr bool is_widget = std::is_same_v<std::remove_cvref_t<T>, NodePtr> || std::is_base_of_v<Widget, std::remove_cvref_t<T>>;
+}  // namespace detail
 
 namespace detail {
 
@@ -114,6 +257,12 @@ public:
     const bool* enabled_flag = nullptr;
     bool fixed_enabled = true;
     std::function<bool()> enabled_when;
+    std::function<void(const std::vector<std::string>&)> on_drop;
+    Key mnemonic = Key::None;
+    std::string id;
+    Values values;
+    std::shared_ptr<void> own;
+    std::weak_ptr<Link> link;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
     std::vector<Node*> parts;
@@ -243,6 +392,44 @@ NodePtr vsplit(NodePtr first, NodePtr second);
 NodePtr vsplit(NodePtr first, NodePtr second, float& ratio);
 NodePtr input(std::string hint, std::string& value, std::function<void()> on_enter = nullptr);
 NodePtr textarea(std::string hint, std::string& value, int lines = 4, std::function<void()> on_change = nullptr);
+Input input(std::string hint);
+TextArea textarea(std::string hint, int lines = 4);
+Check checkbox(std::string label);
+Check toggle(std::string label);
+Combo combo(std::vector<std::string> list, int index = 0, std::function<void()> on_change = nullptr);
+List list(std::vector<std::string> items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+
+namespace detail {
+Check ownedCheckbox(std::string label, bool checked);
+Check ownedToggle(std::string label, bool checked, std::function<void()> on_change);
+Check ownedCheck(std::string label, std::string shortcut, bool checked);
+Slider ownedSlider(double min, double max, double value, bool integral, std::function<void()> on_change);
+Spin ownedSpin(double min, double max, double value, double step, bool integral, std::function<void()> on_change);
+}  // namespace detail
+
+template <class B>
+    requires std::is_same_v<std::remove_cvref_t<B>, bool> && (!std::is_lvalue_reference_v<B> || std::is_const_v<std::remove_reference_t<B>>)
+Check checkbox(std::string label, B&& checked) {
+    return detail::ownedCheckbox(std::move(label), checked);
+}
+
+template <class B>
+    requires std::is_same_v<std::remove_cvref_t<B>, bool> && (!std::is_lvalue_reference_v<B> || std::is_const_v<std::remove_reference_t<B>>)
+Check toggle(std::string label, B&& checked, std::function<void()> on_change = nullptr) {
+    return detail::ownedToggle(std::move(label), checked, std::move(on_change));
+}
+
+template <class B>
+    requires std::is_same_v<std::remove_cvref_t<B>, bool> && (!std::is_lvalue_reference_v<B> || std::is_const_v<std::remove_reference_t<B>>)
+Check check(std::string label, B&& checked) {
+    return detail::ownedCheck(std::move(label), std::string(), checked);
+}
+
+template <class B>
+    requires std::is_same_v<std::remove_cvref_t<B>, bool> && (!std::is_lvalue_reference_v<B> || std::is_const_v<std::remove_reference_t<B>>)
+Check check(std::string label, std::string shortcut, B&& checked) {
+    return detail::ownedCheck(std::move(label), std::move(shortcut), checked);
+}
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change = nullptr);
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change = nullptr);
@@ -311,6 +498,32 @@ NodePtr spin(T& value, Min&& min, Max&& max, Step step, std::function<void()> on
 template <class T, class Min, class Max>
 NodePtr spin(T& value, Min&& min, Max&& max, std::function<void()> on_change = nullptr) {
     return spin(value, std::forward<Min>(min), std::forward<Max>(max), 1, std::move(on_change));
+}
+
+namespace detail {
+template <class Min, class Max, class Value>
+inline constexpr bool owned_numbers = is_number<Min> && is_number<Max> && is_number<Value> && !std::is_lvalue_reference_v<Min>;
+
+template <class Min, class Max, class Value>
+inline constexpr bool all_integral = std::is_integral_v<std::remove_cvref_t<Min>> && std::is_integral_v<std::remove_cvref_t<Max>> && std::is_integral_v<std::remove_cvref_t<Value>>;
+}  // namespace detail
+
+template <class Min, class Max, class Value>
+    requires detail::owned_numbers<Min, Max, Value>
+Slider slider(Min&& min, Max&& max, Value&& value, std::function<void()> on_change = nullptr) {
+    return detail::ownedSlider(static_cast<double>(min), static_cast<double>(max), static_cast<double>(value), detail::all_integral<Min, Max, Value>, std::move(on_change));
+}
+
+template <class Min, class Max, class Value, class Step>
+    requires(detail::owned_numbers<Min, Max, Value> && detail::is_number<Step>)
+Spin spin(Min&& min, Max&& max, Value&& value, Step step, std::function<void()> on_change = nullptr) {
+    return detail::ownedSpin(static_cast<double>(min), static_cast<double>(max), static_cast<double>(value), static_cast<double>(step), detail::all_integral<Min, Max, Value>, std::move(on_change));
+}
+
+template <class Min, class Max, class Value>
+    requires detail::owned_numbers<Min, Max, Value>
+Spin spin(Min&& min, Max&& max, Value&& value, std::function<void()> on_change = nullptr) {
+    return spin(std::forward<Min>(min), std::forward<Max>(max), std::forward<Value>(value), 1, std::move(on_change));
 }
 
 template <class T, class Min, class Max>
@@ -438,7 +651,7 @@ NodePtr makePages(int& value, TabSource source);
 }  // namespace detail
 
 template <class... Args>
-    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+    requires(sizeof...(Args) >= 1 && detail::is_widget<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>)
 NodePtr tab(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args) - 1;
     constexpr std::size_t first = count >= 1 && detail::leadsWithIcon<Args...> ? 1 : 0;
@@ -448,11 +661,11 @@ NodePtr tab(Args&&... args) {
     [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(detail::labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<count - first>{});
     NodePtr lead;
     if constexpr (first == 1) lead = std::move(std::get<0>(all));
-    return detail::makeTab(std::move(lead), std::move(list), std::move(std::get<count>(all)));
+    return detail::makeTab(std::move(lead), std::move(list), NodePtr(std::move(std::get<count>(all))));
 }
 
 template <class... Args>
-    requires(sizeof...(Args) >= 1 && !std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr> && detail::is_button_text<Args...>)
+    requires(sizeof...(Args) >= 1 && !detail::is_widget<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>> && detail::is_button_text<Args...>)
 NodePtr tab(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args);
     constexpr std::size_t first = detail::leadsWithIcon<Args...> ? 1 : 0;
@@ -504,11 +717,11 @@ NodePtr tabbar(int& value, std::vector<T>& items, Make make, std::function<void(
 }
 
 template <class... Pages>
-    requires(sizeof...(Pages) >= 1 && (std::is_same_v<std::remove_cvref_t<Pages>, NodePtr> && ...))
+    requires(sizeof...(Pages) >= 1 && (detail::is_widget<Pages> && ...))
 NodePtr pages(int& value, Pages&&... list) {
     std::vector<NodePtr> all;
     all.reserve(sizeof...(Pages));
-    (all.push_back(std::move(list)), ...);
+    (all.push_back(NodePtr(std::move(list))), ...);
     return detail::makePages(value, std::move(all));
 }
 
@@ -531,17 +744,17 @@ template <class... Args>
 NodePtr dialog(bool& open, Args&&... args) {
     constexpr std::size_t count = sizeof...(Args);
     using Last = std::remove_cvref_t<std::tuple_element_t<count - 1, std::tuple<Args...>>>;
-    constexpr bool callback = !std::is_same_v<Last, NodePtr>;
+    constexpr bool callback = !detail::is_widget<Last>;
     static_assert(!callback || count >= 2, "dialog() takes a title, a widget and an optional function");
     constexpr std::size_t body = callback ? (count >= 2 ? count - 2 : 0) : count - 1;
-    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "dialog() takes a title, a widget and an optional function");
+    static_assert(detail::is_widget<std::tuple_element_t<body, std::tuple<Args...>>>, "dialog() takes a title, a widget and an optional function");
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> title;
     title.reserve(body);
     [&]<std::size_t... I>(std::index_sequence<I...>) { (title.push_back(detail::labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<body>{});
     std::function<void()> on_close;
     if constexpr (callback) on_close = std::function<void()>(std::get<count - 1>(std::move(all)));
-    return detail::makeDialog(open, std::move(title), std::move(std::get<body>(all)), std::move(on_close));
+    return detail::makeDialog(open, std::move(title), NodePtr(std::move(std::get<body>(all))), std::move(on_close));
 }
 
 namespace detail {
@@ -549,14 +762,14 @@ NodePtr makeTooltip(std::vector<LabelPart> text, NodePtr widget);
 }  // namespace detail
 
 template <class... Args>
-    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr>)
+    requires(sizeof...(Args) >= 1 && detail::is_widget<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>)
 NodePtr tooltip(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args) - 1;
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> list;
     list.reserve(count);
     [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(detail::labelPart(std::get<I>(std::move(all)))), ...); }(std::make_index_sequence<count>{});
-    return detail::makeTooltip(std::move(list), std::move(std::get<count>(all)));
+    return detail::makeTooltip(std::move(list), NodePtr(std::move(std::get<count>(all))));
 }
 
 template <class... Parts>
@@ -579,7 +792,7 @@ NodePtr collapse(Args&&... args) {
     using Last = std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>;
     constexpr bool bound = std::is_same_v<Last, bool&>;
     constexpr std::size_t body = sizeof...(Args) - (bound ? 2 : 1);
-    static_assert(std::is_same_v<std::remove_cvref_t<std::tuple_element_t<body, std::tuple<Args...>>>, NodePtr>, "collapse() takes a title, a widget and an optional bool");
+    static_assert(detail::is_widget<std::tuple_element_t<body, std::tuple<Args...>>>, "collapse() takes a title, a widget and an optional bool");
     constexpr std::size_t first = body >= 1 && detail::leadsWithIcon<Args...> ? 1 : 0;
     auto all = std::forward_as_tuple(std::forward<Args>(args)...);
     std::vector<LabelPart> list;
@@ -589,7 +802,7 @@ NodePtr collapse(Args&&... args) {
     if constexpr (bound) open = &std::get<sizeof...(Args) - 1>(all);
     NodePtr lead;
     if constexpr (first == 1) lead = std::move(std::get<0>(all));
-    return detail::makeCollapse(std::move(lead), std::move(list), std::move(std::get<body>(all)), open);
+    return detail::makeCollapse(std::move(lead), std::move(list), NodePtr(std::move(std::get<body>(all))), open);
 }
 
 namespace detail {
@@ -605,9 +818,9 @@ NodePtr statusbar(Args&&... args) {
         text.clear();
     };
     auto add = [&]<class A>(A&& arg) {
-        if constexpr (std::is_same_v<std::remove_cvref_t<A>, NodePtr>) {
+        if constexpr (detail::is_widget<A>) {
             flush();
-            detail::addChild(*node, std::move(arg));
+            detail::addChild(*node, NodePtr(std::move(arg)));
         } else {
             text.push_back(detail::labelPart(std::forward<A>(arg)));
         }
@@ -651,41 +864,41 @@ NodePtr style(const std::string& names, NodePtr widget);
 
 template <class... Children>
 NodePtr column(Children... children) {
-    static_assert((std::is_same_v<Children, NodePtr> && ...), "column() takes widgets");
+    static_assert((detail::is_widget<Children> && ...), "column() takes widgets");
     NodePtr node = detail::makeColumn();
-    (detail::addChild(*node, std::move(children)), ...);
+    (detail::addChild(*node, NodePtr(std::move(children))), ...);
     return node;
 }
 
 template <class... Children>
 NodePtr row(Children... children) {
-    static_assert((std::is_same_v<Children, NodePtr> && ...), "row() takes widgets");
+    static_assert((detail::is_widget<Children> && ...), "row() takes widgets");
     NodePtr node = detail::makeRow();
-    (detail::addChild(*node, std::move(children)), ...);
+    (detail::addChild(*node, NodePtr(std::move(children))), ...);
     return node;
 }
 
 template <class... Children>
 NodePtr titleBar(Children... children) {
-    static_assert((std::is_same_v<Children, NodePtr> && ...), "titleBar() takes widgets");
+    static_assert((detail::is_widget<Children> && ...), "titleBar() takes widgets");
     NodePtr node = detail::makeTitleBar();
-    (detail::addChild(*node, std::move(children)), ...);
+    (detail::addChild(*node, NodePtr(std::move(children))), ...);
     return node;
 }
 
 template <class... Menus>
 NodePtr menuBar(Menus... menus) {
-    static_assert((std::is_same_v<Menus, NodePtr> && ...), "menuBar() takes widgets");
+    static_assert((detail::is_widget<Menus> && ...), "menuBar() takes widgets");
     NodePtr node = detail::makeMenuBar();
-    (detail::addChild(*node, std::move(menus)), ...);
+    (detail::addChild(*node, NodePtr(std::move(menus))), ...);
     return node;
 }
 
 template <class... Entries>
 NodePtr menu(std::string title, Entries... entries) {
-    static_assert((std::is_same_v<Entries, NodePtr> && ...), "menu() takes items");
+    static_assert((detail::is_widget<Entries> && ...), "menu() takes items");
     NodePtr node = detail::makeMenu(std::move(title));
-    (detail::addChild(*node, std::move(entries)), ...);
+    (detail::addChild(*node, NodePtr(std::move(entries))), ...);
     return node;
 }
 
@@ -695,9 +908,9 @@ NodePtr makeContextMenu(NodePtr widget, std::vector<NodePtr> entries);
 
 template <class... Entries>
 NodePtr contextmenu(NodePtr widget, Entries... entries) {
-    static_assert((std::is_same_v<Entries, NodePtr> && ...), "contextmenu() takes a widget and items");
+    static_assert((detail::is_widget<Entries> && ...), "contextmenu() takes a widget and items");
     std::vector<NodePtr> list;
-    (list.push_back(std::move(entries)), ...);
+    (list.push_back(NodePtr(std::move(entries))), ...);
     return detail::makeContextMenu(std::move(widget), std::move(list));
 }
 
@@ -708,6 +921,17 @@ inline constexpr bool is_duration = false;
 template <class R, class P>
 inline constexpr bool is_duration<std::chrono::duration<R, P>> = true;
 }  // namespace detail
+
+class Poster {
+public:
+    bool operator()(std::function<void()> function) const;
+    explicit operator bool() const;
+
+private:
+    friend class Ui;
+    struct Mailbox;
+    std::shared_ptr<Mailbox> box_;
+};
 
 class Ui {
 public:
@@ -763,6 +987,24 @@ public:
     bool closed() const;
     void close();
     void onClose(std::function<void()> function);
+    void onCloseRequest(std::function<bool()> function);
+    void post(std::function<void()> function);
+    Poster poster() const;
+    void inspect(bool on);
+    void onDrop(std::function<void(const std::vector<std::string>&)> function);
+    std::string clipboard() const;
+    void setClipboard(const std::string& text);
+    std::string windowState() const;
+    bool restoreWindowState(const std::string& state);
+    template <class T = Widget>
+    T find(const std::string& name) {
+        return T(detail::linkTo(findId(name, T::kind(), &T::accepts)));
+    }
+    void on(const std::string& name, std::function<void()> function);
+    void on(const std::string& name, const std::string& event, std::function<void()> function);
+    const std::string& idError() const;
+    App& app() const;
+    void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done = nullptr);
     const detail::DrawList& drawList() const;
     bool animating() const;
     detail::Cursor cursor() const;
@@ -773,6 +1015,7 @@ private:
     friend class Window;
     friend struct FrameProbe;
     struct Fonts;
+    struct Ask;
     struct Timer {
         double interval = 0;
         double next = 0;
@@ -784,6 +1027,15 @@ private:
     double waitTime() const;
     void tick();
     void tellClosed();
+    bool requestClose(bool user = false);
+    void finishAsks();
+    void drop(const Event& e);
+    bool mnemonicKey(const Event& e);
+    detail::Node* findId(const std::string& name, const char* kind, bool (*accepts)(const detail::Node&));
+    void idProblem(const std::string& message);
+    void runPosts();
+    void paintInspector();
+    std::vector<const detail::Node*> pathAt(float x, float y);
     void layout();
     void setHover(detail::Node* node);
     void setFocus(detail::Node* node);
@@ -833,6 +1085,19 @@ private:
     std::shared_ptr<int> life_ = std::make_shared<int>(0);
     App* app_ = nullptr;
     std::function<void()> on_close_;
+    std::function<bool()> on_close_request_;
+    bool asking_close_ = false;
+    std::vector<std::unique_ptr<Ask>> asks_;
+    std::function<void(const std::vector<std::string>&)> on_drop_;
+    Poster mail_;
+    bool inspect_ = false;
+    bool inspect_key_ = false;
+    bool alt_held_ = false;
+    bool alt_tap_ = false;
+    bool alt_mode_ = false;
+    bool menu_keys_ = false;
+    mutable std::string id_error_;
+    std::vector<std::string> id_problems_;
     bool close_told_ = false;
     double painted_ = 0;
     double aim_end_ = 0;

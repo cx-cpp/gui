@@ -6,6 +6,7 @@
 - [플레이어](#플레이어)
 - [쇼케이스](#쇼케이스)
 - [메모](#메모)
+- [메모장](#메모장)
 - [빈 창](#빈-창)
 
 ## 예제 빌드
@@ -24,6 +25,7 @@ Windows에서 MinGW를 사용할 때는 첫 번째 `cmake` 명령에 `-G "MinGW 
 | 플레이어 | `.\build\examples\player\cx_gui_example_player.exe` | `./build/examples/player/cx_gui_example_player` |
 | 쇼케이스 | `.\build\examples\showcase\cx_gui_example_showcase.exe` | `./build/examples/showcase/cx_gui_example_showcase` |
 | 메모 | `.\build\examples\memo\cx_gui_example_memo.exe` | `./build/examples/memo/cx_gui_example_memo` |
+| 메모장 | `.\build\examples\notepad\cx_gui_example_notepad.exe` | `./build/examples/notepad/cx_gui_example_notepad` |
 | 빈 창 | `.\build\cx_gui_example_window.exe` | `./build/cx_gui_example_window` |
 
 ## 플레이어
@@ -146,6 +148,21 @@ button {
     font-weight: bold;
 }
 ```
+
+## 메모장
+
+창을 여러 개 여는 메모장입니다. 창 하나를 함수 하나로 만들고, 메뉴와 편집 칸은 [id](widgets.ko.md#id)로 찾습니다.
+
+[examples/notepad/main.cpp](../examples/notepad/main.cpp), [examples/notepad/assets/style.css](../examples/notepad/assets/style.css)
+
+| 부분 | 코드 |
+|---|---|
+| 구조 | `notepadMenu()`와 `notepadBody()`는 인자 없이 `.id(...)`를 붙인 위젯을 반환합니다 |
+| 동작 | `notepadWindow(Ui&)`에서 `ui.find<TextArea>("editor")`와 `ui.on("save", ...)`를 사용합니다 |
+| 값 | `textarea(hint, 20)`와 `check(text, true)`가 값을 직접 보관합니다. 창 하나의 공유 상태는 콜백이 캡처한 `std::shared_ptr` 값에 둡니다. |
+| 새 창 | `ui.app().open("메모장", 900, 600, notepadWindow)` |
+| 닫기 | `ui.onCloseRequest`와 `ui.ask`로 변경 내용을 저장할지 묻습니다 |
+| 메뉴 | 메뉴 텍스트의 `&`로 Alt 액세스 키를 지정합니다 |
 
 ## 빈 창
 

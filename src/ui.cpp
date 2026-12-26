@@ -7,6 +7,9 @@
 #include <cmath>
 #include <cstdio>
 #include <iterator>
+#include <mutex>
+#include <stdexcept>
+#include <map>
 
 #include "box.hpp"
 #include "css.hpp"
@@ -25,6 +28,32 @@ using namespace detail;
 namespace {
 
 bool loose_plus = false;
+bool show_mnemonics = false;
+
+Key parseMnemonic(std::string& label, int& at) {
+    std::string out;
+    Key key = Key::None;
+    at = -1;
+    for (std::size_t i = 0; i < label.size(); ++i) {
+        if (label[i] != '&' || i + 1 >= label.size() || label[i + 1] == ' ') {
+            out += label[i];
+            continue;
+        }
+        if (label[i + 1] == '&') {
+            out += '&';
+            ++i;
+            continue;
+        }
+        if (at < 0) {
+            at = static_cast<int>(out.size());
+            char c = static_cast<char>(std::tolower(static_cast<unsigned char>(label[i + 1])));
+            if (c >= 'a' && c <= 'z') key = static_cast<Key>(static_cast<int>(Key::A) + (c - 'a'));
+            if (c >= '0' && c <= '9') key = static_cast<Key>(static_cast<int>(Key::Num0) + (c - '0'));
+        }
+    }
+    label = std::move(out);
+    return key;
+}
 
 struct Shortcut {
     Key key = Key::None;
@@ -128,6 +157,19 @@ void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
 float textTop(const Node& node, const TextStyle& style) {
     Edges pad = node.padding();
     return node.rect.y + pad.top + (node.rect.height - pad.top - pad.bottom - textHeight(style)) / 2;
+}
+
+void drawMnemonic(DrawList& list, const TextStyle& style, float x, float top, const std::string& label, int at, Color color) {
+    if (!show_mnemonics || at < 0 || at >= static_cast<int>(label.size()) || !hasFont(style)) return;
+    std::size_t length = 1;
+    unsigned char lead = static_cast<unsigned char>(label[static_cast<std::size_t>(at)]);
+    if (lead >= 0xF0) length = 4;
+    else if (lead >= 0xE0) length = 3;
+    else if (lead >= 0xC0) length = 2;
+    float before = textWidth(style, label.substr(0, static_cast<std::size_t>(at)));
+    float width = textWidth(style, label.substr(static_cast<std::size_t>(at), length));
+    float thick = std::max(1.f, std::round(static_cast<float>(style.size) / 14));
+    list.rect(std::round(x + before), std::round(top + textHeight(style) * 0.86f), std::max(1.f, std::round(width)), thick, color);
 }
 
 float iconWidth(const Node* icon) { return icon && !icon->layout.hidden ? icon->rect.width : 0; }
@@ -472,9 +514,9 @@ private:
     float shown_ = -1;
 };
 
-class Slider : public Progress {
+class SliderBox : public Progress {
 public:
-    Slider(Number get, std::function<void(double)> set, Number min, Number max, double step, std::function<void()> on_change)
+    SliderBox(Number get, std::function<void(double)> set, Number min, Number max, double step, std::function<void()> on_change)
         : Progress(std::move(get), std::move(min), std::move(max)), set_(std::move(set)), step_(step), on_change_(std::move(on_change)), thumb_("thumb", true) {
         parts.push_back(&thumb_);
     }
@@ -2150,7 +2192,10 @@ protected:
 
     void paintRow(DrawList& list, const TextStyle& style, const std::string& label) const {
         Edges pad = padding();
-        if (hasFont(style) && !label.empty()) drawText(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, textColor(style, disabled));
+        if (hasFont(style) && !label.empty()) {
+            drawText(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, textColor(style, disabled));
+            drawMnemonic(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, mnemonic_at_, textColor(style, disabled));
+        }
         if (iconWidth(icon_.get()) > 0) icon_->draw(list, style);
         if (left_) left_->draw(list, style);
         if (right_ && space(right_).width > 0) right_->draw(list, style);
@@ -2178,11 +2223,13 @@ protected:
     Part* right_ = nullptr;
     NodePtr icon_;
     TextStyle row_style_;
+    int mnemonic_at_ = -1;
 };
 
 class Item : public Entry {
 public:
     Item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click) : label_(std::move(label)), keys_(parseShortcut(shortcut)), on_click_(std::move(on_click)) {
+        mnemonic = parseMnemonic(label_, mnemonic_at_);
         shortcut_.text = std::move(shortcut);
         parts = {&shortcut_};
         right_ = &shortcut_;
@@ -2224,6 +2271,7 @@ private:
 class CheckItem : public Entry {
 public:
     CheckItem(std::string label, std::string shortcut, bool& value) : label_(std::move(label)), keys_(parseShortcut(shortcut)), value_(value), shown_(value) {
+        mnemonic = parseMnemonic(label_, mnemonic_at_);
         shortcut_.text = std::move(shortcut);
         parts = {&mark_, &shortcut_};
         left_ = &mark_;
@@ -2347,7 +2395,10 @@ public:
 
 class Menu : public Entry {
 public:
-    explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") { parts = {&popup_, &arrow_}; }
+    explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") {
+        parts = {&popup_, &arrow_};
+        mnemonic = parseMnemonic(title_, mnemonic_at_);
+    }
 
     bool context = false;
 
@@ -2383,6 +2434,7 @@ public:
         if (hasFont(style) && !title_.empty()) {
             float tw = textWidth(style, title_);
             drawText(list, style, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, textColor(style, disabled));
+            drawMnemonic(list, style, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, mnemonic_at_, textColor(style, disabled));
         }
     }
 
@@ -2591,11 +2643,11 @@ public:
     }
 };
 
-class Combo;
+class ComboBox;
 
 class Option : public Entry {
 public:
-    Option(Combo& owner, int at) : index(at), owner_(owner) {
+    Option(ComboBox& owner, int at) : index(at), owner_(owner) {
         parts = {&mark_};
         right_ = &mark_;
     }
@@ -2617,12 +2669,12 @@ public:
     int index;
 
 private:
-    Combo& owner_;
+    ComboBox& owner_;
 };
 
-class Combo : public Node {
+class ComboBox : public Node {
 public:
-    Combo(int& selected, std::vector<std::string>* list, std::vector<std::string> own, std::function<void()> on_change)
+    ComboBox(int& selected, std::vector<std::string>* list, std::vector<std::string> own, std::function<void()> on_change)
         : selected_(selected), own_(std::move(own)), list_(list ? list : &own_), on_change_(std::move(on_change)), arrow_("arrow"), popup_("popup"), shown_(selected) {
         if (list) shown_list_ = *list;
         parts = {&arrow_, &popup_, &bar_.node()};
@@ -4781,7 +4833,24 @@ void collectDialogs(Node& node, std::vector<Node*>& out, bool blocked) {
 
 Node::Node() = default;
 
-Node::~Node() = default;
+Node::~Node() {
+    if (std::shared_ptr<Link> held = link.lock()) held->node = nullptr;
+}
+
+std::shared_ptr<Link> detail::linkTo(Node* node) {
+    if (!node) return nullptr;
+    if (std::shared_ptr<Link> held = node->link.lock()) return held;
+    auto held = std::make_shared<Link>();
+    held->node = node;
+    node->link = held;
+    return held;
+}
+
+std::shared_ptr<Link> detail::linkNew(NodePtr node) {
+    std::shared_ptr<Link> held = linkTo(node.get());
+    if (held) held->pending = std::move(node);
+    return held;
+}
 
 void Node::updateEnabled(bool parent_enabled) {
     shown_enabled = isEnabled();
@@ -5167,7 +5236,11 @@ NodePtr detail::makeButton(std::vector<LabelPart> parts, std::function<void()> o
 
 NodePtr detail::makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click) { return std::make_unique<Button>(std::move(icon), std::move(parts), std::move(on_click)); }
 
-NodePtr checkbox(std::string label, bool& value) { return std::make_unique<Checkbox>(std::move(label), value); }
+NodePtr checkbox(std::string label, bool& value) {
+    NodePtr node = std::make_unique<Checkbox>(std::move(label), value);
+    node->values.flag = &value;
+    return node;
+}
 
 NodePtr tree(int& selected, std::vector<TreeNode>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<Tree>(selected, &items, std::vector<TreeNode>(), rows, std::move(on_change), std::move(on_open));
@@ -5207,11 +5280,16 @@ NodePtr vsplit(NodePtr first, NodePtr second) { return makeSplitter(std::move(fi
 
 NodePtr vsplit(NodePtr first, NodePtr second, float& ratio) { return makeSplitter(std::move(first), std::move(second), true, &ratio); }
 
-NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) { return std::make_unique<Switch>(std::move(label), value, std::move(on_change)); }
+NodePtr toggle(std::string label, bool& value, std::function<void()> on_change) {
+    NodePtr node = std::make_unique<Switch>(std::move(label), value, std::move(on_change));
+    node->values.flag = &value;
+    return node;
+}
 
 NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change) {
     auto node = std::make_unique<Switch>(std::move(label), value, std::move(on_change));
     node->setIcon(std::move(icon));
+    node->values.flag = &value;
     return node;
 }
 
@@ -5220,19 +5298,30 @@ NodePtr radio(std::string label, int& value, int number, std::function<void()> o
 NodePtr radio(int& value, int number, NodePtr content, std::function<void()> on_change) { return std::make_unique<RadioItem>(value, number, std::move(content), std::move(on_change)); }
 
 NodePtr combo(int& selected, std::vector<std::string>& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, &list, std::vector<std::string>(), std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, &list, std::vector<std::string>(), std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr combo(int& selected, const std::vector<std::string>& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, nullptr, list, std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, nullptr, list, std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr combo(int& selected, std::vector<std::string>&& list, std::function<void()> on_change) {
-    return std::make_unique<Combo>(selected, nullptr, std::move(list), std::move(on_change));
+    NodePtr node = std::make_unique<ComboBox>(selected, nullptr, std::move(list), std::move(on_change));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr detail::makeSlider(std::function<double()> get, std::function<void(double)> set, std::function<double()> min, std::function<double()> max, double step, std::function<void()> on_change) {
-    return std::make_unique<Slider>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
+    std::function<double()> read = get;
+    std::function<void(double)> write = set;
+    NodePtr node = std::make_unique<SliderBox>(std::move(get), std::move(set), std::move(min), std::move(max), step, std::move(on_change));
+    node->values.get_number = std::move(read);
+    node->values.set_number = std::move(write);
+    return node;
 }
 
 NodePtr detail::makeProgress(std::function<double()> get, std::function<double()> min, std::function<double()> max) {
@@ -5254,15 +5343,21 @@ NodePtr detail::makePages(int& value, std::vector<NodePtr> pages) { return std::
 NodePtr detail::makePages(int& value, TabSource source) { return std::make_unique<Tabs>(value, std::move(source), nullptr, TabsMode::PagesOnly); }
 
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr list(int& selected, const std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, nullptr, items, rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr list(int& selected, std::vector<std::string>&& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
-    return std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+    NodePtr node = std::make_unique<ListBox>(selected, nullptr, std::move(items), rows, std::move(on_change), std::move(on_open));
+    node->values.index = &selected;
+    return node;
 }
 
 NodePtr detail::makeDialog(bool& open, std::vector<LabelPart> title, NodePtr content, std::function<void()> on_close) {
@@ -5312,10 +5407,12 @@ std::string detail::formatNumber(double value) {
 
 NodePtr scroll(float height, NodePtr content) { return std::make_unique<Scroll>(height, std::move(content)); }
 
-NodePtr check(std::string label, bool& value) { return std::make_unique<CheckItem>(std::move(label), std::string(), value); }
+NodePtr check(std::string label, bool& value) { return check(std::move(label), std::string(), value); }
 
 NodePtr check(std::string label, std::string shortcut, bool& value) {
-    return std::make_unique<CheckItem>(std::move(label), std::move(shortcut), value);
+    NodePtr node = std::make_unique<CheckItem>(std::move(label), std::move(shortcut), value);
+    node->values.flag = &value;
+    return node;
 }
 
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click) {
@@ -5354,6 +5451,11 @@ NodePtr&& NodePtr::onChange(std::function<void()> callback) && {
 
 NodePtr&& NodePtr::onSubmit(std::function<void()> callback) && {
     if (*this) (*this)->addOnSubmit(std::move(callback));
+    return std::move(*this);
+}
+
+NodePtr&& NodePtr::onDrop(std::function<void(const std::vector<std::string>&)> callback) && {
+    if (*this) (*this)->on_drop = std::move(callback);
     return std::move(*this);
 }
 
@@ -5470,7 +5572,78 @@ void findPath(const Node& node, float x, float y, std::vector<const Node*>& path
     if (!inside) path.pop_back();
 }
 
+bool chainTo(const Node& from, const Node* target, std::vector<const Node*>& out) {
+    out.push_back(&from);
+    if (&from == target) return true;
+    for (const NodePtr& child : from.children)
+        if (chainTo(*child, target, out)) return true;
+    for (const Node* part : from.parts)
+        if (chainTo(*part, target, out)) return true;
+    out.pop_back();
+    return false;
+}
+
+std::string hexColor(Color c) {
+    char text[12];
+    if (c.a == 255)
+        std::snprintf(text, sizeof(text), "#%02x%02x%02x", c.r, c.g, c.b);
+    else
+        std::snprintf(text, sizeof(text), "#%02x%02x%02x%02x", c.r, c.g, c.b, c.a);
+    return text;
+}
+
+std::string edgesText(const Edges& e) {
+    if (e.top == e.right && e.top == e.bottom && e.top == e.left) return formatNumber(e.top);
+    return formatNumber(e.top) + " " + formatNumber(e.right) + " " + formatNumber(e.bottom) + " " + formatNumber(e.left);
+}
+
+std::string selectorOf(const Node& node) {
+    std::string out = node.part_name ? std::string("::") + node.part_name : std::string(node.type());
+    for (const std::string& name : node.names) out += name[0] == '#' ? name : "." + name;
+    if ((node.hovered || node.open) && !node.disabled) out += ":hover";
+    if (node.pressed && !node.disabled) out += ":active";
+    if (node.focused) out += ":focus";
+    if (node.disabled) out += ":disabled";
+    if (node.checked()) out += ":checked";
+    return out;
+}
+
 }  // namespace
+
+struct Poster::Mailbox {
+    std::mutex mutex;
+    std::vector<std::function<void()>> list;
+    unsigned window = 0;
+    bool alive = true;
+    bool woken = false;
+};
+
+bool Poster::operator()(std::function<void()> function) const {
+    if (!box_ || !function) return false;
+    std::lock_guard<std::mutex> lock(box_->mutex);
+    if (!box_->alive) return false;
+    box_->list.push_back(std::move(function));
+    if (!box_->woken) {
+        box_->woken = true;
+        Window::wake(box_->window);
+    }
+    return true;
+}
+
+Poster::operator bool() const {
+    if (!box_) return false;
+    std::lock_guard<std::mutex> lock(box_->mutex);
+    return box_->alive;
+}
+
+struct Ui::Ask {
+    bool open = true;
+    bool finished = false;
+    int picked = -1;
+    int cancel = 0;
+    Node* node = nullptr;
+    std::function<void(int)> done;
+};
 
 struct Ui::Fonts {
     Font regular;
@@ -5482,9 +5655,15 @@ struct Ui::Fonts {
 Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), fonts_(std::make_shared<Fonts>()), sheet_(std::make_unique<StyleSheet>()) {
     window_.stopTextInput();
     clock_ = steadyTime;
+    mail_.box_ = std::make_shared<Poster::Mailbox>();
+    mail_.box_->window = window_.id();
 }
 
 Ui::~Ui() {
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        mail_.box_->alive = false;
+    }
     if (title_) window_.setFrame(nullptr);
     window_.setFrameLook({});
 }
@@ -5802,6 +5981,7 @@ void Ui::layout() {
     if (bar_) bars.push_back(bar_.get());
     if (status_) bars.push_back(status_.get());
     if (toasts_ && !toasts_->children.empty()) bars.push_back(toasts_.get());
+    if (sheet_->usesScheme()) sheet_->setDark(Window::darkTheme());
     sheet_->apply(content, bars, animation_, root_.get());
     if (listOpen() && !reachable(*root_, popup_) && !(title_ && reachable(*title_, popup_)) && !(status_ && reachable(*status_, popup_))) closePopups();
     TextStyle base = content.styled(style_);
@@ -6216,6 +6396,38 @@ void Ui::stopAiming() {
 }
 
 void Ui::handle(const Event& e) {
+    if (inspect_key_ && e.type == EventType::KeyDown && e.key == Key::F12 && !e.ctrl && !e.alt && !e.shift) {
+        if (!e.repeat) inspect_ = !inspect_;
+        dirty_ = true;
+        return;
+    }
+    if (e.type == EventType::KeyDown && e.key == Key::Alt) {
+        if (!e.repeat) alt_tap_ = true;
+        alt_held_ = true;
+        dirty_ = true;
+        return;
+    }
+    if (e.type == EventType::KeyUp && e.key == Key::Alt) {
+        alt_held_ = false;
+        if (alt_tap_ && bar_ && dialogs_.empty()) {
+            if (popupOpen()) {
+                closePopups();
+                alt_mode_ = false;
+            } else {
+                alt_mode_ = !alt_mode_;
+            }
+        }
+        alt_tap_ = false;
+        dirty_ = true;
+        return;
+    }
+    if (e.type == EventType::KeyDown) alt_tap_ = false;
+    if (e.type == EventType::MouseDown && (alt_mode_ || alt_tap_)) {
+        alt_mode_ = false;
+        alt_tap_ = false;
+        dirty_ = true;
+    }
+    if (inspect_ && (e.type == EventType::MouseMove || e.type == EventType::MouseLeave || e.type == EventType::MouseWheel)) dirty_ = true;
     if (syncTabs(false)) layout();
     for (Node* node : all_dialogs_)
         if (static_cast<Dialog*>(node)->isOpen() != (std::find(dialogs_.begin(), dialogs_.end(), node) != dialogs_.end())) {
@@ -6233,7 +6445,7 @@ void Ui::handle(const Event& e) {
     Node* focus_before = focused_;
     switch (e.type) {
         case EventType::Close:
-            closed_ = true;
+            requestClose(true);
             break;
         case EventType::Resize:
         case EventType::Expose:
@@ -6279,6 +6491,9 @@ void Ui::handle(const Event& e) {
                 static_cast<Dialog*>(dialogs_.back())->dismiss();
                 layout();
                 dirty_ = true;
+            } else if (mnemonicKey(e)) {
+                aiming_ = false;
+                break;
             } else if (e.key == Key::Tab && e.ctrl && !e.alt && !popupOpen() && switchTabs(e.shift)) {
                 break;
             } else if ((e.key == Key::Menu || (e.key == Key::F10 && e.shift && !e.ctrl && !e.alt)) && !popupOpen() && contextOf(focused_)) {
@@ -6325,36 +6540,49 @@ void Ui::handle(const Event& e) {
         case EventType::Compose:
             if (focused_ && !popupOpen()) focused_->compose(e.text);
             break;
+        case EventType::Drop:
+            drop(e);
+            break;
         default:
             break;
     }
     if (e.type == EventType::KeyDown && focused_ != focus_before) aimTip(focused_ ? wrapperOwning(*root_, focused_, true) : nullptr);
     if (syncTabs(true)) layout();
+    if (!asks_.empty()) {
+        layout();
+        finishAsks();
+    }
     if (pointer || e.type == EventType::MouseLeave) updateCursor();
+}
+
+std::vector<const Node*> Ui::pathAt(float x, float y) {
+    std::vector<const Node*> path;
+    if (Node* toast = toastAt(x, y))
+        path.push_back(toast);
+    else {
+        const Node* menu = listOpen() ? popup_->hitOverlay(x, y) : bar_ ? bar_->hitOverlay(x, y) : nullptr;
+        if (menu)
+            path.push_back(menu);
+        else if (!dialogs_.empty() && !(title_ && title_->rect.contains(x, y))) {
+            if (Node* node = pick(x, y)) path.push_back(node);
+        } else if (bar_ && bar_->rect.contains(x, y))
+            findPath(*bar_, x, y, path);
+        else if (title_ && title_->rect.contains(x, y))
+            findPath(*title_, x, y, path);
+        else if (status_ && !status_->layout.hidden && status_->rect.contains(x, y) && !popupOpen())
+            findPath(*status_, x, y, path);
+        else if (!popupOpen())
+            findPath(*root_, x, y, path);
+    }
+    if (!path.empty() && !listOpen())
+        if (Node* picked = pick(x, y); picked && picked->part_name && picked != path.back()) path.push_back(picked);
+    return path;
 }
 
 void Ui::updateCursor() {
     if (pressed_) return;
     std::vector<const Node*> path;
-    if (Node* toast = mouse_inside_ ? toastAt(mouse_x_, mouse_y_) : nullptr)
-        path.push_back(toast);
-    else if (mouse_inside_) {
-        const Node* menu = listOpen() ? popup_->hitOverlay(mouse_x_, mouse_y_) : bar_ ? bar_->hitOverlay(mouse_x_, mouse_y_) : nullptr;
-        if (menu)
-            path.push_back(menu);
-        else if (!dialogs_.empty() && !(title_ && title_->rect.contains(mouse_x_, mouse_y_))) {
-            if (Node* node = pick(mouse_x_, mouse_y_)) path.push_back(node);
-        } else if (bar_ && bar_->rect.contains(mouse_x_, mouse_y_))
-            findPath(*bar_, mouse_x_, mouse_y_, path);
-        else if (title_ && title_->rect.contains(mouse_x_, mouse_y_))
-            findPath(*title_, mouse_x_, mouse_y_, path);
-        else if (status_ && !status_->layout.hidden && status_->rect.contains(mouse_x_, mouse_y_) && !popupOpen())
-            findPath(*status_, mouse_x_, mouse_y_, path);
-        else if (!popupOpen())
-            findPath(*root_, mouse_x_, mouse_y_, path);
-    }
-    if (!path.empty() && !listOpen())
-        if (Node* picked = pick(mouse_x_, mouse_y_); picked && picked->part_name && picked != path.back()) path.push_back(picked);
+    if (mouse_inside_) path = pathAt(mouse_x_, mouse_y_);
     Cursor next = path.empty() ? Cursor::Default : path.back()->defaultCursor();
     if (!path.empty() && path.back()->disabled) next = Cursor::Default;
     for (auto it = path.rbegin(); it != path.rend(); ++it)
@@ -6416,6 +6644,8 @@ void Ui::paint() {
         float height = static_cast<float>(view.height);
         list_.image(0, 0, width, height, content.look.image, placeImage(*content.look.image, content.look.image_fit, 0, 0, width, height), BoxShape{});
     }
+    if (menu_keys_ && !popupOpen()) menu_keys_ = false;
+    show_mnemonics = alt_held_ || alt_mode_ || menu_keys_;
     root_->paint(list_, start);
     if (status_) status_->draw(list_, base);
     if (title_) title_->draw(list_, base);
@@ -6429,6 +6659,8 @@ void Ui::paint() {
     if (bar_) bar_->paintOverlay(list_, base);
     if (toasts_) toasts_->draw(list_, base);
     if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
+    if (inspect_) paintInspector();
+    show_mnemonics = false;
     Color back = kBackground;
     std::optional<Color> own = content.look.background;
     if (start.animation) own = glideBackground(content, own.value_or(kBackground), animation_);
@@ -6445,15 +6677,297 @@ void Ui::paint() {
     updateCursor();
 }
 
+void Ui::inspect(bool on) {
+    inspect_ = on;
+    inspect_key_ = on;
+    dirty_ = true;
+}
+
+void Ui::paintInspector() {
+    if (!mouse_inside_) return;
+    std::vector<const Node*> found = pathAt(mouse_x_, mouse_y_);
+    if (found.empty()) return;
+    const Node& node = *found.back();
+    std::vector<const Node*> chain;
+    const Node& content = *root_->children.front();
+    for (const Node* bar : {title_.get(), bar_.get(), status_.get(), toasts_.get()})
+        if (bar && chain.empty() && chainTo(*bar, &node, chain)) chain.insert(chain.begin(), &content);
+    if (chain.empty() && chainTo(*root_, &node, chain)) {
+        chain.erase(chain.begin());
+        if (chain.empty() || chain.front() != &content) chain.insert(chain.begin(), &content);
+    }
+    if (chain.empty()) chain.push_back(&node);
+    std::vector<const Node*> css;
+    std::string selector;
+    for (std::size_t i = 0; i + 1 < chain.size(); ++i) {
+        const Node& n = *chain[i];
+        std::string_view kind = n.type();
+        if (kind.empty() || kind == "tooltip") continue;
+        if (kind == "contextmenu" && !n.children.empty() && chain[i + 1] == n.children.front().get()) continue;
+        css.push_back(&n);
+        selector += selectorOf(n) + (chain[i + 1]->part_name ? "" : " > ");
+    }
+    selector += selectorOf(node);
+
+    TextStyle ts = style_;
+    ts.size = 12;
+    ts.bold = false;
+    if (!hasFont(ts)) return;
+    Size view = window_.size();
+    const Rect& r = node.rect;
+    Edges b = node.border();
+    Edges p = node.padding();
+    list_.rect(r.x, r.y, r.width, r.height, Color{59, 108, 246, 40});
+    list_.rect(r.x + b.left + p.left, r.y + b.top + p.top, std::max(0.f, r.width - b.left - b.right - p.left - p.right), std::max(0.f, r.height - b.top - b.bottom - p.top - p.bottom), Color{59, 108, 246, 50});
+    BoxShape outline;
+    for (float& side : outline.border) side = 1;
+    list_.box(r.x, r.y, r.width, r.height, Color{59, 108, 246, 255}, outline);
+
+    std::vector<std::pair<std::string, Color>> lines;
+    Color plain{230, 232, 236, 255};
+    Color dim{150, 155, 165, 255};
+    Color rule_color{130, 170, 255, 255};
+    lines.push_back({selector, Color{255, 255, 255, 255}});
+    lines.push_back({formatNumber(r.x) + ", " + formatNumber(r.y) + "   " + formatNumber(r.width) + " x " + formatNumber(r.height), plain});
+    lines.push_back({"padding " + edgesText(p) + "   border " + edgesText(b) + "   font-size " + formatNumber(node.font_size), plain});
+    std::string colors;
+    if (node.look.color) colors += "color " + hexColor(*node.look.color) + "   ";
+    if (node.look.background) colors += "background " + hexColor(*node.look.background);
+    if (!colors.empty()) lines.push_back({colors, plain});
+    for (const ExplainedRule& rule : sheet_->explain(css, node)) {
+        if (rule.base) {
+            lines.push_back({rule.selector + "   built-in", dim});
+            continue;
+        }
+        lines.push_back({rule.selector + "   " + (rule.file.empty() ? "style" : rule.file) + ":" + std::to_string(rule.line), rule_color});
+        for (const auto& [name, value] : rule.values) lines.push_back({"  " + name + ": " + value + ";", plain});
+    }
+
+    float pad = 8;
+    float step = std::ceil(textHeight(ts) + 2);
+    float most_w = std::max(80.f, std::min(520.f, static_cast<float>(view.width) - 16 - pad * 2));
+    std::size_t room = static_cast<std::size_t>(std::max(3.f, (static_cast<float>(view.height) * 0.6f - pad * 2) / step));
+    if (lines.size() > room) {
+        lines.resize(room);
+        lines.back() = {"...", dim};
+    }
+    float width = 0;
+    for (auto& [text, color] : lines) {
+        TextLine line = shortenLine(ts, text, most_w);
+        text = line.text;
+        width = std::max(width, line.width);
+    }
+    float height = static_cast<float>(lines.size()) * step + pad * 2;
+    float x = 8;
+    float y = mouse_y_ > static_cast<float>(view.height) / 2 ? 8 : static_cast<float>(view.height) - height - 8;
+    BoxShape panel;
+    for (float& corner : panel.radius) corner = 6;
+    list_.box(x, y, width + pad * 2, height, Color{20, 22, 28, 235}, panel);
+    for (std::size_t i = 0; i < lines.size(); ++i) list_.text(*ts.font, x + pad, y + pad + static_cast<float>(i) * step, lines[i].first, ts.size, lines[i].second);
+}
+
 bool Ui::closed() const { return closed_; }
 
-void Ui::close() { closed_ = true; }
+void Ui::close() { requestClose(); }
 
 void Ui::onClose(std::function<void()> function) { on_close_ = std::move(function); }
+
+void Ui::onCloseRequest(std::function<bool()> function) { on_close_request_ = std::move(function); }
+
+bool Ui::requestClose(bool user) {
+    if (closed_) return true;
+    if (asking_close_) return false;
+    if (user)
+        for (const auto& a : asks_)
+            if (!a->finished) return false;
+    if (on_close_request_) {
+        asking_close_ = true;
+        std::function<bool()> function = on_close_request_;
+        bool yes = function();
+        asking_close_ = false;
+        if (!yes) {
+            dirty_ = true;
+            return false;
+        }
+    }
+    closed_ = true;
+    return true;
+}
+
+void Ui::ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done) {
+    if (buttons.empty()) buttons.push_back("OK");
+    auto a = std::make_unique<Ask>();
+    Ask* ask = a.get();
+    ask->cancel = static_cast<int>(buttons.size()) - 1;
+    ask->done = std::move(done);
+    NodePtr row = makeRow();
+    row->names.push_back("buttons");
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        NodePtr b = makeButton({[text = buttons[i]] { return text; }}, [ask, i] {
+            ask->picked = static_cast<int>(i);
+            ask->open = false;
+        });
+        if (i == 0) b->names.push_back("default");
+        addChild(*row, std::move(b));
+    }
+    NodePtr message = makeLabel({[text = std::move(text)] { return text; }});
+    message->names.push_back("message");
+    NodePtr body = makeColumn();
+    addChild(*body, std::move(message));
+    addChild(*body, std::move(row));
+    NodePtr box = makeDialog(ask->open, {}, std::move(body), [ask] { ask->finished = true; });
+    box->names.push_back("ask");
+    ask->node = box.get();
+    addChild(*root_->children.front(), std::move(box));
+    asks_.push_back(std::move(a));
+    layout();
+    dirty_ = true;
+}
+
+void Ui::onDrop(std::function<void(const std::vector<std::string>&)> function) { on_drop_ = std::move(function); }
+
+std::string Ui::clipboard() const { return window_.clipboard(); }
+
+void Ui::setClipboard(const std::string& text) { window_.setClipboard(text); }
+
+std::string Ui::windowState() const { return window_.state(); }
+
+bool Ui::restoreWindowState(const std::string& state) {
+    bool ok = window_.restoreState(state);
+    if (ok) {
+        layout();
+        dirty_ = true;
+    }
+    return ok;
+}
+
+bool Ui::mnemonicKey(const Event& e) {
+    bool letter = (e.key >= Key::A && e.key <= Key::Z) || (e.key >= Key::Num0 && e.key <= Key::Num9);
+    if (Node* menus = openMenus()) {
+        if (!letter || e.ctrl) return false;
+        Node* current = menus;
+        for (bool deeper = true; deeper;) {
+            deeper = false;
+            for (const NodePtr& child : current->children)
+                if (child->open && dynamic_cast<Menu*>(child.get())) {
+                    current = child.get();
+                    deeper = true;
+                    break;
+                }
+        }
+        if (current == bar_.get()) return false;
+        for (const NodePtr& child : current->children) {
+            if (child->mnemonic != e.key || !child->isEnabled() || child->layout.hidden) continue;
+            if (child->opensPopup())
+                open(child.get(), true);
+            else
+                activate(child.get(), true);
+            dirty_ = true;
+            return true;
+        }
+        return true;
+    }
+    if (!bar_ || !dialogs_.empty() || e.ctrl) return false;
+    if (e.key == Key::Escape && alt_mode_) {
+        alt_mode_ = false;
+        dirty_ = true;
+        return true;
+    }
+    if (!letter || !(e.alt || alt_mode_) || e.repeat) return false;
+    if (e.alt && findMenuShortcut(e)) return false;
+    for (const NodePtr& child : bar_->children) {
+        if (child->mnemonic != e.key || !child->isEnabled() || child->layout.hidden || !child->opensPopup()) continue;
+        alt_mode_ = false;
+        activate(child.get(), false);
+        menu_keys_ = true;
+        dirty_ = true;
+        return true;
+    }
+    if (!alt_mode_) return false;
+    alt_mode_ = false;
+    dirty_ = true;
+    return true;
+}
+
+void Ui::drop(const Event& e) {
+    std::vector<const Node*> path;
+    if (!dialogs_.empty()) {
+        for (const NodePtr& child : dialogs_.back()->children)
+            if (path.empty()) findPath(*child, e.x, e.y, path);
+    } else if (title_ && !title_->layout.hidden && title_->rect.contains(e.x, e.y))
+        findPath(*title_, e.x, e.y, path);
+    else if (bar_ && bar_->rect.contains(e.x, e.y))
+        findPath(*bar_, e.x, e.y, path);
+    else if (status_ && !status_->layout.hidden && status_->rect.contains(e.x, e.y))
+        findPath(*status_, e.x, e.y, path);
+    else
+        findPath(*root_, e.x, e.y, path);
+    std::function<void(const std::vector<std::string>&)> target;
+    for (auto it = path.rbegin(); it != path.rend() && !target; ++it)
+        if ((*it)->on_drop && !(*it)->disabled) target = (*it)->on_drop;
+    if (!target && dialogs_.empty()) target = on_drop_;
+    if (!target) return;
+    target(e.files);
+    dirty_ = true;
+}
+
+void Ui::finishAsks() {
+    for (std::size_t i = 0; i < asks_.size();) {
+        if (!asks_[i]->finished) {
+            ++i;
+            continue;
+        }
+        std::unique_ptr<Ask> a = std::move(asks_[i]);
+        asks_.erase(asks_.begin() + static_cast<std::ptrdiff_t>(i));
+        Node& content = *root_->children.front();
+        if (hovered_ && owns(*a->node, hovered_)) setHover(nullptr);
+        if (pressed_ && owns(*a->node, pressed_)) pressed_ = nullptr;
+        if (focused_ && owns(*a->node, focused_)) setFocus(nullptr);
+        if (tip_ && owns(*a->node, tip_)) {
+            tip_ = nullptr;
+            tip_open_ = false;
+        }
+        if (popup_ && owns(*a->node, popup_)) popup_ = nullptr;
+        for (auto it = content.children.begin(); it != content.children.end(); ++it)
+            if (it->get() == a->node) {
+                content.children.erase(it);
+                break;
+            }
+        all_dialogs_.erase(std::remove(all_dialogs_.begin(), all_dialogs_.end(), a->node), all_dialogs_.end());
+        layout();
+        dirty_ = true;
+        if (a->done) a->done(a->picked >= 0 ? a->picked : a->cancel);
+        i = 0;
+    }
+}
+
+void Ui::post(std::function<void()> function) { mail_(std::move(function)); }
+
+Poster Ui::poster() const { return mail_; }
+
+void Ui::runPosts() {
+    std::vector<std::function<void()>> list;
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        list.swap(mail_.box_->list);
+        mail_.box_->woken = false;
+    }
+    for (std::function<void()>& function : list) {
+        if (closed_) break;
+        function();
+        dirty_ = true;
+    }
+}
 
 void Ui::tellClosed() {
     if (!closed_ || close_told_) return;
     close_told_ = true;
+    std::vector<std::function<void()>> dropped;
+    {
+        std::lock_guard<std::mutex> lock(mail_.box_->mutex);
+        mail_.box_->alive = false;
+        dropped.swap(mail_.box_->list);
+    }
     if (on_close_) {
         std::function<void()> function = on_close_;
         function();
@@ -6520,7 +7034,13 @@ double Ui::waitTime() const {
 void Ui::tick() {
     if (closed_) return;
     if (aiming_ && steadyTime() >= aim_end_) stopAiming();
+    runPosts();
+    if (closed_) return;
     runTimers();
+    if (!asks_.empty()) {
+        layout();
+        finishAsks();
+    }
     if (closed_) return;
     if (syncTabs(false)) layout();
     checkStyle();
@@ -6549,6 +7069,201 @@ void Ui::run() {
         tick();
     }
     tellClosed();
+}
+
+namespace {
+
+template <class T, class Make>
+NodePtr holding(T start, Make make) {
+    auto value = std::make_shared<T>(std::move(start));
+    NodePtr node = make(*value);
+    node->own = value;
+    return node;
+}
+
+}  // namespace
+
+Check checkbox(std::string label) { return detail::ownedCheckbox(std::move(label), false); }
+
+Check toggle(std::string label) { return detail::ownedToggle(std::move(label), false, nullptr); }
+
+Check detail::ownedCheckbox(std::string label, bool checked) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return checkbox(std::move(label), v); })));
+}
+
+Check detail::ownedToggle(std::string label, bool checked, std::function<void()> on_change) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return toggle(std::move(label), v, std::move(on_change)); })));
+}
+
+Check detail::ownedCheck(std::string label, std::string shortcut, bool checked) {
+    return Check(linkNew(holding(checked, [&](bool& v) { return check(std::move(label), std::move(shortcut), v); })));
+}
+
+Combo combo(std::vector<std::string> list, int index, std::function<void()> on_change) {
+    return Combo(linkNew(holding(index, [&](int& v) { return combo(v, std::move(list), std::move(on_change)); })));
+}
+
+List list(std::vector<std::string> items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
+    return List(linkNew(holding(-1, [&](int& v) { return list(v, std::move(items), rows, std::move(on_change), std::move(on_open)); })));
+}
+
+Slider detail::ownedSlider(double min, double max, double value, bool integral, std::function<void()> on_change) {
+    auto number = std::make_shared<double>(value);
+    double* at = number.get();
+    NodePtr node = makeSlider([at] { return *at; }, [at, integral](double next) { *at = integral ? std::round(next) : next; }, [min] { return min; }, [max] { return max; }, integral ? 1 : 0, std::move(on_change));
+    node->own = number;
+    return Slider(linkNew(std::move(node)));
+}
+
+void detail::setId(Node& node, const std::string& name) {
+    if (!node.id.empty()) node.names.erase(std::remove(node.names.begin(), node.names.end(), "#" + node.id), node.names.end());
+    node.id = name;
+    if (!name.empty()) node.names.push_back("#" + name);
+}
+
+NodePtr&& NodePtr::id(const std::string& name) && {
+    if (*this) setId(**this, name);
+    return std::move(*this);
+}
+
+namespace {
+
+std::string kindOf(const Node& node) { return std::string(node.type()); }
+
+}  // namespace
+
+std::string Input::text() const { return node() && node()->values.text ? *node()->values.text : std::string(); }
+
+void Input::setText(std::string text) const {
+    if (node() && node()->values.text) *node()->values.text = std::move(text);
+}
+
+bool Input::accepts(const Node& node) { return node.values.text && kindOf(node) == "input"; }
+
+std::string TextArea::text() const { return node() && node()->values.text ? *node()->values.text : std::string(); }
+
+void TextArea::setText(std::string text) const {
+    if (node() && node()->values.text) *node()->values.text = std::move(text);
+}
+
+bool TextArea::accepts(const Node& node) { return node.values.text && kindOf(node) == "textarea"; }
+
+bool Check::checked() const { return node() && node()->values.flag && *node()->values.flag; }
+
+void Check::setChecked(bool checked) const {
+    if (node() && node()->values.flag) *node()->values.flag = checked;
+}
+
+bool Check::accepts(const Node& node) { return node.values.flag != nullptr; }
+
+int Combo::index() const { return node() && node()->values.index ? *node()->values.index : -1; }
+
+void Combo::setIndex(int index) const {
+    if (node() && node()->values.index) *node()->values.index = index;
+}
+
+bool Combo::accepts(const Node& node) { return node.values.index && kindOf(node) == "combo"; }
+
+int List::index() const { return node() && node()->values.index ? *node()->values.index : -1; }
+
+void List::setIndex(int index) const {
+    if (node() && node()->values.index) *node()->values.index = index;
+}
+
+bool List::accepts(const Node& node) { return node.values.index && kindOf(node) == "list"; }
+
+double Slider::value() const { return node() && node()->values.get_number ? node()->values.get_number() : 0; }
+
+void Slider::setValue(double value) const {
+    if (node() && node()->values.set_number) node()->values.set_number(value);
+}
+
+bool Slider::accepts(const Node& node) { return node.values.get_number && kindOf(node) == "slider"; }
+
+double Spin::value() const { return node() && node()->values.get_number ? node()->values.get_number() : 0; }
+
+void Spin::setValue(double value) const {
+    if (node() && node()->values.set_number) node()->values.set_number(value);
+}
+
+bool Spin::accepts(const Node& node) { return node.values.get_number && kindOf(node) == "spin"; }
+
+namespace {
+
+void collectIds(Node& node, const std::string& name, std::vector<Node*>& out) {
+    if (!name.empty() && std::find(node.names.begin(), node.names.end(), "#" + name) != node.names.end()) out.push_back(&node);
+    for (const NodePtr& child : node.children) collectIds(*child, name, out);
+}
+
+void collectAllIds(const Node& node, std::map<std::string, int>& count) {
+    for (const std::string& name : node.names)
+        if (name.size() > 1 && name[0] == '#') ++count[name.substr(1)];
+    for (const NodePtr& child : node.children) collectAllIds(*child, count);
+}
+
+}  // namespace
+
+void Ui::idProblem(const std::string& message) {
+    if (std::find(id_problems_.begin(), id_problems_.end(), message) == id_problems_.end()) id_problems_.push_back(message);
+}
+
+Node* Ui::findId(const std::string& name, const char* kind, bool (*accepts)(const Node&)) {
+    std::vector<Node*> found;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectIds(**tree, name, found);
+    if (found.empty()) {
+        idProblem("no widget has the id '" + name + "'");
+        return nullptr;
+    }
+    if (found.size() > 1) {
+        idProblem("the id '" + name + "' is used by " + std::to_string(found.size()) + " widgets");
+        return nullptr;
+    }
+    if (kind && accepts && !accepts(*found.front())) {
+        idProblem("'" + name + "' is a " + std::string(found.front()->type()) + ", not a " + kind);
+        return nullptr;
+    }
+    return found.front();
+}
+
+void Ui::on(const std::string& name, std::function<void()> function) {
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    const Values& v = node->values;
+    if (v.text || v.flag || v.index || v.get_number)
+        node->addOnChange(std::move(function));
+    else
+        node->addOnClick(std::move(function));
+}
+
+void Ui::on(const std::string& name, const std::string& event, std::function<void()> function) {
+    if (event != "click" && event != "change" && event != "submit" && event != "open") {
+        idProblem("unknown event '" + event + "' for '" + name + "' (use click, change, submit or open)");
+        return;
+    }
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    if (event == "click") node->addOnClick(std::move(function));
+    if (event == "change") node->addOnChange(std::move(function));
+    if (event == "submit") node->addOnSubmit(std::move(function));
+    if (event == "open") node->addOnOpen(std::move(function));
+}
+
+const std::string& Ui::idError() const {
+    id_error_.clear();
+    std::map<std::string, int> count;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectAllIds(**tree, count);
+    for (const auto& [name, times] : count)
+        if (times > 1) id_error_ += "the id '" + name + "' is used by " + std::to_string(times) + " widgets\n";
+    for (const std::string& problem : id_problems_)
+        if (id_error_.find(problem + "\n") == std::string::npos) id_error_ += problem + "\n";
+    return id_error_;
+}
+
+App& Ui::app() const {
+    if (!app_) throw std::logic_error("cx::gui: Ui::app() needs a window opened with App::open()");
+    return *app_;
 }
 
 }  // namespace cx::gui

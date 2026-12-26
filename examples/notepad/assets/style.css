@@ -1,0 +1,14 @@
+window {
+    padding: 0;
+}
+
+#editor {
+    flex: 1;
+    border: none;
+    border-radius: 0;
+    font-size: 15px;
+}
+
+statusbar:disabled {
+    display: none;
+}
