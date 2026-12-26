@@ -2,9 +2,23 @@
 
 #include <SDL3/SDL_filesystem.h>
 
+#include "cx/gui/text_file.hpp"
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
+#include <atomic>
 #include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <iterator>
 #include <utility>
 #include <vector>
 
@@ -55,6 +69,96 @@ std::string fullPath(const std::string& path) {
     } catch (const std::exception&) {
     }
     return path;
+}
+
+namespace {
+
+std::string unifyLines(const std::string& text) {
+    std::string out;
+    out.reserve(text.size());
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '\r') {
+            out += text[i];
+            continue;
+        }
+        out += '\n';
+        if (i + 1 < text.size() && text[i + 1] == '\n') ++i;
+    }
+    return out;
+}
+
+bool replaceFile(const fs::path& temp, const fs::path& target) {
+#ifdef _WIN32
+    std::error_code ignored;
+    if (fs::exists(target, ignored) && ReplaceFileW(target.c_str(), temp.c_str(), nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr)) return true;
+    return MoveFileExW(temp.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    std::error_code failed;
+    fs::rename(temp, target, failed);
+    return !failed;
+#endif
+}
+
+}  // namespace
+
+bool readText(const std::string& path, std::string& out) {
+    try {
+        std::ifstream file(toPath(path), std::ios::binary);
+        if (!file) return false;
+        std::string data((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+        if (file.bad()) return false;
+        if (data.size() >= 3 && data.compare(0, 3, "\xEF\xBB\xBF") == 0) data.erase(0, 3);
+        out = unifyLines(data);
+        return true;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool writeText(const std::string& path, const std::string& text, LineEnd end) {
+    try {
+        fs::path target = toPath(path);
+        if (target.empty() || !target.has_filename()) return false;
+        static std::atomic<unsigned> counter{0};
+        fs::path temp = target;
+        temp += ".cxtmp" + std::to_string(counter++);
+        std::string lines = unifyLines(text);
+        std::string data;
+        if (end == LineEnd::CRLF) {
+            data.reserve(lines.size() + lines.size() / 16);
+            for (char c : lines) {
+                if (c == '\n') data += '\r';
+                data += c;
+            }
+        } else {
+            data = std::move(lines);
+        }
+        {
+            std::ofstream file(temp, std::ios::binary | std::ios::trunc);
+            if (!file) return false;
+            file.write(data.data(), static_cast<std::streamsize>(data.size()));
+            file.close();
+            if (!file) {
+                std::error_code ignored;
+                fs::remove(temp, ignored);
+                return false;
+            }
+        }
+        if (replaceFile(temp, target)) return true;
+        std::error_code ignored;
+        fs::remove(temp, ignored);
+        return false;
+    } catch (const std::exception&) {
+        return false;
+    }
+}
+
+bool writeText(const std::string& path, const std::string& text) {
+#ifdef _WIN32
+    return writeText(path, text, LineEnd::CRLF);
+#else
+    return writeText(path, text, LineEnd::LF);
+#endif
 }
 
 std::ifstream openFile(const std::string& path) {

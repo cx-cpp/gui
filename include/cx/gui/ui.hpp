@@ -17,6 +17,7 @@
 #include "cx/gui/layout.hpp"
 #include "cx/gui/look.hpp"
 #include "cx/gui/renderer.hpp"
+#include "cx/gui/text_file.hpp"
 #include "cx/gui/window.hpp"
 
 namespace cx::gui {
