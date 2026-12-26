@@ -62,6 +62,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | 소스 파일 | 역할 |
 |---|---|
 | `window.cpp` `renderer.cpp` | SDL3를 사용하는 창, 입력, 파일 대화 상자, 렌더링 |
+| `app.cpp` | `App`: 하나의 이벤트 루프에서 처리하는 여러 창, 창 닫기, 모달 창 |
 | `ui.cpp` | 위젯, 이벤트, 포커스, 메뉴, 팝업, 대화 상자, 툴팁, 토스트 알림 |
 | `input.cpp` | `input`, `textarea`, `spin`의 텍스트 편집 |
 | `part.cpp` | `checkbox::box` 등의 의사 요소와 스크롤 막대 |
@@ -75,6 +76,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | 공개 헤더 | 내용 |
 |---|---|
 | `ui.hpp` | `Ui`, 모든 위젯 함수, `NodePtr`, `TreeNode`, `Pane`. 다른 헤더를 모두 포함합니다. |
+| `app.hpp` | `App` |
 | `window.hpp` | `Window`, `WindowOptions`, `FileFilter`, `Size` |
 | `renderer.hpp` | `Renderer` |
 | `draw.hpp` | `Color` |

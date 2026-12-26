@@ -37,6 +37,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | Method chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` after any widget function, such as `button("Save", callback).icon("save").style("primary")`. The wrapping forms remain available. |
 | `.enabled(bool)`, `.enabled(condition)` | `.enabled(false)` and `enabled(false, widget)` fix the state to a value. `.enabled([&] { return changed; })` calls a condition. `.enabled(bool&)` still binds a variable. |
 | `.shortcut()` | `item(...).shortcut("F5")` and `check(...).shortcut(keys)` set the shortcut text and key, and replace a shortcut given as an argument. |
+| `App` | Several windows in one program. `app.open()` returns the `Ui` of a new window and can be called from a callback. `app.run()` processes every window. `ui.onClose()`. `WindowOptions::parent` and `WindowOptions::modal`. |
 | `pages` | `pages(int&, widget...)` and `pages(int&, std::vector<T>&, make)` show only the page at the index, without a row of tabs. Used with `tabbar` for tabs in the title bar. |
 | Text files | `readText(path, out)` reads a UTF-8 text file without a byte order mark and with `\n` line ends. `writeText(path, text[, LineEnd])` saves through a temporary file. |
 | `tabbar` | `tabbar(int&, std::vector<T>&, make)` creates only the row of tabs, for example in a title bar. `tab(text...)` creates a tab without content. |

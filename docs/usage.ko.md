@@ -177,8 +177,81 @@ Window window("Title", 480, 320, {.resizable = false});
 | `maximized` | `false` | 최대화된 상태로 시작합니다 |
 | `always_on_top` | `false` | 다른 창보다 항상 위에 표시합니다 |
 | `transparent` | `false` | 투명한 창을 요청합니다 |
+| `parent` | `nullptr` | 부모 창의 `Ui`입니다. 창이 부모 창보다 항상 위에 표시됩니다. |
+| `modal` | `false` | `parent`와 함께 지정하면 창이 열려 있는 동안 부모 창이 입력을 받지 않습니다 |
 
 지정 초기화자(designated initializer)는 표의 순서대로 작성해야 합니다.
+
+`App` 없이 사용하면 운영체제가 부모 창을 소멸시킬 때 자식 창도 함께 소멸시킵니다. 부모 `Window`를 `parent`로 지정하는 창보다 먼저 선언해 더 나중에 소멸되도록 합니다. `App` 없이 `modal`이 부모 창의 입력을 막는 방식은 운영체제에 따라 다릅니다.
+
+## 여러 창
+
+```cpp
+#include <cx/gui/ui.hpp>
+
+using namespace cx::gui;
+
+int main() {
+    App app;
+    Ui& main = app.open("메모장", 760, 480);
+    main.setMenuBar(
+        menuBar(
+            menu(
+                "파일",
+                item("새 창").onClick([&] {
+                    Ui& other = app.open("메모장", 760, 480);
+                    other.add(label("새 창"));
+                }),
+                item("창 닫기").onClick([&] { main.close(); })
+            )
+        )
+    );
+    main.add(label("첫 번째 창"));
+    app.run();
+}
+```
+
+`App`은 여러 창을 하나의 이벤트 루프에서 처리합니다. 창이 하나인 프로그램은 지금처럼 `Window`, `Renderer`, `Ui`와 `ui.run()`을 사용할 수 있습니다.
+
+| 함수 | 설명 |
+|---|---|
+| `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | 창을 열고 그 창의 `Ui`를 반환합니다. `run()` 전에도, 콜백 안에서도 호출할 수 있습니다. |
+| `void App::run()` | 모든 창의 이벤트를 처리합니다. 마지막 창이 닫히거나 `quit()`이 호출되면 반환됩니다. |
+| `void App::quit()` | 모든 창을 닫습니다 |
+| `std::size_t App::windows() const` | 열려 있는 창의 수를 반환합니다 |
+| `const std::string& App::error() const` | 마지막으로 열지 못한 창의 실패 원인을 반환합니다 |
+| `void Ui::onClose(std::function<void()> callback)` | 창이 닫힐 때 한 번 호출됩니다. `App` 없이 `ui.run()`을 사용할 때도 호출됩니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 창 닫기 | 닫기 버튼, `ui.close()`, 시스템의 닫기 요청은 해당 창 하나만 닫습니다. 창은 처리 중인 이벤트와 그 콜백이 모두 끝난 뒤에 제거됩니다. |
+| 부모 창 닫기 | `parent`를 지정해 연 창은 부모 창과 함께 닫힙니다. 이 창들의 `onClose` 콜백은 부모 창의 콜백보다 먼저 호출됩니다. |
+| 프로그램 종료 | 열린 창이 없으면 `App::run()`이 반환됩니다. 콘솔의 Ctrl+C 같은 시스템의 종료 요청은 모든 창을 닫습니다. |
+| `Ui&` | 해당 창의 `onClose` 콜백이 반환될 때까지 유효합니다 |
+| 바인딩된 변수 | 해당 창의 `onClose` 콜백이 반환될 때까지 유지되어야 합니다. 콜백 안에서 소멸시킬 수 있습니다. |
+| 열지 못한 창 | `open`은 닫힌 상태의 `Ui`를 반환합니다. 실패 원인은 `error()`로 확인하며, `onClose` 콜백은 호출되지 않습니다. |
+| 글꼴 | `setFont`를 호출하지 않은 창들은 시스템 글꼴 하나를 함께 사용합니다 |
+| 위치 | 새 창은 마지막으로 연 창에서 오른쪽과 아래로 32px 떨어진 위치에 열립니다. `parent`를 지정한 창은 부모 창의 가운데에 열립니다. |
+| `ui.run()` | `open`이 반환한 `Ui`에서 호출하면 `App::run()`을 호출합니다 |
+| 함께 사용 | `App`에 열린 창이 있는 동안 별도의 `Window`를 `ui.run()`으로 실행하지 않습니다 |
+| 스레드 | `App`은 메인 스레드에서만 사용합니다 |
+
+```cpp
+bool done = false;
+Ui& settings = app.open(
+    "설정",
+    360,
+    240,
+    {.resizable = false, .parent = &main, .modal = true}
+);
+settings.add(button("확인", [&] { settings.close(); }));
+settings.onClose([&] { done = true; });
+```
+
+| `WindowOptions` 멤버 | `App`에서의 동작 |
+|---|---|
+| `parent` | 창이 부모 창보다 항상 위에 표시되며, 부모 창이 닫히면 함께 닫힙니다 |
+| `modal` | `parent`와 함께 지정하면 창이 닫힐 때까지 부모 창이 마우스와 키보드 입력을 받지 않습니다. 부모 창을 누르면 이 창을 앞으로 가져옵니다. |
 
 ## 레이아웃
 

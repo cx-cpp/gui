@@ -37,6 +37,7 @@
 | 메서드 체이닝 | 모든 위젯 함수 뒤에 `.icon()`, `.style()`, `.enabled()`, `.tooltip()`을 사용합니다. 예: `button("Save", callback).icon("save").style("primary")`. 감싸는 형식도 계속 사용할 수 있습니다. |
 | `.enabled(bool)`, `.enabled(condition)` | `.enabled(false)`, `enabled(false, widget)`는 상태를 값으로 고정합니다. `.enabled([&] { return changed; })`는 조건 함수를 호출합니다. `.enabled(bool&)`는 계속 변수에 바인딩됩니다. |
 | `.shortcut()` | `item(...).shortcut("F5")`, `check(...).shortcut(keys)`는 단축키 텍스트와 키를 지정하고, 인자로 준 단축키를 대체합니다. |
+| `App` | 한 프로그램에서 여러 창을 사용합니다. `app.open()`은 새 창의 `Ui`를 반환하며 콜백 안에서도 호출할 수 있습니다. `app.run()`은 모든 창을 처리합니다. `ui.onClose()`, `WindowOptions::parent`, `WindowOptions::modal`을 추가했습니다. |
 | `pages` | `pages(int&, widget...)`, `pages(int&, std::vector<T>&, make)`는 탭 행 없이 인덱스의 페이지만 표시합니다. 제목 표시줄의 `tabbar`와 함께 사용합니다. |
 | 텍스트 파일 | `readText(path, out)`은 UTF-8 텍스트 파일을 BOM 없이 `\n` 줄 끝으로 읽습니다. `writeText(path, text[, LineEnd])`는 임시 파일을 거쳐 저장합니다. |
 | `tabbar` | `tabbar(int&, std::vector<T>&, make)`는 제목 표시줄 등에 둘 탭 줄만 만듭니다. `tab(text...)`은 내용 없는 탭을 만듭니다. |

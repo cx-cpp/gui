@@ -5472,7 +5472,14 @@ void findPath(const Node& node, float x, float y, std::vector<const Node*>& path
 
 }  // namespace
 
-Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), sheet_(std::make_unique<StyleSheet>()) {
+struct Ui::Fonts {
+    Font regular;
+    Font bold;
+    bool regular_tried = false;
+    bool bold_tried = false;
+};
+
+Ui::Ui(Window& window, Renderer& renderer) : window_(window), renderer_(renderer), root_(std::make_unique<Page>(std::make_unique<Root>())), fonts_(std::make_shared<Fonts>()), sheet_(std::make_unique<StyleSheet>()) {
     window_.stopTextInput();
     clock_ = steadyTime;
 }
@@ -5485,7 +5492,7 @@ Ui::~Ui() {
 void Ui::setFont(const Font& font, int size) {
     style_.font = &font;
     style_.size = size;
-    if (style_.bold_font == &default_bold_) style_.bold_font = nullptr;
+    if (style_.bold_font == &fonts_->bold) style_.bold_font = nullptr;
     layout();
     dirty_ = true;
 }
@@ -5522,7 +5529,8 @@ void Ui::setStatusBar(NodePtr bar) {
 void Ui::openFile(std::function<void(const std::string&)> done) { openFile({}, std::move(done)); }
 
 void Ui::openFile(std::vector<FileFilter> filters, std::function<void(const std::string&)> done) {
-    window_.showFileDialog(FileDialog::Open, filters, "", [done = std::move(done)](std::vector<std::string> files) {
+    window_.showFileDialog(FileDialog::Open, filters, "", [done = std::move(done), life = std::weak_ptr<int>(life_)](std::vector<std::string> files) {
+        if (life.expired()) return;
         if (done) done(files.empty() ? std::string() : files.front());
     });
 }
@@ -5530,7 +5538,8 @@ void Ui::openFile(std::vector<FileFilter> filters, std::function<void(const std:
 void Ui::openFiles(std::function<void(const std::vector<std::string>&)> done) { openFiles({}, std::move(done)); }
 
 void Ui::openFiles(std::vector<FileFilter> filters, std::function<void(const std::vector<std::string>&)> done) {
-    window_.showFileDialog(FileDialog::OpenMany, filters, "", [done = std::move(done)](std::vector<std::string> files) {
+    window_.showFileDialog(FileDialog::OpenMany, filters, "", [done = std::move(done), life = std::weak_ptr<int>(life_)](std::vector<std::string> files) {
+        if (life.expired()) return;
         if (done) done(files);
     });
 }
@@ -5540,13 +5549,15 @@ void Ui::saveFile(std::function<void(const std::string&)> done) { saveFile({}, "
 void Ui::saveFile(std::string name, std::function<void(const std::string&)> done) { saveFile({}, std::move(name), std::move(done)); }
 
 void Ui::saveFile(std::vector<FileFilter> filters, std::string name, std::function<void(const std::string&)> done) {
-    window_.showFileDialog(FileDialog::Save, filters, name, [done = std::move(done)](std::vector<std::string> files) {
+    window_.showFileDialog(FileDialog::Save, filters, name, [done = std::move(done), life = std::weak_ptr<int>(life_)](std::vector<std::string> files) {
+        if (life.expired()) return;
         if (done) done(files.empty() ? std::string() : files.front());
     });
 }
 
 void Ui::openFolder(std::function<void(const std::string&)> done) {
-    window_.showFileDialog(FileDialog::Folder, {}, "", [done = std::move(done)](std::vector<std::string> files) {
+    window_.showFileDialog(FileDialog::Folder, {}, "", [done = std::move(done), life = std::weak_ptr<int>(life_)](std::vector<std::string> files) {
+        if (life.expired()) return;
         if (done) done(files.empty() ? std::string() : files.front());
     });
 }
@@ -5779,9 +5790,12 @@ void Ui::layout() {
     if (status_) status_->updateEnabled(true);
     dropToasts();
     animation_.now = clock_();
-    if (style_.font == &default_font_ && !style_.bold_font && !bold_tried_ && sheet_->bold()) {
-        bold_tried_ = true;
-        if (default_bold_.loadDefault(true)) style_.bold_font = &default_bold_;
+    if (style_.font == &fonts_->regular && !style_.bold_font && sheet_->bold()) {
+        if (!fonts_->bold_tried) {
+            fonts_->bold_tried = true;
+            fonts_->bold.loadDefault(true);
+        }
+        if (fonts_->bold.ok()) style_.bold_font = &fonts_->bold;
     }
     std::vector<Node*> bars;
     if (title_) bars.push_back(title_.get());
@@ -6435,6 +6449,17 @@ bool Ui::closed() const { return closed_; }
 
 void Ui::close() { closed_ = true; }
 
+void Ui::onClose(std::function<void()> function) { on_close_ = std::move(function); }
+
+void Ui::tellClosed() {
+    if (!closed_ || close_told_) return;
+    close_told_ = true;
+    if (on_close_) {
+        std::function<void()> function = on_close_;
+        function();
+    }
+}
+
 const DrawList& Ui::drawList() const { return list_; }
 
 void Ui::every(int milliseconds, std::function<void()> function) {
@@ -6454,55 +6479,76 @@ void Ui::runTimers() {
     }
 }
 
-void Ui::run() {
-    if (!style_.font) {
-        if (default_font_.loadDefault())
-            setFont(default_font_, style_.size);
-        else
-            std::fprintf(stderr, "cx::gui: %s\n", default_font_.error().c_str());
+void Ui::useDefaultFont() {
+    if (style_.font) return;
+    if (!fonts_->regular_tried) {
+        fonts_->regular_tried = true;
+        if (!fonts_->regular.loadDefault()) std::fprintf(stderr, "cx::gui: %s\n", fonts_->regular.error().c_str());
     }
+    if (fonts_->regular.ok()) setFont(fonts_->regular, style_.size);
+}
+
+void Ui::start() {
+    useDefaultFont();
     paint();
-    double painted = steadyTime();
-    double aim_end = 0;
-    for (Timer& timer : timers_) timer.next = painted + timer.interval;
+    painted_ = steadyTime();
+    aim_end_ = 0;
+    for (Timer& timer : timers_) timer.next = painted_ + timer.interval;
+}
+
+double Ui::waitTime() const {
+    double now = steadyTime();
+    double wait = -1;
+    if (aiming_) wait = std::max(0.0, aim_end_ - now);
+    if (animation_.active) wait = std::min(aiming_ ? wait : kFrameMs, std::max(0.0, painted_ + kFrameMs - now));
+    if (watch_) {
+        double check = std::max(0.0, watch_->next - now);
+        wait = wait < 0 ? check : std::min(wait, check);
+    }
+    for (const Timer& timer : timers_) {
+        double left = std::max(0.0, timer.next - now);
+        wait = wait < 0 ? left : std::min(wait, left);
+    }
+    if (tip_ && !tip_open_ && !tip_blocked_) {
+        double left = std::max(0.0, tip_due_ - clock_());
+        wait = wait < 0 ? left : std::min(wait, left);
+    }
+    if (double left = toastWait(); left >= 0) wait = wait < 0 ? left : std::min(wait, left);
+    return wait;
+}
+
+void Ui::tick() {
+    if (closed_) return;
+    if (aiming_ && steadyTime() >= aim_end_) stopAiming();
+    runTimers();
+    if (closed_) return;
+    if (syncTabs(false)) layout();
+    checkStyle();
+    if (changed() || (animation_.active && steadyTime() >= painted_ + kFrameMs)) {
+        paint();
+        painted_ = steadyTime();
+    }
+}
+
+void Ui::run() {
+    if (app_) {
+        app_->run();
+        return;
+    }
+    start();
     Event e;
     while (!closed_) {
-        double now = steadyTime();
-        double wait = -1;
-        if (aiming_) wait = std::max(0.0, aim_end - now);
-        if (animation_.active) wait = std::min(aiming_ ? wait : kFrameMs, std::max(0.0, painted + kFrameMs - now));
-        if (watch_) {
-            double check = std::max(0.0, watch_->next - now);
-            wait = wait < 0 ? check : std::min(wait, check);
-        }
-        for (const Timer& timer : timers_) {
-            double left = std::max(0.0, timer.next - now);
-            wait = wait < 0 ? left : std::min(wait, left);
-        }
-        if (tip_ && !tip_open_ && !tip_blocked_) {
-            double left = std::max(0.0, tip_due_ - clock_());
-            wait = wait < 0 ? left : std::min(wait, left);
-        }
-        if (double left = toastWait(); left >= 0) wait = wait < 0 ? left : std::min(wait, left);
+        double wait = waitTime();
         if (wait < 0 ? window_.waitEvent(e) : window_.waitEvent(e, static_cast<int>(std::ceil(wait)))) {
             handle(e);
             while (!closed_ && window_.pollEvent(e)) handle(e);
-            aim_end = steadyTime() + kAimDelayMs;
+            aim_end_ = steadyTime() + kAimDelayMs;
         } else if (wait < 0) {
             break;
-        } else if (aiming_ && steadyTime() >= aim_end) {
-            stopAiming();
         }
-        if (closed_) break;
-        runTimers();
-        if (closed_) break;
-        if (syncTabs(false)) layout();
-        checkStyle();
-        if (changed() || (animation_.active && steadyTime() >= painted + kFrameMs)) {
-            paint();
-            painted = steadyTime();
-        }
+        tick();
     }
+    tellClosed();
 }
 
 }  // namespace cx::gui

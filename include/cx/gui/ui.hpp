@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "cx/gui/app.hpp"
 #include "cx/gui/draw.hpp"
 #include "cx/gui/event.hpp"
 #include "cx/gui/font.hpp"
@@ -761,19 +762,28 @@ public:
     void paint();
     bool closed() const;
     void close();
+    void onClose(std::function<void()> function);
     const detail::DrawList& drawList() const;
     bool animating() const;
     detail::Cursor cursor() const;
     void setClock(std::function<double()> milliseconds);
 
 private:
+    friend class App;
+    friend class Window;
     friend struct FrameProbe;
+    struct Fonts;
     struct Timer {
         double interval = 0;
         double next = 0;
         std::function<void()> function;
     };
     void runTimers();
+    void useDefaultFont();
+    void start();
+    double waitTime() const;
+    void tick();
+    void tellClosed();
     void layout();
     void setHover(detail::Node* node);
     void setFocus(detail::Node* node);
@@ -819,9 +829,13 @@ private:
     NodePtr status_;
     NodePtr toasts_;
     detail::DrawList list_;
-    Font default_font_;
-    Font default_bold_;
-    bool bold_tried_ = false;
+    std::shared_ptr<Fonts> fonts_;
+    std::shared_ptr<int> life_ = std::make_shared<int>(0);
+    App* app_ = nullptr;
+    std::function<void()> on_close_;
+    bool close_told_ = false;
+    double painted_ = 0;
+    double aim_end_ = 0;
     detail::TextStyle style_;
     detail::Node* pressed_ = nullptr;
     detail::Node* hovered_ = nullptr;

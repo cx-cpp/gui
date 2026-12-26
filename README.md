@@ -35,6 +35,7 @@ The source of this window is in [Examples](docs/examples.md#player).
 | Lists | `combo`, `list`, `table` (sortable, resizable columns), `tree` (expandable rows) |
 | Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, collapsible panes), `collapse`, `tabs` (fixed pages, or one closable tab per vector element), `tabbar` (row of tabs only), `pages` (content of one page, without tabs), `spacer` |
 | Overlays | `dialog` (modal), `tooltip`, `contextmenu`, toast notifications |
+| Windows | Several windows in one program with `App`, owner and modal windows |
 | Window parts | System title bar or a title bar made of widgets, menu bar with submenus, shortcuts and other widgets, status bar |
 | Keyboard | Tab and Shift+Tab focus navigation, arrow keys, Enter, Space, Esc, menu key |
 | Method chaining | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`, `.onClick()`, `.onChange()`, `.onSubmit()`, `.onOpen()` and `.shortcut()` on any widget function |
@@ -180,7 +181,7 @@ The example shows a counter. The label is bound to `count`, and the first button
 | Run | `ui.run()` | Processes events until the window closes or `ui.close()` is called |
 | Cleanup | End of `main` | Objects are destroyed in reverse order of declaration |
 
-Program structure, fonts, file paths, timers and threads are described in [Usage](docs/usage.md).
+Program structure, multiple windows, fonts, file paths, timers and threads are described in [Usage](docs/usage.md).
 
 ## API reference
 
@@ -188,7 +189,7 @@ Program structure, fonts, file paths, timers and threads are described in [Usage
 |---|---|
 | [Widgets](docs/widgets.md) | Widget and `Ui` functions: signatures, parameters, ownership, callbacks, keyboard behavior |
 | [Style](docs/style.md) | CSS: loading, built-in style, selectors, pseudo-classes, pseudo-elements, properties, `@import`, widget reference |
-| [Usage](docs/usage.md) | Project setup, program structure, fonts, file paths, timers, lifetime and threads, platform differences, troubleshooting, limitations |
+| [Usage](docs/usage.md) | Project setup, program structure, multiple windows, fonts, file paths, timers, lifetime and threads, platform differences, troubleshooting, limitations |
 | [Examples](docs/examples.md) | Complete programs with source and screenshots |
 | [Changes](CHANGES.md) | Changes and migration steps |
 

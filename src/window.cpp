@@ -1,5 +1,7 @@
 #include "cx/gui/window.hpp"
 
+#include "cx/gui/ui.hpp"
+
 #include <SDL3/SDL.h>
 
 #ifdef _WIN32
@@ -30,6 +32,7 @@ struct DialogRequest {
     std::string location;
     std::function<void(std::vector<std::string>)> done;
     std::vector<std::string> result;
+    SDL_WindowID window = 0;
 };
 
 Uint32 dialogEvent() {
@@ -109,6 +112,21 @@ MouseButton toButton(Uint8 b) {
     return MouseButton::None;
 }
 
+SDL_WindowID windowOf(const SDL_Event& s) {
+    if (s.type >= SDL_EVENT_WINDOW_FIRST && s.type <= SDL_EVENT_WINDOW_LAST) return s.window.windowID;
+    switch (s.type) {
+        case SDL_EVENT_MOUSE_MOTION: return s.motion.windowID;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP: return s.button.windowID;
+        case SDL_EVENT_MOUSE_WHEEL: return s.wheel.windowID;
+        case SDL_EVENT_KEY_DOWN:
+        case SDL_EVENT_KEY_UP: return s.key.windowID;
+        case SDL_EVENT_TEXT_INPUT: return s.text.windowID;
+        case SDL_EVENT_TEXT_EDITING: return s.edit.windowID;
+        default: return 0;
+    }
+}
+
 bool convert(const SDL_Event& s, Event& e) {
     e = Event{};
     bool is_key = s.type == SDL_EVENT_KEY_DOWN || s.type == SDL_EVENT_KEY_UP;
@@ -186,6 +204,9 @@ bool convert(const SDL_Event& s, Event& e) {
 
 }  // namespace
 
+const void* cursor_owner = nullptr;
+Cursor shown_cursor = Cursor::Default;
+
 struct Window::Impl {
     SDL_Window* window = nullptr;
     bool video = false;
@@ -197,7 +218,9 @@ struct Window::Impl {
     FrameLook look;
 };
 
-Window::Window(const char* title, int width, int height, const WindowOptions& o) : impl_(std::make_unique<Impl>()) {
+Window::Window(const char* title, int width, int height, const WindowOptions& o) : Window(title, width, height, o, SDL_WINDOWPOS_UNDEFINED, SDL_WINDOWPOS_UNDEFINED) {}
+
+Window::Window(const char* title, int width, int height, const WindowOptions& o, int x, int y) : impl_(std::make_unique<Impl>()) {
     SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
         impl_->error = SDL_GetError();
@@ -215,13 +238,28 @@ Window::Window(const char* title, int width, int height, const WindowOptions& o)
     if (o.always_on_top) flags |= SDL_WINDOW_ALWAYS_ON_TOP;
     if (o.transparent) flags |= SDL_WINDOW_TRANSPARENT;
 
-    impl_->window = SDL_CreateWindow(title ? title : "", width, height, flags);
+    SDL_Window* parent = o.parent ? o.parent->window_.impl_->window : nullptr;
+    SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetStringProperty(props, SDL_PROP_WINDOW_CREATE_TITLE_STRING, title ? title : "");
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER, width);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER, height);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_X_NUMBER, x);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_Y_NUMBER, y);
+    SDL_SetNumberProperty(props, SDL_PROP_WINDOW_CREATE_FLAGS_NUMBER, static_cast<Sint64>(flags));
+    if (parent) SDL_SetPointerProperty(props, SDL_PROP_WINDOW_CREATE_PARENT_POINTER, parent);
+    if (parent && o.modal) SDL_SetBooleanProperty(props, SDL_PROP_WINDOW_CREATE_MODAL_BOOLEAN, true);
+    impl_->window = SDL_CreateWindowWithProperties(props);
+    SDL_DestroyProperties(props);
     if (!impl_->window) impl_->error = SDL_GetError();
     else SDL_StartTextInput(impl_->window);
 }
 
 Window::~Window() {
-    if (impl_->cursor == Cursor::None) SDL_ShowCursor();
+    if (cursor_owner == impl_.get()) {
+        if (shown_cursor == Cursor::None) SDL_ShowCursor();
+        cursor_owner = nullptr;
+        shown_cursor = Cursor::Default;
+    }
     for (SDL_Cursor* cursor : impl_->cursors)
         if (cursor) SDL_DestroyCursor(cursor);
     if (impl_->window) {
@@ -303,9 +341,18 @@ void Window::waitClose() {
 }
 
 void Window::setCursor(Cursor cursor) {
-    if (!impl_->window || cursor == impl_->cursor) return;
-    if (impl_->cursor == Cursor::None) SDL_ShowCursor();
+    if (!impl_->window) return;
     impl_->cursor = cursor;
+    SDL_Window* focus = SDL_GetMouseFocus();
+    if (!focus || focus == impl_->window) applyCursor();
+}
+
+void Window::applyCursor() {
+    Cursor cursor = impl_->cursor;
+    if (!impl_->window || (cursor_owner == impl_.get() && shown_cursor == cursor)) return;
+    if (shown_cursor == Cursor::None && cursor != Cursor::None) SDL_ShowCursor();
+    cursor_owner = impl_.get();
+    shown_cursor = cursor;
     if (cursor == Cursor::None) {
         SDL_HideCursor();
         return;
@@ -318,6 +365,43 @@ void Window::setCursor(Cursor cursor) {
     std::size_t at = static_cast<std::size_t>(cursor);
     if (!impl_->cursors[at]) impl_->cursors[at] = SDL_CreateSystemCursor(kinds[at]);
     if (impl_->cursors[at]) SDL_SetCursor(impl_->cursors[at]);
+}
+
+unsigned Window::id() const { return impl_->window ? SDL_GetWindowID(impl_->window) : 0; }
+
+bool Window::position(int& x, int& y) const { return impl_->window && SDL_GetWindowPosition(impl_->window, &x, &y); }
+
+void Window::raise() {
+    if (impl_->window) SDL_RaiseWindow(impl_->window);
+}
+
+bool Window::waitAny(Routed& out, int timeout_ms) {
+    Uint64 end = SDL_GetTicks() + static_cast<Uint64>(std::max(timeout_ms, 0));
+    for (SDL_Event s;;) {
+        bool got = false;
+        if (timeout_ms < 0) {
+            got = SDL_WaitEvent(&s);
+        } else {
+            Uint64 now = SDL_GetTicks();
+            got = timeout_ms == 0 ? SDL_PollEvent(&s) : SDL_WaitEventTimeout(&s, now < end ? static_cast<Sint32>(end - now) : 0);
+        }
+        if (!got) return false;
+        out.quit = s.type == SDL_EVENT_QUIT;
+        out.window = s.type == dialogEvent() && s.user.data1 ? static_cast<DialogRequest*>(s.user.data1)->window : windowOf(s);
+        if (convert(s, out.event)) return true;
+        if (timeout_ms > 0 && SDL_GetTicks() >= end) return false;
+    }
+}
+
+void Window::watchLive(std::function<void(unsigned window)> update) {
+    static std::function<void(unsigned)> current;
+    auto watch = [](void*, SDL_Event* e) {
+        if (e->type == SDL_EVENT_WINDOW_EXPOSED && e->window.data1 == 1 && current && SDL_IsMainThread()) current(e->window.windowID);
+        return true;
+    };
+    if (current) SDL_RemoveEventWatch(watch, nullptr);
+    current = std::move(update);
+    if (current) SDL_AddEventWatch(watch, nullptr);
 }
 
 bool Window::waitEvent(Event& e) {
@@ -357,6 +441,7 @@ void Window::showFileDialog(FileDialog kind, const std::vector<FileFilter>& filt
     auto* request = new DialogRequest;
     request->done = std::move(done);
     request->location = location;
+    request->window = id();
     for (const FileFilter& f : filters) {
         request->names.push_back(f.name.empty() ? f.pattern : f.name);
         request->patterns.push_back(cleanPattern(f.pattern));

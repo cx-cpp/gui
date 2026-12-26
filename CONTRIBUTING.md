@@ -62,6 +62,7 @@ Leak detection is disabled because system font and video libraries can report le
 | Source file | Role |
 |---|---|
 | `window.cpp` `renderer.cpp` | Window, input, file dialogs and rendering through SDL3 |
+| `app.cpp` | `App`: several windows in one event loop, closing and modal windows |
 | `ui.cpp` | Widgets, events, focus, menus, pop-ups, dialogs, tooltips and toasts |
 | `input.cpp` | Text editing for `input`, `textarea` and `spin` |
 | `part.cpp` | Pseudo-elements such as `checkbox::box`, and scroll bars |
@@ -75,6 +76,7 @@ Leak detection is disabled because system font and video libraries can report le
 | Public header | Contents |
 |---|---|
 | `ui.hpp` | `Ui`, every widget function, `NodePtr`, `TreeNode`, `Pane`. Includes the other headers. |
+| `app.hpp` | `App` |
 | `window.hpp` | `Window`, `WindowOptions`, `FileFilter`, `Size` |
 | `renderer.hpp` | `Renderer` |
 | `draw.hpp` | `Color` |
