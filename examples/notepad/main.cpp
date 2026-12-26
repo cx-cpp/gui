@@ -58,7 +58,7 @@ void notepadWindow(Ui& ui) {
     };
 
     ui.on("editor", [changed] { *changed = true; });
-    ui.on("new-window", [&ui] { ui.app().open("메모장", 900, 600, notepadWindow); });
+    ui.on("new-window", [&ui] { ui.openNew(); });
     ui.on("open", [&ui, editor, path, changed] {
         ui.openFile({{"텍스트 문서", "txt"}}, [editor, path, changed](const std::string& from) {
             std::string text;

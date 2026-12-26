@@ -220,6 +220,7 @@ int main() {
 | `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | Opens a window and returns its `Ui`. Can be called before `run()` or from a callback. |
 | `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | Opens a window, calls `build(ui)` with its `Ui`, and returns the `Ui`. `build` is `std::function<void(Ui&)>`. |
 | `App& Ui::app() const` | The `App` that opened the window. Throws `std::logic_error` for a `Ui` that `App::open` did not create. |
+| `bool Ui::openNew()` | Opens another window with the title, size, options and build function that `App::open` used for this window. A window opened without a build function opens an empty window. Returns `false` and does nothing for a `Ui` that `App::open` did not create. |
 | `void App::run()` | Processes the events of every window. Returns when the last window closes or `quit()` is called. |
 | `void App::quit()` | Closes every window |
 | `std::size_t App::windows() const` | Number of open windows |
@@ -274,7 +275,7 @@ void notepadWindow(Ui& ui) {
         )
     );
     ui.add(textarea("Text").id("editor"));
-    ui.on("new-window", [&ui] { ui.app().open("Notepad", 900, 600, notepadWindow); });
+    ui.on("new-window", [&ui] { ui.openNew(); });
 }
 
 int main() {

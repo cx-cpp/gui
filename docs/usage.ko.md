@@ -220,6 +220,7 @@ int main() {
 | `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | 창을 열고 그 창의 `Ui`를 반환합니다. `run()` 전에도, 콜백 안에서도 호출할 수 있습니다. |
 | `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | 창을 열고 그 창의 `Ui`로 `build(ui)`를 호출한 뒤 `Ui`를 반환합니다. `build`는 `std::function<void(Ui&)>`입니다. |
 | `App& Ui::app() const` | 이 창을 연 `App`입니다. `App::open`으로 만들지 않은 `Ui`에서는 `std::logic_error`를 던집니다. |
+| `bool Ui::openNew()` | `App::open`이 이 창을 열 때 쓴 제목, 크기, 옵션, 만드는 함수로 창을 하나 더 엽니다. 만드는 함수 없이 연 창이면 빈 창을 엽니다. `App::open`으로 만들지 않은 `Ui`에서는 아무것도 하지 않고 `false`를 반환합니다. |
 | `void App::run()` | 모든 창의 이벤트를 처리합니다. 마지막 창이 닫히거나 `quit()`이 호출되면 반환됩니다. |
 | `void App::quit()` | 모든 창을 닫습니다 |
 | `std::size_t App::windows() const` | 열려 있는 창의 수를 반환합니다 |
@@ -274,7 +275,7 @@ void notepadWindow(Ui& ui) {
         )
     );
     ui.add(textarea("Text").id("editor"));
-    ui.on("new-window", [&ui] { ui.app().open("Notepad", 900, 600, notepadWindow); });
+    ui.on("new-window", [&ui] { ui.openNew(); });
 }
 
 int main() {

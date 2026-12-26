@@ -270,6 +270,36 @@ static void testItemsOn() {
     CHECK(picked.size() == 4 && picked[2] == "c.txt");
 }
 
+static void testOpenNew() {
+    App app;
+    int built = 0;
+    std::vector<Ui*> made;
+    Ui& first = app.open("again", 320, 200, {.resizable = false}, [&](Ui& ui) {
+        ++built;
+        made.push_back(&ui);
+        ui.add(textarea("Text").id("editor"));
+    });
+    Ui& plain = app.open("plain", 300, 180);
+    CHECK(first.openNew());
+    CHECK(built == 2 && app.windows() == 3);
+    Ui& second = *made.back();
+    CHECK(&second != &first && second.find<TextArea>("editor"));
+    std::string a = first.windowState();
+    std::string b = second.windowState();
+    int ax = 0, ay = 0, aw = 0, ah = 0, bx = 0, by = 0, bw = 0, bh = 0, m = 0;
+    CHECK(std::sscanf(a.c_str(), "%d %d %d %d %d", &ax, &ay, &aw, &ah, &m) == 5);
+    CHECK(std::sscanf(b.c_str(), "%d %d %d %d %d", &bx, &by, &bw, &bh, &m) == 5);
+    CHECK(aw == 320 && ah == 200 && bw == 320 && bh == 200);
+    CHECK(second.openNew() && built == 3 && app.windows() == 4);
+    CHECK(plain.openNew() && built == 3 && app.windows() == 5);
+    first.every(5, [&] { app.quit(); });
+    app.run();
+    Window window("single", 200, 100);
+    Renderer renderer(window);
+    Ui alone(window, renderer);
+    CHECK(!alone.openNew());
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -282,6 +312,7 @@ int main() {
     testBoundStillWorks();
     testAppOpenBuild();
     testItemsOn();
+    testOpenNew();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

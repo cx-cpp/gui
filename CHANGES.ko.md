@@ -49,7 +49,7 @@
 | 아이콘 | `icon(name or path)`, 기본 SVG 아이콘 44개, `button`·`item`·`tab`·`toggle`·`collapse`의 첫 번째 인자로 쓰는 아이콘, CSS 타입 `icon`, `icon-size`, 상태 색상, `ui.iconError()`. `mark-shape`도 같은 SVG 도형을 사용합니다. `third_party/`에 nanosvg를 추가했습니다. |
 | 값을 가지는 위젯 | `input(hint)`, `textarea(hint)`, `checkbox(text)`, `toggle(text)`, `check(text, true)`, `combo({...})`, `list({...})`, `slider(min, max, value)`, `spin(min, max, value)`는 값을 직접 보관하고 핸들 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`을 반환합니다. 변수를 받는 형식은 그대로입니다. |
 | id | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
-| 만드는 함수를 받는 `App::open` | `app.open(title, width, height[, options], build)`는 `build(ui)`를 호출합니다. `ui.app()`은 창의 `App`을 반환합니다. |
+| 만드는 함수를 받는 `App::open` | `app.open(title, width, height[, options], build)`는 `build(ui)`를 호출합니다. `ui.app()`은 창의 `App`을 반환합니다. `ui.openNew()`는 같은 방식으로 창을 하나 더 엽니다. |
 | 창 닫기 | `ui.onCloseRequest(callback)`은 콜백이 `false`를 반환하면 창을 닫지 않습니다 |
 | 메시지 상자 | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`를 지원합니다. |
 | 다른 스레드에서 넘기기 | `ui.post(callback)`과 `ui.poster()`는 메인 스레드에서 콜백을 실행합니다 |

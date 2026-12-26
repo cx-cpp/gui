@@ -160,7 +160,7 @@ button {
 | 구조 | `notepadMenu()`와 `notepadBody()`는 인자 없이 `.id(...)`를 붙인 위젯을 반환합니다 |
 | 동작 | `notepadWindow(Ui&)`에서 `ui.find<TextArea>("editor")`와 `ui.on("save", ...)`를 사용합니다 |
 | 값 | `textarea(hint, 20)`와 `check(text, true)`가 값을 직접 보관합니다. 창 하나의 공유 상태는 콜백이 캡처한 `std::shared_ptr` 값에 둡니다. |
-| 새 창 | `ui.app().open("메모장", 900, 600, notepadWindow)` |
+| 새 창 | `ui.openNew()`가 같은 제목, 크기, 함수로 창을 엽니다 |
 | 닫기 | `ui.onCloseRequest`와 `ui.ask`로 변경 내용을 저장할지 묻습니다 |
 | 메뉴 | 메뉴 텍스트의 `&`로 Alt 액세스 키를 지정합니다 |
 

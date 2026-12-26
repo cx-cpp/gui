@@ -7287,6 +7287,12 @@ const std::string& Ui::idError() const {
     return id_error_;
 }
 
+bool Ui::openNew() {
+    if (!app_) return false;
+    Ui& other = app_->open(open_title_, open_width_, open_height_, open_options_, open_build_);
+    return !other.closed();
+}
+
 App& Ui::app() const {
     if (!app_) throw std::logic_error("cx::gui: Ui::app() needs a window opened with App::open()");
     return *app_;

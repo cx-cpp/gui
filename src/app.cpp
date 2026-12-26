@@ -67,6 +67,10 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
     entry->renderer = std::make_unique<Renderer>(*entry->window);
     entry->ui = std::make_unique<Ui>(*entry->window, *entry->renderer);
     entry->ui->app_ = this;
+    entry->ui->open_title_ = title;
+    entry->ui->open_width_ = width;
+    entry->ui->open_height_ = height;
+    entry->ui->open_options_ = options;
     if (!entries_.empty()) entry->ui->fonts_ = entries_.front()->ui->fonts_;
     if (!entry->window->ok() || !entry->renderer->ok()) {
         error_ = entry->window->ok() ? entry->renderer->error() : entry->window->error();
@@ -82,6 +86,7 @@ Ui& App::open(const std::string& title, int width, int height, std::function<voi
 
 Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options, std::function<void(Ui&)> build) {
     Ui& ui = open(title, width, height, options);
+    ui.open_build_ = build;
     if (build) build(ui);
     return ui;
 }
