@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 Specificity and `!important` work as in CSS.
 
-The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
+The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `pages` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
 
 ## Pseudo-classes
 
@@ -467,6 +467,12 @@ A split takes the full width of a `column`. `flex: 1` makes it take the remainin
 | `tabbutton::close` | Close button of a closable tab. `mark-shape`, `:hover` `:active`. |
 | `tabbutton::dirty` | Dot of a tab whose `.dirty()` variable is `true` |
 | `tabpage` | Area of the selected page |
+
+### pages
+
+| Selector | Target |
+|---|---|
+| `pages` | Whole widget. Each page is the widget that was passed or returned by `make`, without a `tabpage` around it. |
 
 ### dialog
 

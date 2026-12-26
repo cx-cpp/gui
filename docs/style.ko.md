@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 명시도와 `!important`는 CSS와 같게 동작합니다.
 
-타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
+타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `pages` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
 
 ## 의사 클래스
 
@@ -467,6 +467,12 @@ radioitem:checked .status {
 | `tabbutton::close` | 닫을 수 있는 탭의 닫기 버튼. `mark-shape`, `:hover` `:active` |
 | `tabbutton::dirty` | `.dirty()` 변수가 `true`인 탭의 점 |
 | `tabpage` | 선택된 페이지 영역 |
+
+### pages
+
+| 선택자 | 대상 |
+|---|---|
+| `pages` | 위젯 전체. 각 페이지는 전달하거나 `make`가 반환한 위젯 그대로이며 `tabpage`로 감싸지 않습니다. |
 
 ### dialog
 

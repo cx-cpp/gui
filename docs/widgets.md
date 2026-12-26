@@ -10,7 +10,7 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 - [Text input](#text-input): [input](#input), [textarea](#textarea)
 - [Numbers](#numbers): [spin](#spin), [slider](#slider), [progress](#progress)
 - [Lists](#lists): [combo](#combo), [list](#list), [table](#table), [tree](#tree)
-- [Containers](#containers): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs)
+- [Containers](#containers): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs), [pages](#pages)
 - [Overlays](#overlays): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [Modifiers](#modifiers): [enabled](#enabled), [style](#style)
 - [Icons and images](#icons-and-images): [icon](#icon), [image](#image)
@@ -712,7 +712,7 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | Also calls the callback when the user switches pages |
 | `tab(...).closable(callback)` | Adds a close button to the tab. Clicking the button, or clicking the tab with the middle button, calls the callback. |
 | `tab(...).dirty(bool&)` | Shows a dot while the variable is `true`. On a closable tab, the dot replaces the close button until the pointer is over the tab. |
-| `tabbar(int&, std::vector<T>&, make[, callback])` | Only the row of tabs, without pages. `make` returns `tab(text...)` without content. The application shows the content for the variable elsewhere. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | Only the row of tabs, without pages. `make` returns `tab(text...)` without content. [pages](#pages) bound to the same variable shows the content. |
 | `tab(text...)` | Tab without content, for `tabbar` |
 
 ```cpp
@@ -728,7 +728,7 @@ ui.setTitleBar(
         })
     )
 );
-ui.add(label("Page ", page));
+ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
 ```
 
 `tabbar` follows the vector tab rules below for vector changes, closing, the page after closing and overflow. In a title bar, dragging a tab selects it. Dragging the empty area beside the tabs moves the window.
@@ -753,6 +753,60 @@ ui.add(label("Page ", page));
 | Left, Right on a tab | Previous or next tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab from anywhere |
 | Tab | Focuses only the selected tab, then its page |
+
+### pages
+
+```cpp
+int step = 0;
+ui.add(
+    column(
+        pages(
+            step,
+            label("Step 1"),
+            label("Step 2")
+        ),
+        button("Next").onClick([&] { step = 1; })
+    )
+);
+```
+
+| Signature | Description |
+|---|---|
+| `pages(int&, widget...)` | Shows only the widget at the index in the variable. There is no row of tabs. |
+| `pages(int&, std::vector<T>&, make)` | One page for each element of the vector. `make` receives `T&` and returns a widget. The vector is bound. |
+
+```cpp
+struct Note {
+    std::string name;
+    std::string text;
+};
+
+std::vector<Note> notes{{"a.txt", "first"}, {"b.txt", "second"}};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, notes, [](Note& note) { return tab(note.name); })
+    )
+);
+ui.add(
+    pages(page, notes, [](Note& note) {
+        return textarea("Text", note.text, 12);
+    })
+);
+```
+
+`pages` follows the [tabs](#tabs) rules for hidden pages, height, disabled pages, vector changes and lifetime. It differs in these points.
+
+| Item | Rule |
+|---|---|
+| Index outside the pages | No page is shown |
+| Callback | None. `pages` never changes the variable except through Ctrl+Tab. |
+| Empty vector | Nothing is shown |
+
+| Key | Action |
+|---|---|
+| Ctrl+Tab, Ctrl+Shift+Tab | Next or previous page when the window has no `tabs` before it. If the focus was inside the page, the focus is cleared. |
+| Tab | Moves only through the widgets of the shown page |
 
 ## Overlays
 

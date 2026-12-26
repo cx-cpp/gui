@@ -10,7 +10,7 @@
 - [텍스트 입력](#텍스트-입력): [input](#input), [textarea](#textarea)
 - [숫자](#숫자): [spin](#spin), [slider](#slider), [progress](#progress)
 - [목록](#목록): [combo](#combo), [list](#list), [table](#table), [tree](#tree)
-- [컨테이너](#컨테이너): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs)
+- [컨테이너](#컨테이너): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs), [pages](#pages)
 - [오버레이](#오버레이): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [수정자](#수정자): [enabled](#enabled), [style](#style)
 - [아이콘과 이미지](#아이콘과-이미지): [icon](#icon), [image](#image)
@@ -712,7 +712,7 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | 사용자가 페이지를 바꾸면 콜백도 호출합니다 |
 | `tab(...).closable(callback)` | 탭에 닫기 버튼을 추가합니다. 버튼을 클릭하거나 탭을 가운데 버튼으로 클릭하면 콜백을 호출합니다. |
 | `tab(...).dirty(bool&)` | 변수가 `true`인 동안 점을 표시합니다. 닫기 버튼이 있는 탭에서는 포인터가 탭 위에 올라올 때까지 점이 닫기 버튼 자리에 표시됩니다. |
-| `tabbar(int&, std::vector<T>&, make[, callback])` | 페이지 없이 탭 줄만 만듭니다. `make`는 내용이 없는 `tab(text...)`을 반환합니다. 변수에 맞는 내용은 애플리케이션이 다른 곳에 표시합니다. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | 페이지 없이 탭 줄만 만듭니다. `make`는 내용이 없는 `tab(text...)`을 반환합니다. 내용은 같은 변수에 바인딩한 [pages](#pages)로 표시합니다. |
 | `tab(text...)` | `tabbar`용 내용 없는 탭 |
 
 ```cpp
@@ -728,7 +728,7 @@ ui.setTitleBar(
         })
     )
 );
-ui.add(label("Page ", page));
+ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
 ```
 
 벡터 변경, 닫기, 닫은 뒤 페이지, 넘침은 아래 벡터 탭 규칙을 따릅니다. 제목 표시줄 안에서 탭을 끌면 탭이 선택되고, 탭 옆의 빈 곳을 끌면 창이 이동합니다.
@@ -753,6 +753,60 @@ ui.add(label("Page ", page));
 | 탭에서 Left, Right | 이전 또는 다음 탭 |
 | Ctrl+Tab, Ctrl+Shift+Tab | 포커스 위치와 관계없이 다음 또는 이전 탭 |
 | Tab | 선택된 탭에만 포커스를 준 뒤 그 페이지로 이동합니다 |
+
+### pages
+
+```cpp
+int step = 0;
+ui.add(
+    column(
+        pages(
+            step,
+            label("Step 1"),
+            label("Step 2")
+        ),
+        button("Next").onClick([&] { step = 1; })
+    )
+);
+```
+
+| 시그니처 | 설명 |
+|---|---|
+| `pages(int&, widget...)` | 변수의 인덱스에 해당하는 위젯만 표시합니다. 탭 행은 없습니다. |
+| `pages(int&, std::vector<T>&, make)` | 벡터의 원소마다 페이지를 하나씩 만듭니다. `make`는 `T&`를 받아 위젯을 반환합니다. 벡터는 바인딩됩니다. |
+
+```cpp
+struct Note {
+    std::string name;
+    std::string text;
+};
+
+std::vector<Note> notes{{"a.txt", "first"}, {"b.txt", "second"}};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, notes, [](Note& note) { return tab(note.name); })
+    )
+);
+ui.add(
+    pages(page, notes, [](Note& note) {
+        return textarea("Text", note.text, 12);
+    })
+);
+```
+
+숨겨진 페이지, 높이, 비활성화된 페이지, 벡터 변경, 수명은 [tabs](#tabs) 규칙을 따릅니다. 다른 점은 다음과 같습니다.
+
+| 항목 | 규칙 |
+|---|---|
+| 범위를 벗어난 인덱스 | 아무 페이지도 표시하지 않습니다 |
+| 콜백 | 없습니다. `pages`는 Ctrl+Tab 외에는 변수를 바꾸지 않습니다. |
+| 빈 벡터 | 아무것도 표시하지 않습니다 |
+
+| 키 | 동작 |
+|---|---|
+| Ctrl+Tab, Ctrl+Shift+Tab | 창에서 앞에 있는 `tabs`가 없으면 다음 또는 이전 페이지로 바꿉니다. 포커스가 페이지 안에 있었다면 포커스를 해제합니다. |
+| Tab | 표시 중인 페이지의 위젯 사이에서만 이동합니다 |
 
 ## 오버레이
 
