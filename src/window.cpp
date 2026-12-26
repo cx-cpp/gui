@@ -112,6 +112,7 @@ Key toKey(SDL_Keycode k) {
         case SDLK_COMMA: return Key::Comma;
         case SDLK_PERIOD: return Key::Period;
         case SDLK_SLASH: return Key::Slash;
+        case SDLK_LALT: return Key::Alt;
         default: return Key::None;
     }
 }

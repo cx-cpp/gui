@@ -116,6 +116,7 @@ public:
     bool fixed_enabled = true;
     std::function<bool()> enabled_when;
     std::function<void(const std::vector<std::string>&)> on_drop;
+    Key mnemonic = Key::None;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
     std::vector<Node*> parts;
@@ -811,6 +812,7 @@ private:
     bool requestClose(bool user = false);
     void finishAsks();
     void drop(const Event& e);
+    bool mnemonicKey(const Event& e);
     void runPosts();
     void paintInspector();
     std::vector<const detail::Node*> pathAt(float x, float y);
@@ -870,6 +872,10 @@ private:
     Poster mail_;
     bool inspect_ = false;
     bool inspect_key_ = false;
+    bool alt_held_ = false;
+    bool alt_tap_ = false;
+    bool alt_mode_ = false;
+    bool menu_keys_ = false;
     bool close_told_ = false;
     double painted_ = 0;
     double aim_end_ = 0;

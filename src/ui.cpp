@@ -26,6 +26,32 @@ using namespace detail;
 namespace {
 
 bool loose_plus = false;
+bool show_mnemonics = false;
+
+Key parseMnemonic(std::string& label, int& at) {
+    std::string out;
+    Key key = Key::None;
+    at = -1;
+    for (std::size_t i = 0; i < label.size(); ++i) {
+        if (label[i] != '&' || i + 1 >= label.size() || label[i + 1] == ' ') {
+            out += label[i];
+            continue;
+        }
+        if (label[i + 1] == '&') {
+            out += '&';
+            ++i;
+            continue;
+        }
+        if (at < 0) {
+            at = static_cast<int>(out.size());
+            char c = static_cast<char>(std::tolower(static_cast<unsigned char>(label[i + 1])));
+            if (c >= 'a' && c <= 'z') key = static_cast<Key>(static_cast<int>(Key::A) + (c - 'a'));
+            if (c >= '0' && c <= '9') key = static_cast<Key>(static_cast<int>(Key::Num0) + (c - '0'));
+        }
+    }
+    label = std::move(out);
+    return key;
+}
 
 struct Shortcut {
     Key key = Key::None;
@@ -129,6 +155,19 @@ void collectFocusable(Node& node, std::vector<Node*>& out, bool bar) {
 float textTop(const Node& node, const TextStyle& style) {
     Edges pad = node.padding();
     return node.rect.y + pad.top + (node.rect.height - pad.top - pad.bottom - textHeight(style)) / 2;
+}
+
+void drawMnemonic(DrawList& list, const TextStyle& style, float x, float top, const std::string& label, int at, Color color) {
+    if (!show_mnemonics || at < 0 || at >= static_cast<int>(label.size()) || !hasFont(style)) return;
+    std::size_t length = 1;
+    unsigned char lead = static_cast<unsigned char>(label[static_cast<std::size_t>(at)]);
+    if (lead >= 0xF0) length = 4;
+    else if (lead >= 0xE0) length = 3;
+    else if (lead >= 0xC0) length = 2;
+    float before = textWidth(style, label.substr(0, static_cast<std::size_t>(at)));
+    float width = textWidth(style, label.substr(static_cast<std::size_t>(at), length));
+    float thick = std::max(1.f, std::round(static_cast<float>(style.size) / 14));
+    list.rect(std::round(x + before), std::round(top + textHeight(style) * 0.86f), std::max(1.f, std::round(width)), thick, color);
 }
 
 float iconWidth(const Node* icon) { return icon && !icon->layout.hidden ? icon->rect.width : 0; }
@@ -2151,7 +2190,10 @@ protected:
 
     void paintRow(DrawList& list, const TextStyle& style, const std::string& label) const {
         Edges pad = padding();
-        if (hasFont(style) && !label.empty()) drawText(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, textColor(style, disabled));
+        if (hasFont(style) && !label.empty()) {
+            drawText(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, textColor(style, disabled));
+            drawMnemonic(list, style, rect.x + pad.left + indent + leadSpace(), textTop(*this, style), label, mnemonic_at_, textColor(style, disabled));
+        }
         if (iconWidth(icon_.get()) > 0) icon_->draw(list, style);
         if (left_) left_->draw(list, style);
         if (right_ && space(right_).width > 0) right_->draw(list, style);
@@ -2179,11 +2221,13 @@ protected:
     Part* right_ = nullptr;
     NodePtr icon_;
     TextStyle row_style_;
+    int mnemonic_at_ = -1;
 };
 
 class Item : public Entry {
 public:
     Item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click) : label_(std::move(label)), keys_(parseShortcut(shortcut)), on_click_(std::move(on_click)) {
+        mnemonic = parseMnemonic(label_, mnemonic_at_);
         shortcut_.text = std::move(shortcut);
         parts = {&shortcut_};
         right_ = &shortcut_;
@@ -2225,6 +2269,7 @@ private:
 class CheckItem : public Entry {
 public:
     CheckItem(std::string label, std::string shortcut, bool& value) : label_(std::move(label)), keys_(parseShortcut(shortcut)), value_(value), shown_(value) {
+        mnemonic = parseMnemonic(label_, mnemonic_at_);
         shortcut_.text = std::move(shortcut);
         parts = {&mark_, &shortcut_};
         left_ = &mark_;
@@ -2348,7 +2393,10 @@ public:
 
 class Menu : public Entry {
 public:
-    explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") { parts = {&popup_, &arrow_}; }
+    explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") {
+        parts = {&popup_, &arrow_};
+        mnemonic = parseMnemonic(title_, mnemonic_at_);
+    }
 
     bool context = false;
 
@@ -2384,6 +2432,7 @@ public:
         if (hasFont(style) && !title_.empty()) {
             float tw = textWidth(style, title_);
             drawText(list, style, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, textColor(style, disabled));
+            drawMnemonic(list, style, rect.x + (rect.width - tw) / 2, textTop(*this, style), title_, mnemonic_at_, textColor(style, disabled));
         }
     }
 
@@ -6305,6 +6354,32 @@ void Ui::handle(const Event& e) {
         dirty_ = true;
         return;
     }
+    if (e.type == EventType::KeyDown && e.key == Key::Alt) {
+        if (!e.repeat) alt_tap_ = true;
+        alt_held_ = true;
+        dirty_ = true;
+        return;
+    }
+    if (e.type == EventType::KeyUp && e.key == Key::Alt) {
+        alt_held_ = false;
+        if (alt_tap_ && bar_ && dialogs_.empty()) {
+            if (popupOpen()) {
+                closePopups();
+                alt_mode_ = false;
+            } else {
+                alt_mode_ = !alt_mode_;
+            }
+        }
+        alt_tap_ = false;
+        dirty_ = true;
+        return;
+    }
+    if (e.type == EventType::KeyDown) alt_tap_ = false;
+    if (e.type == EventType::MouseDown && (alt_mode_ || alt_tap_)) {
+        alt_mode_ = false;
+        alt_tap_ = false;
+        dirty_ = true;
+    }
     if (inspect_ && (e.type == EventType::MouseMove || e.type == EventType::MouseLeave || e.type == EventType::MouseWheel)) dirty_ = true;
     if (syncTabs(false)) layout();
     for (Node* node : all_dialogs_)
@@ -6369,6 +6444,9 @@ void Ui::handle(const Event& e) {
                 static_cast<Dialog*>(dialogs_.back())->dismiss();
                 layout();
                 dirty_ = true;
+            } else if (mnemonicKey(e)) {
+                aiming_ = false;
+                break;
             } else if (e.key == Key::Tab && e.ctrl && !e.alt && !popupOpen() && switchTabs(e.shift)) {
                 break;
             } else if ((e.key == Key::Menu || (e.key == Key::F10 && e.shift && !e.ctrl && !e.alt)) && !popupOpen() && contextOf(focused_)) {
@@ -6519,6 +6597,8 @@ void Ui::paint() {
         float height = static_cast<float>(view.height);
         list_.image(0, 0, width, height, content.look.image, placeImage(*content.look.image, content.look.image_fit, 0, 0, width, height), BoxShape{});
     }
+    if (menu_keys_ && !popupOpen()) menu_keys_ = false;
+    show_mnemonics = alt_held_ || alt_mode_ || menu_keys_;
     root_->paint(list_, start);
     if (status_) status_->draw(list_, base);
     if (title_) title_->draw(list_, base);
@@ -6533,6 +6613,7 @@ void Ui::paint() {
     if (toasts_) toasts_->draw(list_, base);
     if (tip_open_) static_cast<const Tooltip*>(tip_)->paintTip(list_, start);
     if (inspect_) paintInspector();
+    show_mnemonics = false;
     Color back = kBackground;
     std::optional<Color> own = content.look.background;
     if (start.animation) own = glideBackground(content, own.value_or(kBackground), animation_);
@@ -6711,6 +6792,54 @@ bool Ui::restoreWindowState(const std::string& state) {
         dirty_ = true;
     }
     return ok;
+}
+
+bool Ui::mnemonicKey(const Event& e) {
+    bool letter = (e.key >= Key::A && e.key <= Key::Z) || (e.key >= Key::Num0 && e.key <= Key::Num9);
+    if (Node* menus = openMenus()) {
+        if (!letter || e.ctrl) return false;
+        Node* current = menus;
+        for (bool deeper = true; deeper;) {
+            deeper = false;
+            for (const NodePtr& child : current->children)
+                if (child->open && dynamic_cast<Menu*>(child.get())) {
+                    current = child.get();
+                    deeper = true;
+                    break;
+                }
+        }
+        if (current == bar_.get()) return false;
+        for (const NodePtr& child : current->children) {
+            if (child->mnemonic != e.key || !child->isEnabled() || child->layout.hidden) continue;
+            if (child->opensPopup())
+                open(child.get(), true);
+            else
+                activate(child.get(), true);
+            dirty_ = true;
+            return true;
+        }
+        return true;
+    }
+    if (!bar_ || !dialogs_.empty() || e.ctrl) return false;
+    if (e.key == Key::Escape && alt_mode_) {
+        alt_mode_ = false;
+        dirty_ = true;
+        return true;
+    }
+    if (!letter || !(e.alt || alt_mode_) || e.repeat) return false;
+    if (e.alt && findMenuShortcut(e)) return false;
+    for (const NodePtr& child : bar_->children) {
+        if (child->mnemonic != e.key || !child->isEnabled() || child->layout.hidden || !child->opensPopup()) continue;
+        alt_mode_ = false;
+        activate(child.get(), false);
+        menu_keys_ = true;
+        dirty_ = true;
+        return true;
+    }
+    if (!alt_mode_) return false;
+    alt_mode_ = false;
+    dirty_ = true;
+    return true;
 }
 
 void Ui::drop(const Event& e) {

@@ -444,6 +444,74 @@ static void testDarkMedia() {
     FrameProbe::theme(0);
 }
 
+static void keyUp(Ui& ui, Key k) {
+    Event e;
+    e.type = EventType::KeyUp;
+    e.key = k;
+    ui.handle(e);
+}
+
+static int underlines(Ui& ui) {
+    ui.paint();
+    int count = 0;
+    for (const RectCommand& r : ui.drawList().rects())
+        if (!r.is_shadow && r.height >= 1 && r.height <= 2 && r.width > 2 && r.width < 20 && r.shape.radius[0] == 0) ++count;
+    return count;
+}
+
+static void testMnemonics() {
+    Window window("keys", 500, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    std::vector<std::string> ran;
+    bool wrap = false;
+    ui.setMenuBar(menuBar(
+        menu("&File",
+             item("&New", [&] { ran.push_back("new"); }),
+             item("Save && E&xit", [&] { ran.push_back("exit"); }),
+             menu("&Recent", item("&1 a.txt", [&] { ran.push_back("one"); }))),
+        menu("&View", check("&Wrap", wrap)),
+        menu("Tools & more", item("Run", [&] { ran.push_back("run"); }))));
+    std::string typed;
+    ui.add(column(input("type", typed)));
+    ui.paint();
+    CHECK(hasText(ui, "File") && hasText(ui, "View") && hasText(ui, "Tools & more"));
+    CHECK(underlines(ui) == 0);
+    key(ui, Key::Alt);
+    CHECK(underlines(ui) == 2);
+    key(ui, Key::F, true);
+    CHECK(hasText(ui, "New") && hasText(ui, "Save & Exit"));
+    keyUp(ui, Key::Alt);
+    CHECK(underlines(ui) >= 3);
+    key(ui, Key::X);
+    CHECK((ran == std::vector<std::string>{"exit"}));
+    CHECK(!hasText(ui, "New"));
+    CHECK(underlines(ui) == 0);
+    key(ui, Key::Alt);
+    keyUp(ui, Key::Alt);
+    CHECK(underlines(ui) == 2);
+    key(ui, Key::V);
+    CHECK(hasText(ui, "Wrap"));
+    key(ui, Key::W);
+    CHECK(wrap && !hasText(ui, "Wrap"));
+    key(ui, Key::F, true);
+    key(ui, Key::R);
+    CHECK(hasText(ui, "1 a.txt"));
+    key(ui, Key::Num1);
+    CHECK((ran == std::vector<std::string>{"exit", "one"}));
+    key(ui, Key::Alt);
+    keyUp(ui, Key::Alt);
+    key(ui, Key::Escape);
+    CHECK(underlines(ui) == 0);
+    key(ui, Key::Alt);
+    key(ui, Key::Tab);
+    keyUp(ui, Key::Alt);
+    CHECK(underlines(ui) == 0);
+    key(ui, Key::Q, true);
+    CHECK(!hasText(ui, "New"));
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -462,6 +530,7 @@ int main() {
     testClipboard();
     testWindowState();
     testDarkMedia();
+    testMnemonics();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
