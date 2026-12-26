@@ -51,6 +51,7 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | Ids | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
 | `App::open` with a build function | `app.open(title, width, height[, options], build)` calls `build(ui)`. `ui.app()` returns the `App` of the window. `ui.openNew()` opens another window the same way. |
 | Components | `Component(make, behave)` groups a part of a window with its behavior. `app.add(component)` attaches it to every window. `App::run()` opens a default window when none is open, with the title and size given to `App(title, width, height)`. `app.loadStyle()` and `app.watchStyle()` apply one style to every window. |
+| `tabbar({...})` | Row of tabs that holds its own list. Returns a `TabBar` handle. `ui.on(name, "close", callback)` receives the index of a tab closed with its close button. |
 | Closing a window | `ui.onCloseRequest(callback)` keeps the window open when the callback returns `false` |
 | Message box | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`. |
 | Posting from threads | `ui.post(callback)` and `ui.poster()` run a callback on the main thread |

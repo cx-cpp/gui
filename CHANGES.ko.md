@@ -51,6 +51,7 @@
 | id | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
 | 만드는 함수를 받는 `App::open` | `app.open(title, width, height[, options], build)`는 `build(ui)`를 호출합니다. `ui.app()`은 창의 `App`을 반환합니다. `ui.openNew()`는 같은 방식으로 창을 하나 더 엽니다. |
 | 컴포넌트 | `Component(make, behave)`는 창의 한 부분과 그 동작을 묶습니다. `app.add(component)`는 모든 창에 붙입니다. 연 창이 없으면 `App::run()`이 `App(title, width, height)`에 준 제목과 크기로 기본 창을 엽니다. `app.loadStyle()`과 `app.watchStyle()`은 모든 창에 같은 스타일을 적용합니다. |
+| `tabbar({...})` | 목록을 직접 보관하는 탭 줄. `TabBar` 핸들을 반환합니다. `ui.on(name, "close", callback)`은 닫기 버튼으로 닫힌 탭의 인덱스를 받습니다. |
 | 창 닫기 | `ui.onCloseRequest(callback)`은 콜백이 `false`를 반환하면 창을 닫지 않습니다 |
 | 메시지 상자 | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`를 지원합니다. |
 | 다른 스레드에서 넘기기 | `ui.post(callback)`과 `ui.poster()`는 메인 스레드에서 콜백을 실행합니다 |

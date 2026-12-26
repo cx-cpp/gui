@@ -20,6 +20,14 @@ using namespace cx::gui::detail;
 
 static Font font;
 
+namespace cx::gui {
+struct FrameProbe {
+    using Part = Window::FramePart;
+    static Part at(Ui& ui, float x, float y) { return ui.framePart(x, y); }
+};
+}  // namespace cx::gui
+
+
 static void send(Ui& ui, EventType type, float x = 0, float y = 0) {
     Event e;
     e.type = type;
@@ -393,6 +401,102 @@ static void testAppSettings() {
     }
 }
 
+static Component titlePart() {
+    return Component(
+        [] {
+            return titleBar(
+                icon("file"),
+                tabbar({"Untitled"}).id("tabs"),
+                button(icon("plus")).id("new-tab")
+            );
+        },
+        [](Ui& ui) {
+            auto tabs = ui.find<TabBar>("tabs");
+            ui.on("new-tab", [tabs] { tabs.add("Untitled"); });
+        }
+    );
+}
+
+static void middleClickText(Ui& ui, const std::string& s, int nth = 0) {
+    ui.paint();
+    const TextCommand* t = nullptr;
+    for (const TextCommand& c : ui.drawList().texts())
+        if (c.text == s && nth-- == 0) {
+            t = &c;
+            break;
+        }
+    CHECK(t);
+    if (!t) return;
+    Event e;
+    e.x = t->x + 2;
+    e.y = t->y + 4;
+    e.button = MouseButton::Middle;
+    e.type = EventType::MouseDown;
+    ui.handle(e);
+    e.type = EventType::MouseUp;
+    ui.handle(e);
+}
+
+static void testOwnedTabBar() {
+    App app;
+    std::vector<Ui*> opened;
+    app.add(titlePart());
+    app.add(Component(nullptr, [&opened](Ui& ui) { opened.push_back(&ui); }));
+    Ui& first = app.open("tabs-a", 600, 300);
+    CHECK(first.openNew() && opened.size() == 2);
+    Ui& second = *opened.back();
+    first.setFont(font, 16);
+    second.setFont(font, 16);
+    auto a = first.find<TabBar>("tabs");
+    auto b = second.find<TabBar>("tabs");
+    CHECK(a && b && a.size() == 1 && b.size() == 1 && a.index() == 0);
+    int changes = 0;
+    std::vector<int> closed;
+    first.on("tabs", [&] { ++changes; });
+    first.on("tabs", "close", [&](int i) { closed.push_back(i); });
+    a.add("notes.txt");
+    a.add("todo.txt");
+    CHECK(a.size() == 3 && a.index() == 2 && b.size() == 1 && changes == 0);
+    CHECK(findText(first, "notes.txt") && findText(first, "todo.txt") && !findText(second, "notes.txt"));
+    clickText(first, "notes.txt");
+    CHECK(a.index() == 1 && changes == 1);
+    const TextCommand* notes = findText(first, "notes.txt");
+    CHECK(notes && FrameProbe::at(first, notes->x + 2, notes->y + 4) == FrameProbe::Part::Content);
+    CHECK(FrameProbe::at(first, 450, 10) == FrameProbe::Part::Title);
+    a.setText(1, "renamed.txt");
+    a.setDirty(1, true);
+    CHECK(a.text(1) == "renamed.txt" && findText(first, "renamed.txt") && !findText(first, "notes.txt"));
+    int at_close = -1;
+    first.on("tabs", "close", [&](int) { at_close = changes; });
+    middleClickText(first, "renamed.txt");
+    CHECK(a.size() == 2 && a.text(0) == "Untitled" && a.text(1) == "todo.txt");
+    CHECK(closed.size() == 1 && closed[0] == 1 && a.index() == 1 && changes == 2 && at_close == 1);
+    clickText(first, "Untitled");
+    CHECK(a.index() == 0 && changes == 3);
+    a.remove(0);
+    CHECK(a.size() == 1 && a.index() == 0 && a.text(0) == "todo.txt" && closed.size() == 1);
+    a.remove(0);
+    a.add("x");
+    CHECK(a.size() == 1 && a.index() == 0 && findText(first, "x") && !findText(first, "todo.txt"));
+    a.remove(0);
+    CHECK(a.size() == 0 && a.index() == -1);
+    a.setIndex(3);
+    a.setText(5, "none");
+    CHECK(a.index() == -1 && a.text(5).empty());
+    std::vector<std::string> names{"p", "q"};
+    int page = 0;
+    first.add(tabbar(page, names, [](std::string& n) { return tab(n); }).id("bound"));
+    CHECK(!first.find<TabBar>("bound") && first.idError().find("'bound' is a tabs, not a tabbar") != std::string::npos);
+    first.on("new-tab", "close", [](int) {});
+    first.on("tabs", "click", [](int) {});
+    CHECK(first.idError().find("'new-tab' has no tabs to close") != std::string::npos);
+    CHECK(first.idError().find("only close does") != std::string::npos);
+    clickText(second, "Untitled");
+    CHECK(b.size() == 1);
+    first.every(5, [&] { app.quit(); });
+    app.run();
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -408,6 +512,7 @@ int main() {
     testOpenNew();
     testComponents();
     testAppSettings();
+    testOwnedTabBar();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
