@@ -1483,9 +1483,9 @@ private:
     Node* target_ = nullptr;
 };
 
-class TabBar : public Box {
+class TabStrip : public Box {
 public:
-    TabBar() : Box("tabbar", true) {}
+    TabStrip() : Box("tabbar", true) {}
 
     void place(float x, float y) override {
         float width = rect.width;
@@ -1545,15 +1545,15 @@ enum class TabsMode { Full, BarOnly, PagesOnly };
 class Tabs : public Node {
 public:
     Tabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change, TabsMode mode = TabsMode::Full) : value_(value), on_change_(std::move(on_change)), mode_(mode) {
-        children.push_back(std::make_unique<TabBar>());
-        bar_ = static_cast<TabBar*>(children.front().get());
+        children.push_back(std::make_unique<TabStrip>());
+        bar_ = static_cast<TabStrip*>(children.front().get());
         for (NodePtr& page : pages) addPage(std::move(page));
         shown_ = current();
     }
 
     Tabs(int& value, TabSource source, std::function<void()> on_change, TabsMode mode = TabsMode::Full) : value_(value), on_change_(std::move(on_change)), source_(std::move(source)), mode_(mode) {
-        children.push_back(std::make_unique<TabBar>());
-        bar_ = static_cast<TabBar*>(children.front().get());
+        children.push_back(std::make_unique<TabStrip>());
+        bar_ = static_cast<TabStrip*>(children.front().get());
         build();
         shown_ = current();
     }
@@ -1621,12 +1621,12 @@ public:
         action();
         if (!source_.size || source_.size() + 1 != before) return;
         int after = static_cast<int>(before) - 1;
-        if (page > index) {
+        if (page > index)
             value_ = page - 1;
-        } else if (page == index) {
+        else if (page == index)
             value_ = std::max(0, std::min(index, after - 1));
-            if (after > 0 && on_change_) on_change_();
-        }
+        if (on_closed_) on_closed_(index);
+        if (page == index && after > 0 && on_change_) on_change_();
     }
 
     void measure(const TextStyle& style) override {
@@ -1734,11 +1734,23 @@ private:
     int& value_;
     std::function<void()> on_change_;
     void addOnChange(std::function<void()> f) override { chain(on_change_, std::move(f)); }
+    bool addOnTabClose(std::function<void(int)> f) override {
+        if (!on_closed_) {
+            on_closed_ = std::move(f);
+        } else {
+            on_closed_ = [first = std::move(on_closed_), next = std::move(f)](int i) {
+                first(i);
+                next(i);
+            };
+        }
+        return true;
+    }
+    std::function<void(int)> on_closed_;
     TabSource source_;
     std::size_t built_size_ = 0;
     const void* built_data_ = nullptr;
     std::vector<int> pending_;
-    TabBar* bar_ = nullptr;
+    TabStrip* bar_ = nullptr;
     int shown_ = 0;
     int revealed_ = -1;
     float page_height_ = 0;
@@ -5172,6 +5184,8 @@ void Node::addOnOpen(std::function<void()>) {}
 
 bool Node::addOnPick(std::function<void(const std::string&)>) { return false; }
 
+bool Node::addOnTabClose(std::function<void(int)>) { return false; }
+
 void Node::setShortcut(const std::string&) {}
 
 std::string Node::shortcutError() const { return {}; }
@@ -7127,6 +7141,42 @@ List list(std::vector<std::string> items, int rows, std::function<void()> on_cha
     return List(linkNew(holding(-1, [&](int& v) { return list(v, std::move(items), rows, std::move(on_change), std::move(on_open)); })));
 }
 
+struct detail::TabList {
+    struct Entry {
+        std::string text;
+        bool dirty = false;
+    };
+    std::vector<std::shared_ptr<Entry>> entries;
+    int index = 0;
+    std::uintptr_t version = 1;
+};
+
+TabBar tabbar(std::vector<std::string> tabs) {
+    auto list = std::make_shared<TabList>();
+    for (std::string& text : tabs) list->entries.push_back(std::make_shared<TabList::Entry>(TabList::Entry{std::move(text)}));
+    TabList* at = list.get();
+    TabSource source;
+    source.size = [at] { return at->entries.size(); };
+    source.data = [at] { return reinterpret_cast<const void*>(at->version); };
+    source.make = [at](std::size_t i) -> NodePtr {
+        std::shared_ptr<TabList::Entry> entry = at->entries[i];
+        NodePtr page = makeTab(nullptr, {[entry] { return entry->text; }}, nullptr);
+        page = std::move(page).closable([at, entry] {
+            auto found = std::find(at->entries.begin(), at->entries.end(), entry);
+            if (found == at->entries.end()) return;
+            at->entries.erase(found);
+            ++at->version;
+        }).dirty(entry->dirty);
+        page->own = entry;
+        return page;
+    };
+    NodePtr node = makeTabBar(at->index, std::move(source), nullptr);
+    node->own = list;
+    node->values.index = &at->index;
+    node->values.tab_list = at;
+    return TabBar(linkNew(std::move(node)));
+}
+
 Slider detail::ownedSlider(double min, double max, double value, bool integral, std::function<void()> on_change) {
     auto number = std::make_shared<double>(value);
     double* at = number.get();
@@ -7210,6 +7260,65 @@ bool Spin::accepts(const Node& node) { return node.values.get_number && kindOf(n
 
 namespace {
 
+TabList* tabList(Node* node) { return node ? node->values.tab_list : nullptr; }
+
+TabList::Entry* tabEntry(Node* node, int index) {
+    TabList* list = tabList(node);
+    if (!list || index < 0 || index >= static_cast<int>(list->entries.size())) return nullptr;
+    return list->entries[static_cast<std::size_t>(index)].get();
+}
+
+}  // namespace
+
+void TabBar::add(std::string text) const {
+    TabList* list = tabList(node());
+    if (!list) return;
+    list->entries.push_back(std::make_shared<TabList::Entry>(TabList::Entry{std::move(text)}));
+    list->index = static_cast<int>(list->entries.size()) - 1;
+    ++list->version;
+}
+
+void TabBar::remove(int index) const {
+    TabList* list = tabList(node());
+    if (!tabEntry(node(), index)) return;
+    list->entries.erase(list->entries.begin() + index);
+    int count = static_cast<int>(list->entries.size());
+    if (list->index > index) --list->index;
+    else if (list->index == index) list->index = std::max(0, std::min(index, count - 1));
+    ++list->version;
+}
+
+int TabBar::index() const {
+    TabList* list = tabList(node());
+    return list && !list->entries.empty() ? list->index : -1;
+}
+
+void TabBar::setIndex(int index) const {
+    if (tabEntry(node(), index)) tabList(node())->index = index;
+}
+
+int TabBar::size() const {
+    TabList* list = tabList(node());
+    return list ? static_cast<int>(list->entries.size()) : 0;
+}
+
+std::string TabBar::text(int index) const {
+    TabList::Entry* entry = tabEntry(node(), index);
+    return entry ? entry->text : std::string();
+}
+
+void TabBar::setText(int index, std::string text) const {
+    if (TabList::Entry* entry = tabEntry(node(), index)) entry->text = std::move(text);
+}
+
+void TabBar::setDirty(int index, bool dirty) const {
+    if (TabList::Entry* entry = tabEntry(node(), index)) entry->dirty = dirty;
+}
+
+bool TabBar::accepts(const Node& node) { return node.values.tab_list != nullptr; }
+
+namespace {
+
 void collectIds(Node& node, const std::string& name, std::vector<Node*>& out) {
     if (!name.empty() && std::find(node.names.begin(), node.names.end(), "#" + name) != node.names.end()) out.push_back(&node);
     for (const NodePtr& child : node.children) collectIds(*child, name, out);
@@ -7257,8 +7366,12 @@ void Ui::on(const std::string& name, std::function<void()> function) {
 }
 
 void Ui::on(const std::string& name, const std::string& event, std::function<void()> function) {
-    if (event != "click" && event != "change" && event != "submit" && event != "open") {
-        idProblem("unknown event '" + event + "' for '" + name + "' (use click, change, submit or open)");
+    if (event != "click" && event != "change" && event != "submit" && event != "open" && event != "close") {
+        idProblem("unknown event '" + event + "' for '" + name + "' (use click, change, submit, open or close)");
+        return;
+    }
+    if (event == "close") {
+        on(name, event, std::function<void(int)>(function ? [function](int) { function(); } : std::function<void(int)>()));
         return;
     }
     Node* node = findId(name, nullptr, nullptr);
@@ -7273,6 +7386,16 @@ void Ui::on(const std::string& name, std::function<void(const std::string&)> fun
     Node* node = findId(name, nullptr, nullptr);
     if (!node || !function) return;
     if (!node->addOnPick(std::move(function))) idProblem("'" + name + "' does not pass text to a callback (only items() does)");
+}
+
+void Ui::on(const std::string& name, const std::string& event, std::function<void(int)> function) {
+    if (event != "close") {
+        idProblem("the event '" + event + "' for '" + name + "' does not pass a number (only close does)");
+        return;
+    }
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    if (!node->addOnTabClose(std::move(function))) idProblem("'" + name + "' has no tabs to close");
 }
 
 const std::string& Ui::idError() const {

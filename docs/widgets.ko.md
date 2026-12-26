@@ -114,6 +114,7 @@ ui.add(
 | `list({...}[, rows][, on_change][, on_open])` | `List` | `int index() const`, `void setIndex(int) const`. 처음에는 선택된 행이 없습니다(`-1`). |
 | `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
 | `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
+| `tabbar({...})` | `TabBar` | [탭을 직접 보관하는 tabbar](#탭을-직접-보관하는-tabbar)를 참고합니다 |
 
 | 항목 | 규칙 |
 |---|---|
@@ -157,9 +158,10 @@ void notepadWindow(Ui& ui) {
 | 함수 | 설명 |
 |---|---|
 | `.id(name)` | 위젯에 이름을 붙입니다. CSS에서는 `#name`으로 선택합니다. `.style("#name")`도 같은 id를 지정합니다. |
-| `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
+| `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | 기본 이벤트에 콜백을 추가합니다. 값 위젯은 `onChange`, 그 밖의 위젯은 `onClick`입니다. |
-| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | `"click"`, `"change"`, `"submit"`, `"open"` 중 지정한 이벤트에 콜백을 추가합니다 |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | `"click"`, `"change"`, `"submit"`, `"open"`, `"close"` 중 지정한 이벤트에 콜백을 추가합니다 |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void(int)> callback)` | 탭 줄의 `"close"` 전용입니다. 콜백은 닫힌 탭이 있던 인덱스를 받습니다. 다른 이벤트이면 `idError()`에 한 줄이 남습니다. |
 | `void Ui::on(const std::string& name, std::function<void(const std::string&)> callback)` | `items()` 전용입니다. 콜백은 클릭한 항목의 문자열을 받습니다. 다른 위젯이면 `idError()`에 한 줄이 남습니다. |
 | `const std::string& Ui::idError() const` | id 관련 문제를 한 줄에 하나씩 반환합니다 |
 
@@ -831,6 +833,39 @@ ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
 ```
 
 벡터 변경, 닫기, 닫은 뒤 페이지, 넘침은 아래 벡터 탭 규칙을 따릅니다. 제목 표시줄 안에서 탭을 끌면 탭이 선택되고, 탭 옆의 빈 곳을 끌면 창이 이동합니다.
+
+#### 탭을 직접 보관하는 tabbar
+
+```cpp
+auto files = tabbar({"Untitled"}).id("tabs");
+ui.setTitleBar(
+    titleBar(
+        files,
+        button(icon("plus")).onClick([files] { files.add("Untitled"); })
+    )
+);
+ui.on("tabs", [files] { std::printf("%d\n", files.index()); });
+ui.on("tabs", "close", [](int index) { std::printf("%d\n", index); });
+```
+
+| 함수 | 설명 |
+|---|---|
+| `TabBar tabbar(std::vector<std::string> tabs)` | 탭 텍스트 목록을 직접 보관하는 탭 줄입니다. 모든 탭에 닫기 버튼이 있고, 처음에는 첫 탭이 선택됩니다. |
+| `void TabBar::add(std::string text) const` | 맨 끝에 탭을 추가하고 그 탭을 선택합니다 |
+| `void TabBar::remove(int index) const` | 탭을 제거합니다 |
+| `int TabBar::index() const`, `void TabBar::setIndex(int) const` | 선택된 탭입니다. 탭이 없으면 `index()`는 `-1`입니다. |
+| `int TabBar::size() const` | 탭 개수 |
+| `std::string TabBar::text(int) const`, `void TabBar::setText(int, std::string) const` | 탭 텍스트 |
+| `void TabBar::setDirty(int, bool) const` | 탭의 점을 표시하거나 숨깁니다 |
+
+| 항목 | 규칙 |
+|---|---|
+| 닫기 버튼 | 현재 이벤트 처리가 끝난 뒤 탭을 제거합니다. 그다음 탭이 있던 인덱스로 `"close"` 콜백을 호출합니다. 닫힌 탭이 선택된 탭이었으면 그 뒤에 변경 콜백을 호출합니다. |
+| 제거한 뒤 선택 | 벡터 탭의 닫은 뒤 페이지 규칙과 같습니다. 닫기 버튼과 `remove` 모두에 적용됩니다. |
+| 콜백 | `ui.on(name, callback)`은 사용자가 다른 탭을 선택할 때 호출됩니다. `add`, `remove`, `setIndex`는 콜백을 호출하지 않습니다. |
+| 창 | `tabbar({...})`를 호출할 때마다 목록이 새로 만들어집니다. 여러 창에 붙인 [컴포넌트](usage.ko.md#컴포넌트)는 창마다 따로 탭을 가집니다. |
+| 범위 밖 인덱스 | `remove`, `setIndex`, `text`, `setText`, `setDirty`는 아무것도 하지 않으며, `text`는 `""`를 반환합니다 |
+| 제목 표시줄 | 변수를 받는 `tabbar`와 같습니다 |
 
 | 항목 | 규칙 |
 |---|---|

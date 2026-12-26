@@ -114,6 +114,7 @@ A value widget created without a variable holds its value itself and returns a h
 | `list({...}[, rows][, on_change][, on_open])` | `List` | `int index() const`, `void setIndex(int) const`. No row is selected at first (`-1`). |
 | `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
 | `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
+| `tabbar({...})` | `TabBar` | See [tabbar with its own tabs](#tabbar-with-its-own-tabs) |
 
 | Item | Rule |
 |---|---|
@@ -157,9 +158,10 @@ void notepadWindow(Ui& ui) {
 | Function | Description |
 |---|---|
 | `.id(name)` | Names a widget. CSS selects it with `#name`. `.style("#name")` gives the same id. |
-| `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin` or `Widget`. Without `T`, returns a `Widget`. |
+| `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar` or `Widget`. Without `T`, returns a `Widget`. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | Adds the callback to the default event: `onChange` for a value widget, `onClick` for others |
-| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | Adds the callback to `"click"`, `"change"`, `"submit"` or `"open"` |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | Adds the callback to `"click"`, `"change"`, `"submit"`, `"open"` or `"close"` |
+| `void Ui::on(const std::string& name, const std::string& event, std::function<void(int)> callback)` | Only for `"close"` on a tab row: the callback receives the index the closed tab had. Other events add a line to `idError()`. |
 | `void Ui::on(const std::string& name, std::function<void(const std::string&)> callback)` | For `items()`: the callback receives the string of the clicked entry. Other widgets add a line to `idError()`. |
 | `const std::string& Ui::idError() const` | Problems with ids, one per line |
 
@@ -831,6 +833,39 @@ ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
 ```
 
 `tabbar` follows the vector tab rules below for vector changes, closing, the page after closing and overflow. In a title bar, dragging a tab selects it. Dragging the empty area beside the tabs moves the window.
+
+#### tabbar with its own tabs
+
+```cpp
+auto files = tabbar({"Untitled"}).id("tabs");
+ui.setTitleBar(
+    titleBar(
+        files,
+        button(icon("plus")).onClick([files] { files.add("Untitled"); })
+    )
+);
+ui.on("tabs", [files] { std::printf("%d\n", files.index()); });
+ui.on("tabs", "close", [](int index) { std::printf("%d\n", index); });
+```
+
+| Function | Description |
+|---|---|
+| `TabBar tabbar(std::vector<std::string> tabs)` | Row of tabs that holds its own list of texts. Every tab has a close button. The first tab is selected. |
+| `void TabBar::add(std::string text) const` | Adds a tab at the end and selects it |
+| `void TabBar::remove(int index) const` | Removes the tab |
+| `int TabBar::index() const`, `void TabBar::setIndex(int) const` | Selected tab. `index()` is `-1` when there is no tab. |
+| `int TabBar::size() const` | Number of tabs |
+| `std::string TabBar::text(int) const`, `void TabBar::setText(int, std::string) const` | Text of a tab |
+| `void TabBar::setDirty(int, bool) const` | Shows or hides the dot of a tab |
+
+| Item | Rule |
+|---|---|
+| Close button | Removes the tab after the current event. Then the `"close"` callbacks are called with the index the tab had. When the closed tab was selected, the change callbacks are called after them. |
+| Selection after removing | Same as the page after closing for vector tabs. This applies to the close button and to `remove`. |
+| Callbacks | `ui.on(name, callback)` is called when the user selects another tab. `add`, `remove` and `setIndex` call no callback. |
+| Windows | Each call to `tabbar({...})` creates its own list. A [component](usage.md#components) attached to several windows gives each window its own tabs. |
+| Index outside the tabs | `remove`, `setIndex`, `text`, `setText` and `setDirty` do nothing, and `text` returns `""` |
+| Title bar | Same as `tabbar` with a variable |
 
 | Item | Rule |
 |---|---|

@@ -106,7 +106,10 @@ struct Link {
     NodePtr pending;
 };
 
+struct TabList;
+
 struct Values {
+    TabList* tab_list = nullptr;
     std::string* text = nullptr;
     bool* flag = nullptr;
     int* index = nullptr;
@@ -233,6 +236,21 @@ public:
     double value() const;
     void setValue(double value) const;
     static const char* kind() { return "spin"; }
+    static bool accepts(const detail::Node& node);
+};
+
+class TabBar : public Handle<TabBar> {
+public:
+    using Handle::Handle;
+    void add(std::string text) const;
+    void remove(int index) const;
+    int index() const;
+    void setIndex(int index) const;
+    int size() const;
+    std::string text(int index) const;
+    void setText(int index, std::string text) const;
+    void setDirty(int index, bool dirty) const;
+    static const char* kind() { return "tabbar"; }
     static bool accepts(const detail::Node& node);
 };
 
@@ -371,6 +389,7 @@ public:
     virtual void addOnSubmit(std::function<void()> callback);
     virtual void addOnOpen(std::function<void()> callback);
     virtual bool addOnPick(std::function<void(const std::string&)> callback);
+    virtual bool addOnTabClose(std::function<void(int)> callback);
     virtual void setShortcut(const std::string& keys);
     virtual std::string shortcutError() const;
     static void chain(std::function<void()>& slot, std::function<void()> callback);
@@ -409,6 +428,7 @@ Check checkbox(std::string label);
 Check toggle(std::string label);
 Combo combo(std::vector<std::string> list, int index = 0, std::function<void()> on_change = nullptr);
 List list(std::vector<std::string> items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
+TabBar tabbar(std::vector<std::string> tabs);
 
 namespace detail {
 Check ownedCheckbox(std::string label, bool checked);
@@ -1015,6 +1035,7 @@ public:
     void on(const std::string& name, std::function<void()> function);
     void on(const std::string& name, const std::string& event, std::function<void()> function);
     void on(const std::string& name, std::function<void(const std::string&)> function);
+    void on(const std::string& name, const std::string& event, std::function<void(int)> function);
     const std::string& idError() const;
     App& app() const;
     bool openNew();
