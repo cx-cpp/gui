@@ -10,6 +10,7 @@ This guide covers adding the library to a project and the structure of a program
 - [Layout](#layout)
 - [Fonts and images](#fonts-and-images)
 - [File paths](#file-paths)
+- [Text files](#text-files)
 - [Timer](#timer)
 - [Lifetime and threads](#lifetime-and-threads)
 - [Platform differences](#platform-differences)
@@ -242,6 +243,30 @@ When distributing a program, place the `assets` folder next to the executable.
 
 Paths are UTF-8.
 
+## Text files
+
+```cpp
+std::string text;
+if (!readText("notes/메모.txt", text)) std::printf("Cannot open the file\n");
+text += "\nnew line";
+if (!writeText("notes/메모.txt", text)) std::printf("Cannot save the file\n");
+writeText("notes/unix.txt", text, LineEnd::LF);
+```
+
+| Function | Description |
+|---|---|
+| `bool readText(const std::string& path, std::string& out)` | Reads the whole file into `out`. Removes a UTF-8 byte order mark at the start and converts `\r\n` and `\r` to `\n`. Returns `false` when the file cannot be read, and `out` is not changed. |
+| `bool writeText(const std::string& path, const std::string& text)` | Writes the text with the line end of the platform: `\r\n` on Windows and `\n` on other systems |
+| `bool writeText(const std::string& path, const std::string& text, LineEnd end)` | Writes with `LineEnd::CRLF` or `LineEnd::LF`. Returns `false` when the file cannot be written. |
+
+| Item | Rule |
+|---|---|
+| Paths | UTF-8, relative to the current folder. The text file functions do not search the program folder. |
+| Encoding | The text is stored as it is, without a byte order mark. The functions do not check that it is valid UTF-8. |
+| Line ends | `writeText` converts `\r\n`, `\r` and `\n` in the text to the chosen line end |
+| Saving | `writeText` writes a temporary file in the same folder and then replaces the target, so a failed write does not damage an existing file |
+| Threads | The functions do not use `Ui` and can be called from any thread |
+
 ## Timer
 
 ```cpp
@@ -279,6 +304,7 @@ Errors are reported through `ok()`, `error()`, `styleError()`, `iconError()` and
 | File dialogs | System dialog | XDG desktop portal or `zenity` | Not tested |
 | Default font | Malgun Gothic | Noto Sans KR | Apple SD Gothic Neo |
 | `Ctrl` in shortcuts | Ctrl | Ctrl | Command |
+| Default line end of `writeText` | `\r\n` | `\n` | `\n` |
 
 ## Troubleshooting
 

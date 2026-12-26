@@ -10,6 +10,7 @@
 - [레이아웃](#레이아웃)
 - [글꼴과 이미지](#글꼴과-이미지)
 - [파일 경로](#파일-경로)
+- [텍스트 파일](#텍스트-파일)
 - [타이머](#타이머)
 - [수명과 스레드](#수명과-스레드)
 - [플랫폼별 차이](#플랫폼별-차이)
@@ -242,6 +243,30 @@ ui.setBoldFont(bold);
 
 경로는 UTF-8을 사용합니다.
 
+## 텍스트 파일
+
+```cpp
+std::string text;
+if (!readText("notes/메모.txt", text)) std::printf("Cannot open the file\n");
+text += "\nnew line";
+if (!writeText("notes/메모.txt", text)) std::printf("Cannot save the file\n");
+writeText("notes/unix.txt", text, LineEnd::LF);
+```
+
+| 함수 | 설명 |
+|---|---|
+| `bool readText(const std::string& path, std::string& out)` | 파일 전체를 `out`에 읽습니다. 맨 앞의 UTF-8 BOM을 제거하고 `\r\n`, `\r`을 `\n`으로 바꿉니다. 파일을 읽지 못하면 `false`를 반환하며 `out`은 바뀌지 않습니다. |
+| `bool writeText(const std::string& path, const std::string& text)` | 플랫폼의 줄 끝으로 저장합니다. Windows는 `\r\n`, 그 밖의 시스템은 `\n`입니다. |
+| `bool writeText(const std::string& path, const std::string& text, LineEnd end)` | `LineEnd::CRLF` 또는 `LineEnd::LF`로 저장합니다. 파일을 쓰지 못하면 `false`를 반환합니다. |
+
+| 항목 | 규칙 |
+|---|---|
+| 경로 | UTF-8을 사용하며 현재 폴더 기준입니다. 텍스트 파일 함수는 실행 파일 폴더를 검색하지 않습니다. |
+| 인코딩 | 텍스트를 BOM 없이 그대로 저장합니다. 올바른 UTF-8인지는 검사하지 않습니다. |
+| 줄 끝 | `writeText`는 텍스트 안의 `\r\n`, `\r`, `\n`을 지정한 줄 끝으로 바꿉니다 |
+| 저장 방식 | `writeText`는 같은 폴더에 임시 파일을 쓴 뒤 대상 파일과 바꾸므로, 쓰기에 실패해도 기존 파일이 손상되지 않습니다 |
+| 스레드 | `Ui`를 사용하지 않으므로 어느 스레드에서든 호출할 수 있습니다 |
+
 ## 타이머
 
 ```cpp
@@ -279,6 +304,7 @@ Windows에서는 사용자가 창을 끌거나 크기를 바꾸는 동안 콜백
 | 파일 대화 상자 | 시스템 대화 상자 | XDG desktop portal 또는 `zenity` | 테스트하지 않음 |
 | 기본 글꼴 | 맑은 고딕 | Noto Sans KR | Apple SD Gothic Neo |
 | 단축키의 `Ctrl` | Ctrl | Ctrl | Command |
+| `writeText`의 기본 줄 끝 | `\r\n` | `\n` | `\n` |
 
 ## 문제 해결
 

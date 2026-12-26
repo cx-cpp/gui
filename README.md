@@ -43,7 +43,7 @@ The source of this window is in [Examples](docs/examples.md#player).
 | Style files | `@import` with paths relative to the importing file, reloading of every imported file at runtime |
 | Icons | 44 built-in SVG icons colored with the text color, SVG and PNG files, icons in buttons, menus, tabs, toggles and sections |
 | Images | PNG and JPEG |
-| Files | File reading and writing, native open, save and folder dialogs |
+| Files | `readText` and `writeText` for UTF-8 text files (byte order mark, line ends, safe replace), native open, save and folder dialogs |
 
 Every feature in this table has automated tests. The native file dialogs are tested only for the case where no dialog can be opened. No feature is experimental.
 

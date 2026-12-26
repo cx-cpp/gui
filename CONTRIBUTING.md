@@ -80,6 +80,7 @@ Leak detection is disabled because system font and video libraries can report le
 | `draw.hpp` | `Color` |
 | `event.hpp` | `Event`, `EventType`, `Key`, `MouseButton` |
 | `font.hpp` | `Font` |
+| `text_file.hpp` | `readText`, `writeText`, `LineEnd` |
 | `image.hpp` `layout.hpp` `look.hpp` `cursor.hpp` | Internal types in `cx::gui::detail` that the other headers need |
 
 ## Code style
