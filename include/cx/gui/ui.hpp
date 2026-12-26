@@ -60,6 +60,10 @@ struct TextStyle {
 namespace detail {
 class Node;
 class Motion;
+void setEnabledWhen(Node& node, std::function<bool()> when);
+
+template <class F>
+inline constexpr bool is_condition = std::is_invocable_r_v<bool, std::remove_cvref_t<F>&> && !std::is_same_v<std::remove_cvref_t<F>, bool>;
 }  // namespace detail
 
 enum class Pane { None, First, Second };
@@ -71,9 +75,22 @@ public:
     NodePtr&& icon(const std::string& source) &&;
     NodePtr&& style(const std::string& names) &&;
     NodePtr&& enabled(bool& flag) &&;
+    NodePtr&& enabled(bool&& value) &&;
+    template <class F>
+        requires detail::is_condition<F>
+    NodePtr&& enabled(F&& when) && {
+        if (*this) detail::setEnabledWhen(**this, std::function<bool()>(std::forward<F>(when)));
+        return std::move(*this);
+    }
+    NodePtr&& onClick(std::function<void()> callback) &&;
+    NodePtr&& onChange(std::function<void()> callback) &&;
+    NodePtr&& onSubmit(std::function<void()> callback) &&;
+    NodePtr&& onOpen(std::function<void()> callback) &&;
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
     NodePtr&& collapsible(Pane pane, bool& collapsed) &&;
+    NodePtr&& closable(std::function<void()> on_close) &&;
+    NodePtr&& dirty(bool& flag) &&;
     template <class... Parts>
     NodePtr&& tooltip(Parts&&... parts) &&;
 };
@@ -92,6 +109,8 @@ public:
     bool disabled = false;
     bool focused = false;
     const bool* enabled_flag = nullptr;
+    bool fixed_enabled = true;
+    std::function<bool()> enabled_when;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
     std::vector<Node*> parts;
@@ -149,7 +168,7 @@ public:
     virtual void synced();
     virtual Node* hit(float x, float y);
 
-    bool isEnabled() const { return !enabled_flag || *enabled_flag; }
+    bool isEnabled() const { return (!enabled_flag || *enabled_flag) && (!enabled_when || enabled_when()); }
     void updateEnabled(bool parent_enabled);
     bool needsPaint() const;
 
@@ -183,6 +202,13 @@ public:
     virtual void setIcon(NodePtr icon);
     virtual void setPaneMin(float first, float second);
     virtual void setCollapsible(Pane pane, bool* collapsed);
+    virtual void setClosable(std::function<void()> on_close);
+    virtual void setDirty(bool* flag);
+    virtual void addOnClick(std::function<void()> callback);
+    virtual void addOnChange(std::function<void()> callback);
+    virtual void addOnSubmit(std::function<void()> callback);
+    virtual void addOnOpen(std::function<void()> callback);
+    static void chain(std::function<void()>& slot, std::function<void()> callback);
 };
 
 }  // namespace detail
@@ -202,6 +228,7 @@ void addChild(Node& parent, NodePtr child);
 }  // namespace detail
 NodePtr checkbox(std::string label, bool& value);
 NodePtr radio(std::string label, int& value, int number, std::function<void()> on_change = nullptr);
+NodePtr radio(int& value, int number, NodePtr content, std::function<void()> on_change = nullptr);
 NodePtr toggle(std::string label, bool& value, std::function<void()> on_change = nullptr);
 NodePtr toggle(NodePtr icon, std::string label, bool& value, std::function<void()> on_change = nullptr);
 NodePtr icon(const std::string& source);
@@ -346,8 +373,36 @@ NodePtr makeButton(std::vector<LabelPart> parts, std::function<void()> on_click)
 NodePtr makeButton(NodePtr icon, std::vector<LabelPart> parts, std::function<void()> on_click);
 }  // namespace detail
 
+namespace detail {
 template <class... Args>
-    requires(sizeof...(Args) >= 2 && std::is_constructible_v<std::function<void()>, std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>)
+inline constexpr bool endsWithCallback = sizeof...(Args) >= 2 && std::is_constructible_v<std::function<void()>, std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>> &&
+                                         !std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, LabelPart>;
+}  // namespace detail
+
+namespace detail {
+template <class T>
+inline constexpr bool is_label_arg = std::is_same_v<std::remove_cvref_t<T>, LabelPart> || std::is_arithmetic_v<std::remove_cvref_t<T>> || std::is_convertible_v<const std::remove_cvref_t<T>&, std::string_view>;
+
+template <class First, class... Rest>
+inline constexpr bool is_button_text = (std::is_same_v<std::remove_cvref_t<First>, NodePtr> || is_label_arg<First>) && (is_label_arg<Rest> && ...);
+}  // namespace detail
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && !detail::endsWithCallback<Args...> && detail::is_button_text<Args...>)
+NodePtr button(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args);
+    constexpr std::size_t first = detail::leadsWithIcon<Args...> ? 1 : 0;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count - first);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(detail::labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<count - first>{});
+    NodePtr lead;
+    if constexpr (first == 1) lead = std::move(std::get<0>(all));
+    return detail::makeButton(std::move(lead), std::move(list), nullptr);
+}
+
+template <class... Args>
+    requires detail::endsWithCallback<Args...>
 NodePtr button(Args&&... args) {
     constexpr std::size_t count = sizeof...(Args) - 1;
     constexpr std::size_t first = detail::leadsWithIcon<Args...> ? 1 : 0;
@@ -364,6 +419,14 @@ namespace detail {
 NodePtr makeTab(std::vector<LabelPart> parts, NodePtr content);
 NodePtr makeTab(NodePtr icon, std::vector<LabelPart> parts, NodePtr content);
 NodePtr makeTabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change);
+
+struct TabSource {
+    std::function<std::size_t()> size;
+    std::function<const void*()> data;
+    std::function<NodePtr(std::size_t)> make;
+};
+
+NodePtr makeTabs(int& value, TabSource source, std::function<void()> on_change);
 }  // namespace detail
 
 template <class... Args>
@@ -381,7 +444,7 @@ NodePtr tab(Args&&... args) {
 }
 
 template <class... Args>
-    requires(sizeof...(Args) >= 1)
+    requires(sizeof...(Args) >= 1 && std::is_same_v<std::remove_cvref_t<std::tuple_element_t<0, std::tuple<Args...>>>, NodePtr>)
 NodePtr tabs(int& value, Args&&... args) {
     using Last = std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>;
     constexpr bool callback = !std::is_same_v<Last, NodePtr>;
@@ -396,6 +459,16 @@ NodePtr tabs(int& value, Args&&... args) {
     std::function<void()> on_change;
     if constexpr (callback) on_change = std::function<void()>(std::get<count>(std::move(all)));
     return detail::makeTabs(value, std::move(pages), std::move(on_change));
+}
+
+template <class T, class Make>
+    requires std::is_convertible_v<std::invoke_result_t<Make&, T&>, NodePtr>
+NodePtr tabs(int& value, std::vector<T>& items, Make make, std::function<void()> on_change = {}) {
+    detail::TabSource source;
+    source.size = [&items] { return items.size(); };
+    source.data = [&items] { return static_cast<const void*>(items.data()); };
+    source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
+    return detail::makeTabs(value, std::move(source), std::move(on_change));
 }
 
 namespace detail {
@@ -503,10 +576,25 @@ NodePtr item(std::string label, std::string shortcut, std::function<void()> on_c
 NodePtr item(std::string label, std::function<void()> on_click);
 NodePtr item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click);
 NodePtr item(NodePtr icon, std::string label, std::function<void()> on_click);
+NodePtr item(std::string label);
+
+template <class S>
+    requires(std::is_convertible_v<S, std::string_view> && !std::is_null_pointer_v<std::remove_cvref_t<S>>)
+NodePtr item(std::string label, S&& shortcut) {
+    return item(std::move(label), std::string(std::string_view(shortcut)), nullptr);
+}
 NodePtr check(std::string label, bool& value);
 NodePtr check(std::string label, std::string shortcut, bool& value);
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
 NodePtr enabled(bool& flag, NodePtr widget);
+NodePtr enabled(bool&& value, NodePtr widget);
+
+template <class F>
+    requires detail::is_condition<F>
+NodePtr enabled(F&& when, NodePtr widget) {
+    if (widget) detail::setEnabledWhen(*widget, std::function<bool()>(std::forward<F>(when)));
+    return widget;
+}
 NodePtr style(const std::string& names, NodePtr widget);
 
 template <class... Children>
@@ -641,6 +729,7 @@ private:
     bool focusNext(bool backwards);
     bool switchTabs(bool backwards);
     bool syncDialogs();
+    bool syncTabs(bool run_pending);
     bool inDialog(const detail::Node* node) const;
     detail::Node* dialogOf(const detail::Node* node) const;
     detail::Node* tipAt(float x, float y);

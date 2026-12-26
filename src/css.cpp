@@ -189,17 +189,17 @@ bool pick(const std::string& s, std::initializer_list<std::pair<const char*, T>>
 const std::initializer_list<std::pair<const char*, Align>> kItems = {
     {"start", Align::Start}, {"flex-start", Align::Start}, {"center", Align::Center}, {"end", Align::End}, {"flex-end", Align::End}, {"stretch", Align::Stretch}};
 
-const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
+const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "combo", "option", "textarea", "radio", "radioitem", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "list", "listitem", "dialog", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded", "collapsed"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
-const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent", "dirty"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
         {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"treeitem", " indent arrow "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
         {"combo", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "},
-        {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}};
+        {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}, {"tabbutton", " close dirty "}};
     for (const auto& [owner, list] : owners)
         if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
     return type.empty();
@@ -241,6 +241,10 @@ const char* const kBaseSheet =
     "tabbutton:checked { color: #1f2328; border-bottom-color: accentcolor; }"
     "tabbutton:focus { outline: 2px solid accentcolor; outline-offset: -2px; }"
     "tabbutton:disabled { color: #b6bbc4; }"
+    "tabbutton::close { width: 16px; height: 16px; padding: 4px; margin-left: 6px; margin-right: -6px; mark-shape: cross; stroke-width: 1.5px; color: #6b7280; border-radius: 4px; }"
+    "tabbutton::close:hover { background: #e3e6eb; color: #1f2328; }"
+    "tabbutton::close:active { background: #d8dce3; }"
+    "tabbutton::dirty { width: 8px; height: 8px; margin-left: 6px; margin-right: -6px; border-radius: 4px; background: currentcolor; }"
     "tabpage { padding-top: 12px; }"
     "list { background: #ffffff; border: 1px solid #c9ced6; border-radius: 6px; padding: 4px; }"
     "list:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
@@ -344,6 +348,10 @@ const char* const kBaseSheet =
     "radio:disabled:checked::box { background: #d8dce3; }"
     "radio::dot { width: 6px; height: 6px; border-radius: 50%; }"
     "radio:checked::dot { background: #ffffff; }"
+    "radioitem { padding: 6px 8px; border-radius: 6px; }"
+    "radioitem:hover { background: #f1f3f5; }"
+    "radioitem:checked { background: #e8efff; }"
+    "radioitem:focus { outline: 2px solid accentcolor; outline-offset: 2px; }"
     "slider { height: 16px; }"
     "slider::track { height: 4px; background: #e3e6eb; border-radius: 2px; }"
     "progress::track { background: #e3e6eb; border-radius: 3px; }"

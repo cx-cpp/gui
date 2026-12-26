@@ -44,14 +44,17 @@
 ### 메서드 체이닝
 
 ```cpp
-bool never = false;
+bool changed = true;
 ui.add(
     row(
-        button("Save", [] {}).icon("save"),
-        button("Delete", [] {}).icon("trash").style("danger"),
-        button("Print", [] {})
+        button("Save")
+            .icon("save")
+            .enabled([&] { return changed; })
+            .onClick([&] { changed = false; }),
+        button("Delete").icon("trash").style("danger"),
+        button("Print")
             .icon("file")
-            .enabled(never)
+            .enabled(false)
             .tooltip("Not available")
     )
 );
@@ -61,7 +64,11 @@ ui.add(
 |---|---|
 | `.icon(name or path)` | `button`, `item`, `tab`, `toggle`, `checkbox`, `radio`, `collapse`의 텍스트 앞에 [아이콘](#icon)을 추가합니다. 다른 위젯에서는 무시됩니다. |
 | `.style(names)` | `style(names, widget)`과 같습니다. 호출할 때마다 이름이 추가됩니다. |
-| `.enabled(bool&)` | `enabled(flag, widget)`과 같습니다 |
+| `.enabled(bool&)`, `.enabled(bool)`, `.enabled(condition)` | [enabled](#enabled)의 각 형식과 같습니다 |
+| `.onClick(callback)` | `button`, `item`: 클릭하거나 단축키를 누르면 호출합니다 |
+| `.onChange(callback)` | 사용자가 값을 바꾼 뒤 호출합니다: `checkbox`, `check`, `radio`, `toggle`, `slider`, `spin`, `input`, `textarea`, `combo`, `list`, `table`, `tree`, `tabs` |
+| `.onSubmit(callback)` | `input`: Enter를 누르면 호출합니다 |
+| `.onOpen(callback)` | `list`, `table`, `tree`: 두 번 클릭하거나 Enter를 누르면 호출합니다 |
 | `.tooltip(text...)` | `tooltip(text..., widget)`과 같습니다 |
 | `.minSize(first, second)`, `.collapsible(...)` | [hsplit and vsplit](#hsplit-and-vsplit) 전용입니다 |
 
@@ -71,6 +78,7 @@ ui.add(
 | 결과 | `std::move` 없이 `row`, `column`, `tabs`, `ui.add` 등의 함수에 바로 전달할 수 있습니다 |
 | 순서 | `.tooltip()` 뒤의 `.style()`은 `tooltip()`을 감싼 `style()`처럼 툴팁 상자에 이름을 지정합니다. `.tooltip()` 뒤의 `.icon()`은 위젯에 적용됩니다. |
 | 감싸는 형식 | `style(...)`, `enabled(...)`, `tooltip(...)`, `button(icon(...), ...)`도 같은 결과를 냅니다 |
+| 콜백 | 마지막 인자로 넘긴 콜백을 먼저 호출하고, 체이닝한 콜백을 호출한 순서대로 이어서 호출합니다. 해당 이벤트가 없는 위젯에서는 무시됩니다. |
 
 ### 키보드 포커스
 
@@ -127,6 +135,7 @@ int count = 0;
 ui.add(
     row(
         button("Clicked ", count, " times", [&] { ++count; }),
+        button("Reset").onClick([&] { count = 0; }),
         button("Save", [] {}).icon("save"),
         button(icon("settings"), [] {})
     )
@@ -135,6 +144,7 @@ ui.add(
 
 | 시그니처 | 설명 |
 |---|---|
+| `button(text...)` | 콜백이 없는 버튼입니다. `.onClick()`으로 콜백을 추가합니다. |
 | `button(text..., callback)` | 클릭하면 콜백을 호출합니다. 마지막 인자가 콜백입니다. |
 | `button(text..., callback).icon(...)`, `button(icon(...), text..., callback)` | 텍스트 앞에 [아이콘](#icon)을 표시합니다 |
 | `button(icon(...), callback)` | 아이콘만 표시합니다 |
@@ -175,8 +185,42 @@ ui.add(
 |---|---|
 | `radio(text, int&, value)` | 변수가 `value`와 같으면 선택된 상태입니다. 클릭하면 변수에 `value`를 대입합니다. |
 | `radio(text, int&, value, callback)` | 클릭으로 변수가 바뀌면 콜백도 호출합니다 |
+| `radio(int&, value, widget)` | 원과 텍스트 대신 위젯을 표시합니다. 위젯 전체가 하나의 항목이며, 위젯 안 어디를 클릭해도 선택됩니다. |
+| `radio(int&, value, widget, callback)` | 클릭으로 변수가 바뀌면 콜백도 호출합니다 |
+
+```cpp
+int session = 2;
+ui.add(
+    column(
+        radio(
+            session,
+            1,
+            row(
+                icon("file"),
+                column(
+                    label("Editor tabs"),
+                    label("Running").style("status")
+                )
+            )
+        ),
+        radio(
+            session,
+            2,
+            row(
+                icon("file"),
+                column(
+                    label("GUI library"),
+                    label("Stopped 13 hours ago").style("status")
+                )
+            )
+        )
+    )
+);
+```
 
 같은 변수에 바인딩된 라디오 버튼이 하나의 그룹이 됩니다. 각 라디오 버튼은 개별적으로 Tab 포커스를 받으며, 그룹 안에서 방향키로 이동하지 않습니다.
+
+`radio(int&, value, widget)` 안의 위젯은 마우스 입력과 Tab 포커스를 받지 않습니다. 항목은 `column`의 너비를 채웁니다.
 
 | 키 | 동작 |
 |---|---|
@@ -205,13 +249,14 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 
 ```cpp
 std::string name;
-ui.add(input("Name", name, [&] { ui.toast("Hello, ", name); }));
+ui.add(input("Name", name).onSubmit([&] { ui.toast("Hello, ", name); }));
 ```
 
 | 시그니처 | 설명 |
 |---|---|
 | `input(hint, std::string&)` | 한 줄 텍스트 입력. 텍스트가 비어 있으면 안내 문구 `hint`를 표시합니다. |
-| `input(hint, std::string&, callback)` | Enter를 누르면 콜백도 호출합니다 |
+| `input(hint, std::string&, callback)` | Enter를 누르면 콜백도 호출합니다. `.onSubmit(callback)`과 같습니다. |
+| `input(...).onChange(callback)` | 편집할 때마다 콜백을 호출합니다 |
 
 한글 조합 중에 Enter를 누르면 조합 중인 글자를 먼저 입력한 뒤 콜백을 한 번 호출합니다.
 
@@ -626,12 +671,49 @@ ui.add(
 | `tabs(int&, tab(...)...)` | 변수는 표시 중인 페이지의 인덱스입니다 |
 | `tabs(int&, tab(...)..., callback)` | 사용자가 페이지를 바꾸면 콜백을 호출합니다 |
 
+```cpp
+struct File {
+    std::string name;
+    std::string text;
+    bool changed = false;
+};
+
+std::vector<File> files{{"main.cpp", ""}, {"ui.cpp", ""}};
+int page = 0;
+ui.add(
+    tabs(page, files, [&](File& file) {
+        return tab(
+            file.name,
+            textarea("Code", file.text, 20, [&file] { file.changed = true; })
+        )
+            .closable([&files, &file] {
+                files.erase(files.begin() + (&file - files.data()));
+            })
+            .dirty(file.changed);
+    })
+);
+```
+
+| 시그니처 | 설명 |
+|---|---|
+| `tabs(int&, std::vector<T>&, make)` | 벡터의 원소마다 탭을 하나씩 만듭니다. `make`는 `T&`를 받아 `tab(...)`을 반환합니다. 벡터는 바인딩됩니다. |
+| `tabs(int&, std::vector<T>&, make, callback)` | 사용자가 페이지를 바꾸면 콜백도 호출합니다 |
+| `tab(...).closable(callback)` | 탭에 닫기 버튼을 추가합니다. 버튼을 클릭하거나 탭을 가운데 버튼으로 클릭하면 콜백을 호출합니다. |
+| `tab(...).dirty(bool&)` | 변수가 `true`인 동안 점을 표시합니다. 닫기 버튼이 있는 탭에서는 포인터가 탭 위에 올라올 때까지 점이 닫기 버튼 자리에 표시됩니다. |
+
 | 항목 | 규칙 |
 |---|---|
 | 숨겨진 페이지 | 상태를 유지하며, 그리지 않고, Tab 포커스에서 제외됩니다 |
 | 높이 | 가장 높은 페이지의 높이 |
 | 범위를 벗어난 인덱스 | 첫 번째 페이지를 표시합니다 |
-| 비활성화된 탭 | `tab(...).enabled(flag)` 또는 `enabled(flag, tab(...))` |
+| 비활성화된 탭 | `tab(...).enabled(flag)`, `tab(...).enabled(false)` 또는 `enabled(flag, tab(...))` |
+| 벡터 변경 | 벡터의 크기가 바뀌거나 저장 공간이 재할당되면 원소마다 `make`를 호출해 탭을 다시 만듭니다. `textarea`의 스크롤 위치처럼 페이지 위젯 안에만 있는 상태는 초기화됩니다. 원소의 값만 바뀌면 탭을 다시 만들지 않고 바인딩된 텍스트에 반영합니다. |
+| 닫기 콜백 | 현재 이벤트 처리가 끝난 뒤에 호출하므로, 콜백 안에서 벡터의 원소를 지울 수 있습니다. 원소를 지우지 않으면 탭은 그대로 남습니다. |
+| 닫은 뒤의 페이지 | 표시 중인 페이지보다 앞의 탭을 닫으면 변수를 1 줄여 같은 페이지를 계속 표시합니다. 표시 중인 탭을 닫으면 그 자리에 오는 탭이나 새 마지막 탭을 표시하고 `tabs`의 콜백을 호출합니다. |
+| 넘침 | 탭이 위젯보다 넓으면 마우스 휠로 탭 행을 가로로 스크롤합니다. 선택된 탭은 보이는 위치로 스크롤됩니다. |
+| 빈 벡터 | 탭과 페이지를 표시하지 않습니다 |
+| 순서 변경 | 끌어서 탭 순서를 바꾸는 기능은 지원하지 않습니다 |
+| 수명 | 벡터와 `make`가 바인딩하는 변수는 `Ui`보다 오래 유지되어야 합니다 |
 
 | 키 | 동작 |
 |---|---|
@@ -712,14 +794,13 @@ ui.add(
 
 ```cpp
 std::string last;
-bool never = false;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
         item("Copy", "Ctrl+C", [&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
-        item("Unavailable", [] {}).enabled(never)
+        item("Unavailable", [] {}).enabled(false)
     )
 );
 ```
@@ -744,14 +825,31 @@ ui.add(
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
+std::string notes;
+ui.add(
+    column(
+        checkbox("Agree", agree),
+        textarea("Notes", notes),
+        button("Send").enabled(agree),
+        button("Clear")
+            .enabled([&] { return !notes.empty(); })
+            .onClick([&] { notes.clear(); }),
+        button("Print").enabled(false)
+    )
+);
 ```
 
 | 시그니처 | 설명 |
 |---|---|
 | `widget.enabled(bool&)`, `enabled(bool&, widget)` | 변수가 `false`인 동안 위젯과 하위 위젯을 비활성화합니다 |
+| `widget.enabled(bool)`, `enabled(bool, widget)` | 상태를 주어진 값으로 고정합니다. `false`이면 위젯과 하위 위젯을 비활성화합니다. |
+| `widget.enabled(condition)`, `enabled(condition, widget)` | 조건이 `false`를 반환하는 동안 위젯과 하위 위젯을 비활성화합니다. 조건은 인자 없이 `bool`을 반환하는 함수입니다. |
 
-비활성화된 위젯에는 `:disabled` 의사 클래스가 적용되며, 입력을 받지 않고 Tab 포커스에서 제외됩니다.
+변수를 넘기면 상태가 변수에 바인딩됩니다. `false`, `true`, `a && b` 같은 값은 위젯을 만들 때 한 번만 읽으므로, 이후 `a`나 `b`가 바뀌어도 상태는 바뀌지 않습니다. 조건은 창을 그릴 때와 입력·단축키를 처리할 때마다 호출하므로 이후 변경이 반영됩니다. 조건은 짧게 작성하고 부수 효과가 없어야 합니다.
+
+같은 위젯에서 `.enabled()`를 다시 호출하면 이전 설정을 대체합니다.
+
+비활성화된 위젯에는 `:disabled` 의사 클래스가 적용되며, 입력을 받지 않고 Tab 포커스에서 제외됩니다. 비활성화된 메뉴 `item`과 `menu`는 단축키에도 반응하지 않습니다.
 
 ### style
 
@@ -761,7 +859,7 @@ ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 
 | 시그니처 | 설명 |
 |---|---|
-| `widget.style(names)`, `style(names, widget)` | 공백으로 구분한 이름을 위젯에 지정합니다. `#name`은 ID 선택자 `#name`, 그 밖의 이름은 클래스 선택자 `.name`과 일치합니다. |
+| `widget.style(names)`, `style(names, widget)` | 공백으로 구분한 이름을 위젯에 지정합니다. `#`으로 시작하는 이름은 ID로서 `#name` 선택자와 일치하고, 그 밖의 이름은 클래스로서 `.name` 선택자와 일치합니다. |
 
 ## 아이콘과 이미지
 
@@ -845,13 +943,13 @@ ui.setMenuBar(
     menuBar(
         menu(
             "File",
-            item("New", "Ctrl+N", [&] { opened.clear(); }),
+            item("New", "Ctrl+N").onClick([&] { opened.clear(); }),
             menu(
                 "Recent",
                 items(recent, [&](const std::string& path) { opened = path; })
             ),
             separator(),
-            item("Quit", [&] { ui.close(); })
+            item("Quit").onClick([&] { ui.close(); })
         ),
         menu("View", check("Dark", "Ctrl+D", dark))
     )
@@ -862,6 +960,7 @@ ui.setMenuBar(
 |---|---|
 | `menuBar(menus...)` | `setMenuBar`에 전달할 메뉴 표시줄 |
 | `menu(title, entries...)` | 메뉴. 메뉴 안에 두면 하위 메뉴가 됩니다. |
+| `item(text)`, `item(text, shortcut)` | 콜백이 없는 항목입니다. `.onClick()`으로 콜백을 추가합니다. |
 | `item(text, callback)` | 콜백을 호출하는 항목 |
 | `item(text, shortcut, callback)` | 단축키가 있는 항목 |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | 텍스트 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 텍스트를 같은 위치에 정렬합니다. |
@@ -905,7 +1004,7 @@ ui.setStatusBar(
 | `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다 |
 | `void close()` | `run()`을 종료합니다 |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하며 버전에 따라 바뀔 수 있습니다.
+`handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하는 함수이며 버전에 따라 바뀔 수 있습니다.
 
 ### toast
 

@@ -631,6 +631,38 @@ static void testShortcuts() {
     CHECK(!has(ui.drawList().rects(), 4, 28, 160, 92));
 }
 
+static void testFixedEnabled() {
+    Window window("menu", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setStyle(kClassic);
+    int n = 0, s = 0, v = 0, a = 0, b = 0, c = 0;
+    bool flag = false;
+    ui.setMenuBar(menuBar(
+        menu("File", item("New", "Ctrl+N", [&] { ++n; }).enabled(true), item("Save", "Ctrl+S", [&] { ++s; }).enabled(false)),
+        menu("View", item("Zoom", "Ctrl+Z", [&] { ++v; })).enabled(false)
+    ));
+    ui.add(column(
+        button("A", [&] { ++a; }).enabled(false),
+        enabled(false, button("B", [&] { ++b; })),
+        button("C", [&] { ++c; }).enabled(true).enabled(flag)
+    ));
+    ui.paint();
+    press(ui, Key::N, true);
+    press(ui, Key::S, true);
+    press(ui, Key::Z, true);
+    CHECK(n == 1 && s == 0 && v == 0);
+    for (int i = 0; i < 3; ++i) press(ui, Key::Tab);
+    press(ui, Key::Space);
+    click(ui, 20, 48);
+    click(ui, 20, 84);
+    CHECK(a == 0 && b == 0 && c == 0);
+    flag = true;
+    ui.paint();
+    click(ui, 20, 120);
+    CHECK(c == 1);
+}
+
 static SDL_Event motion(float x, float y) {
     SDL_Event s{};
     s.type = SDL_EVENT_MOUSE_MOTION;
@@ -711,6 +743,7 @@ int main() {
     testAim();
     testAimTimeout();
     testShortcuts();
+    testFixedEnabled();
     testRun();
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
     return failed != 0;

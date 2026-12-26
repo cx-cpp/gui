@@ -44,14 +44,17 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 ### Method chaining
 
 ```cpp
-bool never = false;
+bool changed = true;
 ui.add(
     row(
-        button("Save", [] {}).icon("save"),
-        button("Delete", [] {}).icon("trash").style("danger"),
-        button("Print", [] {})
+        button("Save")
+            .icon("save")
+            .enabled([&] { return changed; })
+            .onClick([&] { changed = false; }),
+        button("Delete").icon("trash").style("danger"),
+        button("Print")
             .icon("file")
-            .enabled(never)
+            .enabled(false)
             .tooltip("Not available")
     )
 );
@@ -61,7 +64,11 @@ ui.add(
 |---|---|
 | `.icon(name or path)` | Adds an [icon](#icon) before the text of `button`, `item`, `tab`, `toggle`, `checkbox`, `radio` and `collapse`. Other widgets ignore it. |
 | `.style(names)` | Same as `style(names, widget)`. Each call adds names. |
-| `.enabled(bool&)` | Same as `enabled(flag, widget)` |
+| `.enabled(bool&)`, `.enabled(bool)`, `.enabled(condition)` | Same as the [enabled](#enabled) forms |
+| `.onClick(callback)` | `button`, `item`: called on a click or a shortcut |
+| `.onChange(callback)` | Called after the user changes the value: `checkbox`, `check`, `radio`, `toggle`, `slider`, `spin`, `input`, `textarea`, `combo`, `list`, `table`, `tree`, `tabs` |
+| `.onSubmit(callback)` | `input`: called when Enter is pressed |
+| `.onOpen(callback)` | `list`, `table`, `tree`: called on a double click or Enter |
 | `.tooltip(text...)` | Same as `tooltip(text..., widget)` |
 | `.minSize(first, second)`, `.collapsible(...)` | Only for [hsplit and vsplit](#hsplit-and-vsplit) |
 
@@ -71,6 +78,7 @@ ui.add(
 | Result | Can be passed directly to `row`, `column`, `tabs`, `ui.add` and other functions without `std::move` |
 | Order | `.style()` after `.tooltip()` names the tooltip box, like `style()` around `tooltip()`. `.icon()` after `.tooltip()` still applies to the widget. |
 | Wrapping forms | `style(...)`, `enabled(...)`, `tooltip(...)` and `button(icon(...), ...)` give the same result |
+| Callbacks | A callback passed as the last argument runs first, then each chained callback in the order of the calls. A widget without the event ignores the method. |
 
 ### Keyboard focus
 
@@ -127,6 +135,7 @@ int count = 0;
 ui.add(
     row(
         button("Clicked ", count, " times", [&] { ++count; }),
+        button("Reset").onClick([&] { count = 0; }),
         button("Save", [] {}).icon("save"),
         button(icon("settings"), [] {})
     )
@@ -135,6 +144,7 @@ ui.add(
 
 | Signature | Description |
 |---|---|
+| `button(text...)` | Button without a callback. `.onClick()` adds one. |
 | `button(text..., callback)` | Calls the callback when clicked. The last argument is the callback. |
 | `button(text..., callback).icon(...)`, `button(icon(...), text..., callback)` | Shows an [icon](#icon) before the text |
 | `button(icon(...), callback)` | Shows only the icon |
@@ -175,8 +185,42 @@ ui.add(
 |---|---|
 | `radio(text, int&, value)` | Selected while the variable equals `value`. A click sets the variable to `value`. |
 | `radio(text, int&, value, callback)` | Also calls the callback when a click changes the variable |
+| `radio(int&, value, widget)` | Shows a widget in place of the circle and the text. The whole widget is one item, and a click anywhere in it selects the item. |
+| `radio(int&, value, widget, callback)` | Also calls the callback when a click changes the variable |
+
+```cpp
+int session = 2;
+ui.add(
+    column(
+        radio(
+            session,
+            1,
+            row(
+                icon("file"),
+                column(
+                    label("Editor tabs"),
+                    label("Running").style("status")
+                )
+            )
+        ),
+        radio(
+            session,
+            2,
+            row(
+                icon("file"),
+                column(
+                    label("GUI library"),
+                    label("Stopped 13 hours ago").style("status")
+                )
+            )
+        )
+    )
+);
+```
 
 Radios bound to the same variable form a group. Each radio is a separate Tab stop. Arrow keys do not move within a group.
+
+Widgets inside `radio(int&, value, widget)` receive no mouse input and no Tab focus. The item fills the width of a `column`.
 
 | Key | Action |
 |---|---|
@@ -205,15 +249,16 @@ ui.add(toggle("Wi-Fi", wifi, [&] { ui.toast(wifi ? "On" : "Off"); }));
 
 ```cpp
 std::string name;
-ui.add(input("Name", name, [&] { ui.toast("Hello, ", name); }));
+ui.add(input("Name", name).onSubmit([&] { ui.toast("Hello, ", name); }));
 ```
 
 | Signature | Description |
 |---|---|
 | `input(hint, std::string&)` | Single-line text input. The hint is shown while the text is empty. |
-| `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed |
+| `input(hint, std::string&, callback)` | Also calls the callback when Enter is pressed. Same as `.onSubmit(callback)`. |
+| `input(...).onChange(callback)` | Calls the callback after each edit |
 
-When Enter is pressed during Hangul composition, the composed character is inserted first and the callback is called once.
+When Enter is pressed during Hangul IME composition, the composed character is inserted first and the callback is called once.
 
 | Key | Action |
 |---|---|
@@ -275,7 +320,7 @@ ui.add(
 | Value type | Any integer or floating-point type |
 | `min`, `max` | Numbers or variables. Variables are bound. When `min` is greater than `max`, they are swapped. |
 | Input | Digits, `.`, `,`, `-` and `+`. A comma is read as a decimal point. |
-| Applying input | Enter, leaving the box or clicking a step button. Invalid input is replaced by the current value. |
+| Applying input | Enter, leaving the box or clicking a step button. Invalid input reverts to the current value. |
 | Range | The value is clamped to the range. Integer variables are rounded. |
 | Step buttons | The up button is disabled at the maximum, the down button at the minimum |
 
@@ -626,12 +671,49 @@ ui.add(
 | `tabs(int&, tab(...)...)` | The variable is the index of the shown page |
 | `tabs(int&, tab(...)..., callback)` | Calls the callback when the user switches pages |
 
+```cpp
+struct File {
+    std::string name;
+    std::string text;
+    bool changed = false;
+};
+
+std::vector<File> files{{"main.cpp", ""}, {"ui.cpp", ""}};
+int page = 0;
+ui.add(
+    tabs(page, files, [&](File& file) {
+        return tab(
+            file.name,
+            textarea("Code", file.text, 20, [&file] { file.changed = true; })
+        )
+            .closable([&files, &file] {
+                files.erase(files.begin() + (&file - files.data()));
+            })
+            .dirty(file.changed);
+    })
+);
+```
+
+| Signature | Description |
+|---|---|
+| `tabs(int&, std::vector<T>&, make)` | One tab for each element of the vector. `make` receives `T&` and returns a `tab(...)`. The vector is bound. |
+| `tabs(int&, std::vector<T>&, make, callback)` | Also calls the callback when the user switches pages |
+| `tab(...).closable(callback)` | Adds a close button to the tab. Clicking the button, or clicking the tab with the middle button, calls the callback. |
+| `tab(...).dirty(bool&)` | Shows a dot while the variable is `true`. On a closable tab, the dot replaces the close button until the pointer is over the tab. |
+
 | Item | Rule |
 |---|---|
 | Hidden pages | Keep their state, are not drawn and are skipped by Tab |
 | Height | Height of the tallest page |
 | Index outside the pages | The first page is shown |
-| Disabled tab | `tab(...).enabled(flag)` or `enabled(flag, tab(...))` |
+| Disabled tab | `tab(...).enabled(flag)`, `tab(...).enabled(false)` or `enabled(flag, tab(...))` |
+| Vector changes | When the size of the vector changes or its storage is reallocated, the tabs are created again by calling `make` for each element. State that exists only inside the widgets of a page, such as the scroll position of a `textarea`, is reset. Elements changed in place update the bound texts without recreating the tabs. |
+| Close callback | Called after the current event has been processed, so the callback can erase the element from the vector. If the callback does not erase it, the tab stays. |
+| Page after closing | Closing a tab before the shown page decrements the variable, so the same page stays shown. Closing the shown tab shows the tab that takes its position, or the new last tab, and calls the `tabs` callback. |
+| Overflow | When the tabs are wider than the widget, the mouse wheel scrolls the row of tabs horizontally. The selected tab is scrolled into view. |
+| Empty vector | No tab and no page are shown |
+| Reordering | Tabs cannot be reordered by dragging |
+| Lifetime | The vector and every variable that `make` binds must outlive the `Ui` |
 
 | Key | Action |
 |---|---|
@@ -712,14 +794,13 @@ The tooltip takes no space.
 
 ```cpp
 std::string last;
-bool never = false;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
         item("Copy", "Ctrl+C", [&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
-        item("Unavailable", [] {}).enabled(never)
+        item("Unavailable", [] {}).enabled(false)
     )
 );
 ```
@@ -744,14 +825,31 @@ The entries are the same as in the [menu bar](#menu-bar): `item`, `check`, `item
 
 ```cpp
 bool agree = false;
-ui.add(column(checkbox("Agree", agree), button("Send", [] {}).enabled(agree)));
+std::string notes;
+ui.add(
+    column(
+        checkbox("Agree", agree),
+        textarea("Notes", notes),
+        button("Send").enabled(agree),
+        button("Clear")
+            .enabled([&] { return !notes.empty(); })
+            .onClick([&] { notes.clear(); }),
+        button("Print").enabled(false)
+    )
+);
 ```
 
 | Signature | Description |
 |---|---|
 | `widget.enabled(bool&)`, `enabled(bool&, widget)` | Disables the widget and its descendants while the variable is `false` |
+| `widget.enabled(bool)`, `enabled(bool, widget)` | Fixes the state to the value. `false` disables the widget and its descendants. |
+| `widget.enabled(condition)`, `enabled(condition, widget)` | Disables the widget and its descendants while the condition returns `false`. The condition is a function that takes no arguments and returns `bool`. |
 
-A disabled widget has the `:disabled` pseudo-class, receives no input and is skipped by Tab.
+A variable binds the state. A value such as `false`, `true` or `a && b` is read once when the widget is created, and later changes to `a` or `b` have no effect. A condition is called each time the window is drawn and each time input or a shortcut is handled, so it reflects later changes. Keep a condition short and free of side effects.
+
+Each `.enabled()` call replaces the previous one on the same widget.
+
+A disabled widget has the `:disabled` pseudo-class, receives no input and is skipped by Tab. A disabled menu `item` or `menu` also ignores its shortcut.
 
 ### style
 
@@ -761,7 +859,7 @@ ui.add(column(label("Title"), button("OK", [] {})).style("card #main"));
 
 | Signature | Description |
 |---|---|
-| `widget.style(names)`, `style(names, widget)` | Assigns space-separated names to the widget. `#name` is matched by the ID selector `#name`, other names by the class selector `.name`. |
+| `widget.style(names)`, `style(names, widget)` | Assigns space-separated names to the widget. A name that starts with `#` is an ID and matches the `#name` selector. Other names are classes and match the `.name` selector. |
 
 ## Icons and images
 
@@ -845,13 +943,13 @@ ui.setMenuBar(
     menuBar(
         menu(
             "File",
-            item("New", "Ctrl+N", [&] { opened.clear(); }),
+            item("New", "Ctrl+N").onClick([&] { opened.clear(); }),
             menu(
                 "Recent",
                 items(recent, [&](const std::string& path) { opened = path; })
             ),
             separator(),
-            item("Quit", [&] { ui.close(); })
+            item("Quit").onClick([&] { ui.close(); })
         ),
         menu("View", check("Dark", "Ctrl+D", dark))
     )
@@ -862,6 +960,7 @@ ui.setMenuBar(
 |---|---|
 | `menuBar(menus...)` | Menu bar for `setMenuBar` |
 | `menu(title, entries...)` | Menu, or a submenu inside a menu |
+| `item(text)`, `item(text, shortcut)` | Entry without a callback. `.onClick()` adds one. |
 | `item(text, callback)` | Entry that calls the callback |
 | `item(text, shortcut, callback)` | Entry with a shortcut |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries are aligned. |
@@ -905,7 +1004,7 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `void run()` | Processes events until the window closes or `close()` is called |
 | `void close()` | Ends `run()` |
 
-`handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock` are used by the tests of this library and may change between versions.
+The tests of this library use `handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock`. These functions may change between versions.
 
 ### toast
 

@@ -257,6 +257,22 @@ static void testNested() {
     CHECK(text(ui, "x") && !text(ui, "One"));
 }
 
+static void testFixedEnabled() {
+    Window window{"tabs", 400, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    ui.setFont(font, 16);
+    int page = 0;
+    ui.add(tabs(page, tab("One", label("a")), tab("Two", label("b")).enabled(false), tab("Three", label("c")).enabled(true)));
+    ui.paint();
+    click(ui, buttonX(ui, "Two") + 5, 10);
+    CHECK(page == 0);
+    const TextCommand* two = text(ui, "Two");
+    CHECK(two && two->color == (Color{182, 187, 196, 255}));
+    click(ui, buttonX(ui, "Three") + 5, 10);
+    CHECK(page == 2);
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -269,6 +285,7 @@ int main() {
     testCtrlTab();
     testStyle();
     testNested();
+    testFixedEnabled();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

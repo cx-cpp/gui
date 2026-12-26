@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 Specificity and `!important` work as in CSS.
 
-The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
+The type selectors are `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`. Each widget is listed in [Widget reference](#widget-reference).
 
 ## Pseudo-classes
 
@@ -332,6 +332,19 @@ The system draws the corners and the shadow, so other radii and shadow colors ar
 | `radio::box` | Circle |
 | `radio::dot` | Center dot |
 | `radio::label` | Text |
+| `radioitem` | Whole item of `radio(int&, value, widget)`. `:hover` `:checked` `:focus` `:disabled`. The `radio` selector also matches it. |
+
+A descendant selector styles the widgets inside a selected item.
+
+```css
+radioitem:checked {
+    background: #333333;
+}
+
+radioitem:checked .status {
+    color: #f59e0b;
+}
+```
 
 ### toggle
 
@@ -443,8 +456,10 @@ A split takes the full width of a `column`. `flex: 1` makes it take the remainin
 | Selector | Target |
 |---|---|
 | `tabs` | Whole widget |
-| `tabbar` | Row of tab buttons |
+| `tabbar` | Row of tab buttons. Tabs that do not fit are clipped and scroll horizontally. |
 | `tabbutton` | Tab button. `:hover` `:checked` `:focus` `:disabled`. |
+| `tabbutton::close` | Close button of a closable tab. `mark-shape`, `:hover` `:active`. |
+| `tabbutton::dirty` | Dot of a tab whose `.dirty()` variable is `true` |
 | `tabpage` | Area of the selected page |
 
 ### dialog

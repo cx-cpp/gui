@@ -33,11 +33,11 @@ The source of this window is in [Examples](docs/examples.md#player).
 | Text input | `input` (single line), `textarea` (multi-line), placeholder text, selection, clipboard, Hangul IME composition |
 | Numbers | `spin`, `slider`, `progress` |
 | Lists | `combo`, `list`, `table` (sortable, resizable columns), `tree` (expandable rows) |
-| Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, collapsible panes), `collapse`, `tabs` |
+| Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, collapsible panes), `collapse`, `tabs` (fixed pages, or one closable tab per vector element) |
 | Overlays | `dialog` (modal), `tooltip`, `contextmenu`, toast notifications |
 | Window parts | System title bar or a title bar made of widgets, menu bar with submenus and shortcuts, status bar |
 | Keyboard | Tab and Shift+Tab focus navigation, arrow keys, Enter, Space, Esc, menu key |
-| Method chaining | `.icon()`, `.style()`, `.enabled()` and `.tooltip()` on any widget function |
+| Method chaining | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`, `.onClick()`, `.onChange()`, `.onSubmit()` and `.onOpen()` on any widget function |
 | Layout | Rows and columns with CSS flexbox properties |
 | Styling | CSS selectors, pseudo-classes, pseudo-elements (`checkbox::box`), variables, gradients, shadows, transitions, outlines |
 | Style files | `@import` with paths relative to the importing file, reloading of every imported file at runtime |
@@ -162,8 +162,8 @@ int main() {
     ui.add(
         column(
             label("Count: ", count),
-            button("Add", [&] { ++count; }).icon("plus"),
-            button("Quit", [&] { ui.close(); })
+            button("Add").icon("plus").onClick([&] { ++count; }),
+            button("Quit").onClick([&] { ui.close(); })
         )
     );
     ui.run();

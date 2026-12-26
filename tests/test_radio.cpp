@@ -223,6 +223,65 @@ static void testGap() {
     CHECK(ui.drawList().texts().size() == 1 && ui.drawList().texts()[0].x == 34);
 }
 
+static const RectCommand* fill(Ui& ui, float x, float y, Color c) {
+    ui.paint();
+    for (const RectCommand& r : ui.drawList().rects())
+        if (r.x == x && r.y == y && r.width == 400 && r.height == 40 && !r.shape.outlined() && r.color == c) return &r;
+    return nullptr;
+}
+
+static void testWidget() {
+    Window window{"radio", 400, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    int value = 1;
+    int changes = 0;
+    bool pressed = false;
+    bool off = false;
+    ui.add(column(
+        radio(value, 1, column(label("")).style("box")),
+        radio(value, 2, column(button("in", [&] { pressed = true; })).style("box"), [&] { ++changes; }),
+        radio("Text", value, 3),
+        enabled(off, radio(value, 4, column(label("")).style("box")))
+    ));
+    ui.setStyle("window { padding: 0; } column { gap: 0; } .box { width: 100px; height: 30px; } radioitem { padding: 5px; border-radius: 0; } radioitem:checked { background: #ff0000; } radioitem:hover { background: #00ff00; }");
+    CHECK(ui.styleError().empty());
+    Color red{255, 0, 0, 255};
+    Color green{0, 255, 0, 255};
+    CHECK(fill(ui, 0, 0, red));
+    CHECK(!fill(ui, 0, 40, red));
+    click(ui, 50, 60);
+    CHECK(value == 2 && changes == 1 && !pressed);
+    CHECK(fill(ui, 0, 40, red) || fill(ui, 0, 40, green));
+    CHECK(!fill(ui, 0, 0, red));
+    click(ui, 50, 60);
+    CHECK(value == 2 && changes == 1);
+    mouse(ui, EventType::MouseMove, 50, 20);
+    CHECK(fill(ui, 0, 0, green));
+    mouse(ui, EventType::MouseMove, 300, 250);
+    CHECK(fill(ui, 0, 40, red));
+    value = 1;
+    CHECK(fill(ui, 0, 0, red) && !fill(ui, 0, 40, red));
+    key(ui, Key::Space);
+    CHECK(value == 2 && changes == 2);
+    key(ui, Key::Tab);
+    key(ui, Key::Space);
+    CHECK(value == 3);
+    key(ui, Key::Tab, true);
+    key(ui, Key::Space, false, true);
+    CHECK(value == 3);
+    key(ui, Key::Space);
+    CHECK(value == 2 && changes == 3);
+    click(ui, 50, 140);
+    CHECK(value == 2);
+    off = true;
+    click(ui, 50, 140);
+    CHECK(value == 4 && changes == 3);
+    ui.setStyle("radio:checked { background: #ff0000; } window { padding: 0; } column { gap: 0; } .box { width: 100px; height: 30px; } radioitem { padding: 5px; border-radius: 0; }");
+    value = 1;
+    CHECK(fill(ui, 0, 0, red));
+}
+
 int main() {
     testDraw();
     testClick();
@@ -232,6 +291,7 @@ int main() {
     testCss();
     testHover();
     testGap();
+    testWidget();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
