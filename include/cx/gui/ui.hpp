@@ -107,9 +107,11 @@ struct Link {
 };
 
 struct TabList;
+struct PageList;
 
 struct Values {
     TabList* tab_list = nullptr;
+    PageList* page_list = nullptr;
     std::string* text = nullptr;
     bool* flag = nullptr;
     int* index = nullptr;
@@ -250,7 +252,30 @@ public:
     std::string text(int index) const;
     void setText(int index, std::string text) const;
     void setDirty(int index, bool dirty) const;
+    TabBar pages(const std::string& name) const;
     static const char* kind() { return "tabbar"; }
+    static bool accepts(const detail::Node& node);
+};
+
+namespace detail {
+Node* pageAt(Node* pages, int index, const char* kind, bool (*accepts)(const Node&));
+int pageIndex(Node* pages);
+int pageCount(Node* pages);
+}  // namespace detail
+
+class Pages : public Handle<Pages> {
+public:
+    using Handle::Handle;
+    template <class T = Widget>
+    T current() const {
+        return at<T>(detail::pageIndex(node()));
+    }
+    template <class T = Widget>
+    T at(int index) const {
+        return T(detail::linkTo(detail::pageAt(node(), index, T::kind(), &T::accepts)));
+    }
+    int size() const { return detail::pageCount(node()); }
+    static const char* kind() { return "pages"; }
     static bool accepts(const detail::Node& node);
 };
 
@@ -429,6 +454,7 @@ Check toggle(std::string label);
 Combo combo(std::vector<std::string> list, int index = 0, std::function<void()> on_change = nullptr);
 List list(std::vector<std::string> items, int rows = 6, std::function<void()> on_change = nullptr, std::function<void()> on_open = nullptr);
 TabBar tabbar(std::vector<std::string> tabs);
+Pages pages(std::function<NodePtr()> make);
 
 namespace detail {
 Check ownedCheckbox(std::string label, bool checked);
@@ -1079,6 +1105,9 @@ private:
     bool switchTabs(bool backwards);
     bool syncDialogs();
     bool syncTabs(bool run_pending);
+    void linkPages();
+    bool syncPages();
+    void forgetInside(const std::function<bool(const detail::Node*)>& inside);
     detail::Node* findMenuShortcut(const Event& e);
     bool inDialog(const detail::Node* node) const;
     detail::Node* dialogOf(const detail::Node* node) const;

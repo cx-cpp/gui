@@ -115,6 +115,7 @@ A value widget created without a variable holds its value itself and returns a h
 | `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
 | `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
 | `tabbar({...})` | `TabBar` | See [tabbar with its own tabs](#tabbar-with-its-own-tabs) |
+| `pages(make)` | `Pages` | See [pages linked to a tab row](#pages-linked-to-a-tab-row) |
 
 | Item | Rule |
 |---|---|
@@ -158,7 +159,7 @@ void notepadWindow(Ui& ui) {
 | Function | Description |
 |---|---|
 | `.id(name)` | Names a widget. CSS selects it with `#name`. `.style("#name")` gives the same id. |
-| `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar` or `Widget`. Without `T`, returns a `Widget`. |
+| `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar`, `Pages` or `Widget`. Without `T`, returns a `Widget`. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | Adds the callback to the default event: `onChange` for a value widget, `onClick` for others |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | Adds the callback to `"click"`, `"change"`, `"submit"`, `"open"` or `"close"` |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void(int)> callback)` | Only for `"close"` on a tab row: the callback receives the index the closed tab had. Other events add a line to `idError()`. |
@@ -857,6 +858,7 @@ ui.on("tabs", "close", [](int index) { std::printf("%d\n", index); });
 | `int TabBar::size() const` | Number of tabs |
 | `std::string TabBar::text(int) const`, `void TabBar::setText(int, std::string) const` | Text of a tab |
 | `void TabBar::setDirty(int, bool) const` | Shows or hides the dot of a tab |
+| `TabBar TabBar::pages(const std::string& name) const` | Links the tab row to the [pages](#pages-linked-to-a-tab-row) with the id |
 
 | Item | Rule |
 |---|---|
@@ -941,6 +943,41 @@ ui.add(
 |---|---|
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous page when the window has no `tabs` before it. If the focus was inside the page, the focus is cleared. |
 | Tab | Moves only through the widgets of the shown page |
+
+#### pages linked to a tab row
+
+```cpp
+ui.setTitleBar(
+    titleBar(
+        tabbar({"Untitled"}).pages("documents").id("tabs")
+    )
+);
+ui.add(pages([] { return textarea("Text"); }).id("documents"));
+auto tabs = ui.find<TabBar>("tabs");
+auto documents = ui.find<Pages>("documents");
+std::string text;
+if (readText("notes.txt", text)) {
+    tabs.add("notes.txt");
+    documents.current<TextArea>().setText(text);
+}
+```
+
+| Function | Description |
+|---|---|
+| `Pages pages(std::function<NodePtr()> make)` | One page for each tab of the linked `tabbar`. `make` creates the widget of each page. Without a linked `tabbar` there is no page. |
+| `TabBar TabBar::pages(const std::string& name) const` | Links a `tabbar({...})` to the `pages` with the id in the same `Ui` |
+| `T Pages::current<T>() const` | Handle of the widget that `make` returned for the selected tab. Without `T`, returns a `Widget`. |
+| `T Pages::at<T>(int index) const` | Same, for the tab at the index |
+| `int Pages::size() const` | Number of pages, equal to the number of tabs |
+
+| Item | Rule |
+|---|---|
+| Adding a tab | `add` and the initial tabs create a page with `make`. `current` and `at` return it right away. |
+| Removing a tab | The close button and `remove` destroy the page of the tab after the current event. Handles to its widgets then become empty. In a `"close"` callback, `current` and `at` already follow the remaining tabs. |
+| Selecting a tab | The page of the selected tab is shown. The other pages keep their state, including text, undo history, caret and scroll position. |
+| Windows | Each window has its own pages |
+| Order | `tabbar` and `pages` can be added in any order. They are linked once both are in the `Ui`. |
+| Id problems | `idError()` lists an id that is not found, an id that is not a `pages`, and a `T` that does not match the widget of the page. `current` and `at` then return an empty handle. |
 
 ## Overlays
 

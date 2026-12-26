@@ -115,6 +115,7 @@ ui.add(
 | `slider(min, max, value[, callback])` | `Slider` | `double value() const`, `void setValue(double) const` |
 | `spin(min, max, value[, step][, callback])` | `Spin` | `double value() const`, `void setValue(double) const` |
 | `tabbar({...})` | `TabBar` | [탭을 직접 보관하는 tabbar](#탭을-직접-보관하는-tabbar)를 참고합니다 |
+| `pages(make)` | `Pages` | [탭 줄에 연결한 pages](#탭-줄에-연결한-pages)를 참고합니다 |
 
 | 항목 | 규칙 |
 |---|---|
@@ -158,7 +159,7 @@ void notepadWindow(Ui& ui) {
 | 함수 | 설명 |
 |---|---|
 | `.id(name)` | 위젯에 이름을 붙입니다. CSS에서는 `#name`으로 선택합니다. `.style("#name")`도 같은 id를 지정합니다. |
-| `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
+| `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `TabBar`, `Pages`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | 기본 이벤트에 콜백을 추가합니다. 값 위젯은 `onChange`, 그 밖의 위젯은 `onClick`입니다. |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | `"click"`, `"change"`, `"submit"`, `"open"`, `"close"` 중 지정한 이벤트에 콜백을 추가합니다 |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void(int)> callback)` | 탭 줄의 `"close"` 전용입니다. 콜백은 닫힌 탭이 있던 인덱스를 받습니다. 다른 이벤트이면 `idError()`에 한 줄이 남습니다. |
@@ -857,6 +858,7 @@ ui.on("tabs", "close", [](int index) { std::printf("%d\n", index); });
 | `int TabBar::size() const` | 탭 개수 |
 | `std::string TabBar::text(int) const`, `void TabBar::setText(int, std::string) const` | 탭 텍스트 |
 | `void TabBar::setDirty(int, bool) const` | 탭의 점을 표시하거나 숨깁니다 |
+| `TabBar TabBar::pages(const std::string& name) const` | 탭 줄을 그 id의 [pages](#탭-줄에-연결한-pages)와 연결합니다 |
 
 | 항목 | 규칙 |
 |---|---|
@@ -941,6 +943,41 @@ ui.add(
 |---|---|
 | Ctrl+Tab, Ctrl+Shift+Tab | 창에서 앞에 있는 `tabs`가 없으면 다음 또는 이전 페이지로 바꿉니다. 포커스가 페이지 안에 있었다면 포커스를 해제합니다. |
 | Tab | 표시 중인 페이지의 위젯 사이에서만 이동합니다 |
+
+#### 탭 줄에 연결한 pages
+
+```cpp
+ui.setTitleBar(
+    titleBar(
+        tabbar({"Untitled"}).pages("documents").id("tabs")
+    )
+);
+ui.add(pages([] { return textarea("Text"); }).id("documents"));
+auto tabs = ui.find<TabBar>("tabs");
+auto documents = ui.find<Pages>("documents");
+std::string text;
+if (readText("notes.txt", text)) {
+    tabs.add("notes.txt");
+    documents.current<TextArea>().setText(text);
+}
+```
+
+| 함수 | 설명 |
+|---|---|
+| `Pages pages(std::function<NodePtr()> make)` | 연결된 `tabbar`의 탭마다 페이지를 하나씩 둡니다. 각 페이지의 위젯은 `make`로 만듭니다. 연결된 `tabbar`가 없으면 페이지도 없습니다. |
+| `TabBar TabBar::pages(const std::string& name) const` | `tabbar({...})`를 같은 `Ui` 안에서 그 id를 가진 `pages`와 연결합니다 |
+| `T Pages::current<T>() const` | 선택된 탭에 대해 `make`가 반환한 위젯의 핸들을 반환합니다. `T`를 생략하면 `Widget`을 반환합니다. |
+| `T Pages::at<T>(int index) const` | 같은 동작을 그 인덱스의 탭에 대해 수행합니다 |
+| `int Pages::size() const` | 페이지 개수이며, 탭 개수와 같습니다 |
+
+| 항목 | 규칙 |
+|---|---|
+| 탭 추가 | `add`와 처음 탭은 `make`로 페이지를 만듭니다. `current`와 `at`은 그 페이지를 바로 반환합니다. |
+| 탭 제거 | 닫기 버튼과 `remove`는 현재 이벤트 처리가 끝난 뒤 그 탭의 페이지를 파괴합니다. 그 뒤 페이지 위젯의 핸들은 비게 됩니다. `"close"` 콜백 안에서 `current`와 `at`은 이미 남은 탭을 기준으로 동작합니다. |
+| 탭 선택 | 선택된 탭의 페이지를 표시합니다. 다른 페이지는 텍스트, 실행 취소 기록, 커서 위치, 스크롤 위치를 포함한 상태를 유지합니다. |
+| 창 | 창마다 페이지를 따로 가집니다 |
+| 순서 | `tabbar`와 `pages`는 어느 쪽을 먼저 추가해도 됩니다. 둘 다 `Ui`에 들어가면 연결됩니다. |
+| id 문제 | 찾을 수 없는 id, `pages`가 아닌 id, 페이지의 위젯과 맞지 않는 `T`를 `idError()`에 남깁니다. 이때 `current`와 `at`은 빈 핸들을 반환합니다. |
 
 ## 오버레이
 
