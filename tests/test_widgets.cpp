@@ -497,6 +497,75 @@ static void testOwnedTabBar() {
     app.run();
 }
 
+static void testLinkedPages() {
+    App app;
+    std::vector<Ui*> opened;
+    app.add(Component(
+        [] {
+            return titleBar(
+                tabbar({"Untitled"}).pages("documents").id("tabs"),
+                button("New").id("new-tab")
+            );
+        },
+        [](Ui& ui) {
+            auto tabs = ui.find<TabBar>("tabs");
+            ui.on("new-tab", [tabs] { tabs.add("Untitled"); });
+        }
+    ));
+    app.add(Component(
+        [] { return pages([] { return textarea(""); }).id("documents"); },
+        [&opened](Ui& ui) {
+            ui.find<Pages>("documents").current<TextArea>().setText("hello");
+            opened.push_back(&ui);
+        }
+    ));
+    Ui& first = app.open("pages-a", 600, 400);
+    CHECK(first.openNew() && opened.size() == 2);
+    Ui& second = *opened.back();
+    first.setFont(font, 16);
+    second.setFont(font, 16);
+    auto tabs = first.find<TabBar>("tabs");
+    auto documents = first.find<Pages>("documents");
+    CHECK(documents && documents.size() == 1 && documents.current<TextArea>().text() == "hello");
+    auto one = documents.at<TextArea>(0);
+    one.setText("first");
+    tabs.add("b.txt");
+    auto two = documents.current<TextArea>();
+    CHECK(documents.size() == 2 && two && two.text().empty());
+    two.setText("second");
+    CHECK(findText(first, "second") && !findText(first, "first"));
+    clickText(first, "Untitled");
+    CHECK(documents.current<TextArea>().text() == "first" && findText(first, "first") && !findText(first, "second"));
+    const TextCommand* body = findText(first, "first");
+    send(first, EventType::MouseDown, body->x + 40, body->y + 4);
+    send(first, EventType::MouseUp, body->x + 40, body->y + 4);
+    press(first, Key::End);
+    typeText(first, "!");
+    CHECK(one.text() == "first!");
+    clickText(first, "b.txt");
+    CHECK(findText(first, "second"));
+    clickText(first, "Untitled");
+    clickText(first, "first!");
+    press(first, Key::Z, true);
+    CHECK(one.text() == "first");
+    CHECK(second.find<Pages>("documents").size() == 1 && second.find<Pages>("documents").current<TextArea>().text() == "hello");
+    middleClickText(first, "Untitled");
+    CHECK(documents.size() == 1 && !one && documents.current<TextArea>().text() == "second" && findText(first, "second"));
+    tabs.remove(0);
+    CHECK(documents.size() == 0 && !documents.current<TextArea>() && two);
+    first.paint();
+    CHECK(!two);
+    tabs.add("c.txt");
+    CHECK(documents.size() == 1 && documents.current<TextArea>().text().empty());
+    CHECK(!documents.at<Input>(0) && first.idError().find("page 0 of 'documents' is a textarea, not a input") != std::string::npos);
+    first.add(tabbar({"x"}).pages("missing").id("lonely"));
+    first.add(tabbar({"y"}).pages("tabs").id("wrong"));
+    CHECK(first.idError().find("no widget has the id 'missing'") != std::string::npos);
+    CHECK(first.idError().find("'tabs' is a tabs, not a pages") != std::string::npos);
+    first.every(5, [&] { app.quit(); });
+    app.run();
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -513,6 +582,7 @@ int main() {
     testComponents();
     testAppSettings();
     testOwnedTabBar();
+    testLinkedPages();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

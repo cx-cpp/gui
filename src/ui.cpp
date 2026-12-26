@@ -1609,6 +1609,19 @@ public:
 
     bool hasPending() const { return !pending_.empty(); }
 
+    std::vector<NodePtr> takePages() {
+        std::vector<NodePtr> out;
+        for (std::size_t i = 1; i < children.size(); ++i) out.push_back(std::move(children[i]));
+        children.resize(1);
+        bar_->children.clear();
+        revealed_ = -1;
+        return out;
+    }
+
+    void putPages(std::vector<NodePtr> pages) {
+        for (NodePtr& page : pages) addPage(std::move(page));
+    }
+
     void runPending() {
         std::vector<int> list = std::move(pending_);
         pending_.clear();
@@ -6163,28 +6176,7 @@ bool Ui::syncTabs(bool run_pending) {
         Tabs& tabs = **it;
         auto inside = [&](const Node* node) { return node && node != &tabs && owns(tabs, node); };
         bool bar_focus = inside(focused_) && tabButtonOf(focused_);
-        if (inside(focused_)) {
-            if (focused_->takesText()) {
-                window_.clearComposition();
-                window_.stopTextInput();
-            }
-            focused_ = nullptr;
-        }
-        if (inside(hovered_)) hovered_ = nullptr;
-        if (inside(pressed_)) pressed_ = nullptr;
-        if (inside(popup_)) popup_ = nullptr;
-        if (inside(tip_)) {
-            tip_ = nullptr;
-            tip_open_ = false;
-        }
-        for (std::size_t i = dialogs_.size(); i-- > 0;)
-            if (inside(dialogs_[i])) {
-                dialogs_.erase(dialogs_.begin() + static_cast<std::ptrdiff_t>(i));
-                before_.erase(before_.begin() + static_cast<std::ptrdiff_t>(i));
-            }
-        for (Node*& back : before_)
-            if (inside(back)) back = nullptr;
-        all_dialogs_.erase(std::remove_if(all_dialogs_.begin(), all_dialogs_.end(), inside), all_dialogs_.end());
+        forgetInside(inside);
         tabs.rebuild();
         if (bar_focus && tabs.button(tabs.current())) {
             focused_ = tabs.button(tabs.current());
@@ -6193,7 +6185,33 @@ bool Ui::syncTabs(bool run_pending) {
         rebuilt = true;
         dirty_ = true;
     }
+    if (syncPages()) rebuilt = true;
     return rebuilt;
+}
+
+void Ui::forgetInside(const std::function<bool(const Node*)>& inside) {
+    if (inside(focused_)) {
+        if (focused_->takesText()) {
+            window_.clearComposition();
+            window_.stopTextInput();
+        }
+        focused_ = nullptr;
+    }
+    if (inside(hovered_)) hovered_ = nullptr;
+    if (inside(pressed_)) pressed_ = nullptr;
+    if (inside(popup_)) popup_ = nullptr;
+    if (inside(tip_)) {
+        tip_ = nullptr;
+        tip_open_ = false;
+    }
+    for (std::size_t i = dialogs_.size(); i-- > 0;)
+        if (inside(dialogs_[i])) {
+            dialogs_.erase(dialogs_.begin() + static_cast<std::ptrdiff_t>(i));
+            before_.erase(before_.begin() + static_cast<std::ptrdiff_t>(i));
+        }
+    for (Node*& back : before_)
+        if (inside(back)) back = nullptr;
+    all_dialogs_.erase(std::remove_if(all_dialogs_.begin(), all_dialogs_.end(), inside), all_dialogs_.end());
 }
 
 bool Ui::syncDialogs() {
@@ -7149,11 +7167,24 @@ struct detail::TabList {
     std::vector<std::shared_ptr<Entry>> entries;
     int index = 0;
     std::uintptr_t version = 1;
+    std::weak_ptr<TabList> self;
+    std::string pages_name;
+};
+
+struct detail::PageList {
+    std::function<NodePtr()> make;
+    int index = -1;
+    std::weak_ptr<TabList> tabs;
+    std::vector<const void*> order;
+    std::map<const void*, NodePtr> waiting;
+    std::map<const void*, Node*> nodes;
+    std::vector<std::string> problems;
 };
 
 TabBar tabbar(std::vector<std::string> tabs) {
     auto list = std::make_shared<TabList>();
     for (std::string& text : tabs) list->entries.push_back(std::make_shared<TabList::Entry>(TabList::Entry{std::move(text)}));
+    list->self = list;
     TabList* at = list.get();
     TabSource source;
     source.size = [at] { return at->entries.size(); };
@@ -7175,6 +7206,15 @@ TabBar tabbar(std::vector<std::string> tabs) {
     node->values.index = &at->index;
     node->values.tab_list = at;
     return TabBar(linkNew(std::move(node)));
+}
+
+Pages pages(std::function<NodePtr()> make) {
+    auto list = std::make_shared<PageList>();
+    list->make = std::move(make);
+    NodePtr node = makePages(list->index, std::vector<NodePtr>{});
+    node->values.page_list = list.get();
+    node->own = list;
+    return Pages(linkNew(std::move(node)));
 }
 
 Slider detail::ownedSlider(double min, double max, double value, bool integral, std::function<void()> on_change) {
@@ -7317,6 +7357,53 @@ void TabBar::setDirty(int index, bool dirty) const {
 
 bool TabBar::accepts(const Node& node) { return node.values.tab_list != nullptr; }
 
+TabBar TabBar::pages(const std::string& name) const {
+    if (TabList* list = tabList(node())) list->pages_name = name;
+    return TabBar(link_);
+}
+
+namespace {
+
+Node* pageFor(PageList& list, const void* key) {
+    auto found = list.nodes.find(key);
+    if (found != list.nodes.end()) return found->second;
+    NodePtr page = list.make ? list.make() : NodePtr{};
+    if (!page) page = makeColumn();
+    Node* raw = page.get();
+    list.waiting[key] = std::move(page);
+    list.nodes[key] = raw;
+    return raw;
+}
+
+}  // namespace
+
+Node* detail::pageAt(Node* pages, int index, const char* kind, bool (*accepts)(const Node&)) {
+    PageList* list = pages ? pages->values.page_list : nullptr;
+    std::shared_ptr<TabList> tabs = list ? list->tabs.lock() : nullptr;
+    if (!tabs || index < 0 || index >= static_cast<int>(tabs->entries.size())) return nullptr;
+    Node* page = pageFor(*list, tabs->entries[static_cast<std::size_t>(index)].get());
+    if (kind && accepts && !accepts(*page)) {
+        std::string problem = "page " + std::to_string(index) + " of '" + pages->id + "' is a " + page->type() + ", not a " + kind;
+        if (std::find(list->problems.begin(), list->problems.end(), problem) == list->problems.end()) list->problems.push_back(problem);
+        return nullptr;
+    }
+    return page;
+}
+
+int detail::pageIndex(Node* pages) {
+    PageList* list = pages ? pages->values.page_list : nullptr;
+    std::shared_ptr<TabList> tabs = list ? list->tabs.lock() : nullptr;
+    return tabs && !tabs->entries.empty() ? tabs->index : -1;
+}
+
+int detail::pageCount(Node* pages) {
+    PageList* list = pages ? pages->values.page_list : nullptr;
+    std::shared_ptr<TabList> tabs = list ? list->tabs.lock() : nullptr;
+    return tabs ? static_cast<int>(tabs->entries.size()) : 0;
+}
+
+bool Pages::accepts(const Node& node) { return node.values.page_list != nullptr; }
+
 namespace {
 
 void collectIds(Node& node, const std::string& name, std::vector<Node*>& out) {
@@ -7353,6 +7440,80 @@ Node* Ui::findId(const std::string& name, const char* kind, bool (*accepts)(cons
         return nullptr;
     }
     return found.front();
+}
+
+void Ui::linkPages() {
+    std::vector<Tabs*> all;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectAllTabs(**tree, all);
+    for (Tabs* tabs : all) {
+        TabList* list = tabs->values.tab_list;
+        if (!list || list->pages_name.empty()) continue;
+        std::vector<Node*> found;
+        for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+            if (*tree) collectIds(**tree, list->pages_name, found);
+        if (found.size() != 1 || !found.front()->values.page_list) continue;
+        PageList& pages = *found.front()->values.page_list;
+        if (pages.tabs.lock().get() != list) pages.tabs = list->self;
+    }
+}
+
+bool Ui::syncPages() {
+    linkPages();
+    std::vector<Tabs*> all;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectAllTabs(**tree, all);
+    bool changed = false;
+    for (Tabs* tabs : all) {
+        PageList* list = tabs->values.page_list;
+        if (!list) continue;
+        std::shared_ptr<TabList> source = list->tabs.lock();
+        if (!source) continue;
+        std::vector<const void*> wanted;
+        for (const auto& entry : source->entries) {
+            wanted.push_back(entry.get());
+            pageFor(*list, entry.get());
+        }
+        if (wanted != list->order) {
+            std::vector<Node*> doomed;
+            for (const void* key : list->order)
+                if (std::find(wanted.begin(), wanted.end(), key) == wanted.end()) doomed.push_back(list->nodes[key]);
+            if (!doomed.empty())
+                forgetInside([&doomed](const Node* node) {
+                    if (!node) return false;
+                    for (const Node* page : doomed)
+                        if (owns(*page, node)) return true;
+                    return false;
+                });
+            std::vector<NodePtr> old = tabs->takePages();
+            std::map<const void*, NodePtr> placed;
+            for (std::size_t i = 0; i < old.size() && i < list->order.size(); ++i) placed[list->order[i]] = std::move(old[i]);
+            std::vector<NodePtr> next;
+            for (const void* key : wanted) {
+                auto in_tree = placed.find(key);
+                if (in_tree != placed.end()) {
+                    next.push_back(std::move(in_tree->second));
+                    continue;
+                }
+                next.push_back(std::move(list->waiting[key]));
+                list->waiting.erase(key);
+            }
+            for (auto it = list->nodes.begin(); it != list->nodes.end();)
+                it = std::find(wanted.begin(), wanted.end(), it->first) == wanted.end() ? list->nodes.erase(it) : std::next(it);
+            for (auto it = list->waiting.begin(); it != list->waiting.end();)
+                it = std::find(wanted.begin(), wanted.end(), it->first) == wanted.end() ? list->waiting.erase(it) : std::next(it);
+            tabs->putPages(std::move(next));
+            list->order = std::move(wanted);
+            changed = true;
+        }
+        int shown = source->entries.empty() ? -1 : source->index;
+        if (list->index != shown) {
+            list->index = shown;
+            changed = true;
+        }
+    }
+    if (changed) dirty_ = true;
+    return changed;
 }
 
 void Ui::on(const std::string& name, std::function<void()> function) {
@@ -7405,7 +7566,21 @@ const std::string& Ui::idError() const {
         if (*tree) collectAllIds(**tree, count);
     for (const auto& [name, times] : count)
         if (times > 1) id_error_ += "the id '" + name + "' is used by " + std::to_string(times) + " widgets\n";
-    for (const std::string& problem : id_problems_)
+    std::vector<std::string> problems = id_problems_;
+    std::vector<Tabs*> all;
+    for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+        if (*tree) collectAllTabs(**tree, all);
+    for (Tabs* tabs : all) {
+        if (TabList* list = tabs->values.tab_list; list && !list->pages_name.empty()) {
+            std::vector<Node*> found;
+            for (const NodePtr* tree : {&root_, &title_, &bar_, &status_})
+                if (*tree) collectIds(**tree, list->pages_name, found);
+            if (found.empty()) problems.push_back("no widget has the id '" + list->pages_name + "'");
+            else if (found.size() == 1 && !found.front()->values.page_list) problems.push_back("'" + list->pages_name + "' is a " + found.front()->type() + ", not a pages");
+        }
+        if (PageList* list = tabs->values.page_list) problems.insert(problems.end(), list->problems.begin(), list->problems.end());
+    }
+    for (const std::string& problem : problems)
         if (id_error_.find(problem + "\n") == std::string::npos) id_error_ += problem + "\n";
     return id_error_;
 }
