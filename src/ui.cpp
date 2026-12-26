@@ -7287,6 +7287,24 @@ const std::string& Ui::idError() const {
     return id_error_;
 }
 
+Component::Component(std::function<NodePtr()> make, std::function<void(Ui&)> behave) : make_(std::move(make)), behave_(std::move(behave)) {}
+
+void Component::attach(Ui& ui) const {
+    if (make_)
+        if (NodePtr node = make_()) {
+            std::string_view kind = node->type();
+            if (kind == "menubar")
+                ui.setMenuBar(std::move(node));
+            else if (kind == "titlebar")
+                ui.setTitleBar(std::move(node));
+            else if (kind == "statusbar")
+                ui.setStatusBar(std::move(node));
+            else
+                ui.add(std::move(node));
+        }
+    if (behave_) behave_(ui);
+}
+
 bool Ui::openNew() {
     if (!app_) return false;
     Ui& other = app_->open(open_title_, open_width_, open_height_, open_options_, open_build_);

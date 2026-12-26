@@ -8,6 +8,7 @@
 - [프로그램 구조](#프로그램-구조)
 - [창 옵션](#창-옵션)
 - [여러 창](#여러-창)
+- [컴포넌트](#컴포넌트)
 - [창 닫기](#창-닫기)
 - [레이아웃](#레이아웃)
 - [글꼴과 이미지](#글꼴과-이미지)
@@ -284,6 +285,68 @@ int main() {
     app.run();
 }
 ```
+
+## 컴포넌트
+
+```cpp
+// include/menubar/menubar.hpp
+#pragma once
+#include <cx/gui/ui.hpp>
+
+cx::gui::Component menubar();
+```
+
+```cpp
+// src/menubar/menubar.cpp
+#include "menubar/menubar.hpp"
+
+using namespace cx::gui;
+
+Component menubar() {
+    return Component(
+        [] {
+            return menuBar(
+                menu(
+                    "File",
+                    item("New Window").id("new-window").shortcut("Ctrl+Shift+N"),
+                    item("Exit").id("exit")
+                )
+            );
+        },
+        [](Ui& ui) {
+            ui.on("new-window", [&ui] { ui.openNew(); });
+            ui.on("exit", [&ui] { ui.close(); });
+        }
+    );
+}
+```
+
+```cpp
+// src/main.cpp
+#include "menubar/menubar.hpp"
+
+int main() {
+    cx::gui::App app;
+    app.add(menubar());
+    app.run();
+}
+```
+
+컴포넌트는 메뉴 표시줄처럼 창을 이루는 한 부분과 그 동작을 묶은 것입니다. 파일 하나에 따로 정의할 수 있습니다.
+
+| 함수 | 설명 |
+|---|---|
+| `Component(std::function<NodePtr()> make, std::function<void(Ui&)> behave = nullptr)` | `make`는 그 부분의 위젯을 만듭니다. `behave`는 주로 [`ui.on`](widgets.ko.md#id)으로 동작을 붙입니다. |
+| `void App::add(const Component& component)` | 앱의 모든 창에 컴포넌트를 붙입니다. 나중에 여는 창에도 붙습니다. |
+| `void Component::attach(Ui& ui) const` | 창 하나에 컴포넌트를 붙입니다 |
+
+| 항목 | 규칙 |
+|---|---|
+| 위치 | `menuBar`는 메뉴 표시줄, `titleBar`는 제목 표시줄, `statusbar`는 상태 표시줄에 들어가고, 그 밖의 위젯은 창 내용에 추가됩니다 |
+| 순서 | 창마다 `make`를 실행하고 위젯을 배치한 뒤 `behave`를 실행합니다. 컴포넌트는 `add`한 순서대로, `App::open`의 만드는 함수보다 먼저 붙습니다. |
+| 창 | `parent`로 연 창에는 컴포넌트를 붙이지 않습니다 |
+| 기본 창 | 연 창이 없으면 `App::run()`이 창을 하나 엽니다. 제목은 확장자를 뺀 프로그램 파일 이름이고, 크기는 960 × 640입니다. 바꾸려면 `run()` 전에 `app.open(title, width, height)`를 호출합니다. |
+| 수명 | 컴포넌트는 복사됩니다. `make`와 `behave`가 캡처한 변수는 창을 여는 동안 유지되어야 합니다. |
 
 ## 창 닫기
 

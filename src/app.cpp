@@ -2,9 +2,20 @@
 
 #include <SDL3/SDL.h>
 
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <filesystem>
 
 #include "cx/gui/ui.hpp"
 #include "style.hpp"
@@ -16,6 +27,24 @@ namespace {
 constexpr int kCascade = 32;
 
 double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
+
+constexpr int kDefaultWidth = 960;
+constexpr int kDefaultHeight = 640;
+
+std::string programName() {
+#ifdef _WIN32
+    wchar_t path[1024];
+    DWORD size = GetModuleFileNameW(nullptr, path, 1024);
+    if (size == 0 || size >= 1024) return {};
+    std::filesystem::path exe(std::wstring(path, size));
+#else
+    std::error_code error;
+    std::filesystem::path exe = std::filesystem::read_symlink("/proc/self/exe", error);
+    if (error) return {};
+#endif
+    std::u8string name = exe.stem().u8string();
+    return std::string(name.begin(), name.end());
+}
 
 }  // namespace
 
@@ -78,7 +107,12 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
         entry->ui->close_told_ = true;
     }
     Ui& ui = *entry->ui;
+    bool owned = entry->parent != nullptr;
     entries_.push_back(std::move(entry));
+    if (!ui.closed_ && !owned) {
+        std::vector<std::shared_ptr<const Component>> parts = components_;
+        for (const auto& part : parts) part->attach(ui);
+    }
     return ui;
 }
 
@@ -89,6 +123,15 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
     ui.open_build_ = build;
     if (build) build(ui);
     return ui;
+}
+
+void App::add(const Component& component) {
+    auto part = std::make_shared<const Component>(component);
+    components_.push_back(part);
+    std::vector<Ui*> open;
+    for (const auto& entry : entries_)
+        if (!entry->ui->closed_ && !entry->parent) open.push_back(entry->ui.get());
+    for (Ui* ui : open) part->attach(*ui);
 }
 
 void App::quit() { quit_ = true; }
@@ -164,6 +207,7 @@ void App::sweep() {
 
 void App::run() {
     if (running_) return;
+    if (entries_.empty()) open(programName(), kDefaultWidth, kDefaultHeight);
     running_ = true;
     bool waiting = false;
     Window::watchLive([this, &waiting](unsigned window) {

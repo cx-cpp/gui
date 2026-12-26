@@ -300,6 +300,63 @@ static void testOpenNew() {
     CHECK(!alone.openNew());
 }
 
+static Component testMenubar(std::vector<std::string>& ran) {
+    return Component(
+        [] {
+            return menuBar(
+                menu("File",
+                     item("New Window").id("new-window"),
+                     item("Close").id("close"))
+            );
+        },
+        [&ran](Ui& ui) {
+            ran.push_back("behave");
+            ui.on("new-window", [&ui] { ui.openNew(); });
+            ui.on("close", [&ui] { ui.close(); });
+        }
+    );
+}
+
+static void testComponents() {
+    std::vector<std::string> ran;
+    {
+        App app;
+        Ui& first = app.open("parts-a", 300, 200);
+        app.add(testMenubar(ran));
+        app.add(Component([] { return statusbar("Ready"); }));
+        app.add(Component([] { return label("Body").id("body"); }));
+        CHECK(ran.size() == 1);
+        CHECK(first.find("new-window") && first.find("body"));
+        CHECK(first.openNew());
+        CHECK(ran.size() == 2 && app.windows() == 2);
+        Ui& child = app.open("parts-child", 200, 100, {.parent = &first});
+        CHECK(ran.size() == 2 && !child.find("new-window"));
+        first.every(5, [&] { app.quit(); });
+        app.run();
+    }
+    {
+        App app;
+        int built = 0;
+        app.add(Component(
+            [] { return menuBar(menu("File", item("Close").id("close"))); },
+            [&built](Ui& ui) {
+                ++built;
+                int count = 0;
+                SDL_Window** windows = SDL_GetWindows(&count);
+                CHECK(count == 1 && std::string(SDL_GetWindowTitle(windows[0])) == "cx_gui_test_widgets");
+                int w = 0, h = 0;
+                SDL_GetWindowSize(windows[0], &w, &h);
+                CHECK(w == 960 && h == 640);
+                SDL_free(windows);
+                ui.every(5, [&ui] { ui.close(); });
+            }
+        ));
+        CHECK(app.windows() == 0);
+        app.run();
+        CHECK(built == 1 && app.windows() == 0);
+    }
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -313,6 +370,7 @@ int main() {
     testAppOpenBuild();
     testItemsOn();
     testOpenNew();
+    testComponents();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

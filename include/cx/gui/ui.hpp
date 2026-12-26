@@ -236,6 +236,16 @@ public:
     static bool accepts(const detail::Node& node);
 };
 
+class Component {
+public:
+    Component(std::function<NodePtr()> make, std::function<void(Ui&)> behave = nullptr);
+    void attach(Ui& ui) const;
+
+private:
+    std::function<NodePtr()> make_;
+    std::function<void(Ui&)> behave_;
+};
+
 namespace detail {
 template <class T>
 inline constexpr bool is_widget = std::is_same_v<std::remove_cvref_t<T>, NodePtr> || std::is_base_of_v<Widget, std::remove_cvref_t<T>>;

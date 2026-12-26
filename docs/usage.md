@@ -8,6 +8,7 @@ This guide covers adding the library to a project and the structure of a program
 - [Program structure](#program-structure)
 - [Window options](#window-options)
 - [Multiple windows](#multiple-windows)
+- [Components](#components)
 - [Closing a window](#closing-a-window)
 - [Layout](#layout)
 - [Fonts and images](#fonts-and-images)
@@ -284,6 +285,68 @@ int main() {
     app.run();
 }
 ```
+
+## Components
+
+```cpp
+// include/menubar/menubar.hpp
+#pragma once
+#include <cx/gui/ui.hpp>
+
+cx::gui::Component menubar();
+```
+
+```cpp
+// src/menubar/menubar.cpp
+#include "menubar/menubar.hpp"
+
+using namespace cx::gui;
+
+Component menubar() {
+    return Component(
+        [] {
+            return menuBar(
+                menu(
+                    "File",
+                    item("New Window").id("new-window").shortcut("Ctrl+Shift+N"),
+                    item("Exit").id("exit")
+                )
+            );
+        },
+        [](Ui& ui) {
+            ui.on("new-window", [&ui] { ui.openNew(); });
+            ui.on("exit", [&ui] { ui.close(); });
+        }
+    );
+}
+```
+
+```cpp
+// src/main.cpp
+#include "menubar/menubar.hpp"
+
+int main() {
+    cx::gui::App app;
+    app.add(menubar());
+    app.run();
+}
+```
+
+A component is one part of a window, such as the menu bar, with its own behavior. It can be defined in its own file.
+
+| Function | Description |
+|---|---|
+| `Component(std::function<NodePtr()> make, std::function<void(Ui&)> behave = nullptr)` | `make` creates the widgets of the part. `behave` attaches its behavior, usually with [`ui.on`](widgets.md#ids). |
+| `void App::add(const Component& component)` | Attaches the component to every window of the app, including windows opened later |
+| `void Component::attach(Ui& ui) const` | Attaches the component to one window |
+
+| Item | Rule |
+|---|---|
+| Place | A `menuBar` goes to the menu bar, a `titleBar` to the title bar, a `statusbar` to the status bar, and any other widget is added to the window content |
+| Order | For each window, `make` runs, the widgets are placed, then `behave` runs. Components are attached in the order of `add`, before the build function of `App::open`. |
+| Windows | Windows opened with `parent` get no components |
+| Default window | `App::run()` opens one window when none has been opened. Its title is the file name of the program without the extension, and its size is 960 × 640. To set them, call `app.open(title, width, height)` before `run()`. |
+| Lifetime | The component is copied. Variables captured by `make` and `behave` must stay alive while windows are opened. |
 
 ## Closing a window
 
