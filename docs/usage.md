@@ -222,6 +222,9 @@ int main() {
 | `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | Opens a window, calls `build(ui)` with its `Ui`, and returns the `Ui`. `build` is `std::function<void(Ui&)>`. |
 | `App& Ui::app() const` | The `App` that opened the window. Throws `std::logic_error` for a `Ui` that `App::open` did not create. |
 | `bool Ui::openNew()` | Opens another window with the title, size, options and build function that `App::open` used for this window. A window opened without a build function opens an empty window. Returns `false` and does nothing for a `Ui` that `App::open` did not create. |
+| `App()`, `App(std::string title, int width, int height)` | Creates the app. The title and size are used for the window that `run()` opens when none is open. |
+| `bool App::loadStyle(const std::string& path)`, `bool App::watchStyle(const std::string& path)` | Applies one [style](style.md#loading-a-style) to every window of the app, including windows opened later. Returns `false` when a window has a style error. Before any window is open, returns `true`. |
+| `const std::string& App::styleError() const` | Style errors of the first open window, one per line |
 | `void App::run()` | Processes the events of every window. Returns when the last window closes or `quit()` is called. |
 | `void App::quit()` | Closes every window |
 | `std::size_t App::windows() const` | Number of open windows |
@@ -326,9 +329,10 @@ Component menubar() {
 #include "menubar/menubar.hpp"
 
 int main() {
-    cx::gui::App app;
-    app.add(menubar());
-    app.run();
+    cx::gui::App notepad("Notepad", 1280, 720);
+    notepad.watchStyle("style/style.css");
+    notepad.add(menubar());
+    notepad.run();
 }
 ```
 
@@ -345,7 +349,7 @@ A component is one part of a window, such as the menu bar, with its own behavior
 | Place | A `menuBar` goes to the menu bar, a `titleBar` to the title bar, a `statusbar` to the status bar, and any other widget is added to the window content |
 | Order | For each window, `make` runs, the widgets are placed, then `behave` runs. Components are attached in the order of `add`, before the build function of `App::open`. |
 | Windows | Windows opened with `parent` get no components |
-| Default window | `App::run()` opens one window when none has been opened. Its title is the file name of the program without the extension, and its size is 960 × 640. To set them, call `app.open(title, width, height)` before `run()`. |
+| Default window | `App::run()` opens one window when none has been opened, with the title and size given to the `App` constructor. `App()` uses the file name of the program without the extension and 960 × 640. |
 | Lifetime | The component is copied. Variables captured by `make` and `behave` must stay alive while windows are opened. |
 
 ## Closing a window

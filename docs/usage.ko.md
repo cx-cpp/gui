@@ -222,6 +222,9 @@ int main() {
 | `Ui& App::open(title, width, height, build)`, `Ui& App::open(title, width, height, options, build)` | 창을 열고 그 창의 `Ui`로 `build(ui)`를 호출한 뒤 `Ui`를 반환합니다. `build`는 `std::function<void(Ui&)>`입니다. |
 | `App& Ui::app() const` | 이 창을 연 `App`입니다. `App::open`으로 만들지 않은 `Ui`에서는 `std::logic_error`를 던집니다. |
 | `bool Ui::openNew()` | `App::open`이 이 창을 열 때 쓴 제목, 크기, 옵션, 만드는 함수로 창을 하나 더 엽니다. 만드는 함수 없이 연 창이면 빈 창을 엽니다. `App::open`으로 만들지 않은 `Ui`에서는 아무것도 하지 않고 `false`를 반환합니다. |
+| `App()`, `App(std::string title, int width, int height)` | 앱을 만듭니다. 제목과 크기는 연 창이 없을 때 `run()`이 여는 창에 쓰입니다. |
+| `bool App::loadStyle(const std::string& path)`, `bool App::watchStyle(const std::string& path)` | 나중에 여는 창을 포함한 앱의 모든 창에 같은 [스타일](style.ko.md#스타일-불러오기)을 적용합니다. 스타일 오류가 있는 창이 있으면 `false`를 반환합니다. 연 창이 없으면 `true`를 반환합니다. |
+| `const std::string& App::styleError() const` | 처음 열린 창의 스타일 오류를 한 줄에 하나씩 반환합니다 |
 | `void App::run()` | 모든 창의 이벤트를 처리합니다. 마지막 창이 닫히거나 `quit()`이 호출되면 반환됩니다. |
 | `void App::quit()` | 모든 창을 닫습니다 |
 | `std::size_t App::windows() const` | 열려 있는 창의 수를 반환합니다 |
@@ -326,9 +329,10 @@ Component menubar() {
 #include "menubar/menubar.hpp"
 
 int main() {
-    cx::gui::App app;
-    app.add(menubar());
-    app.run();
+    cx::gui::App notepad("Notepad", 1280, 720);
+    notepad.watchStyle("style/style.css");
+    notepad.add(menubar());
+    notepad.run();
 }
 ```
 
@@ -345,7 +349,7 @@ int main() {
 | 위치 | `menuBar`는 메뉴 표시줄, `titleBar`는 제목 표시줄, `statusbar`는 상태 표시줄에 들어가고, 그 밖의 위젯은 창 내용에 추가됩니다 |
 | 순서 | 창마다 `make`를 실행하고 위젯을 배치한 뒤 `behave`를 실행합니다. 컴포넌트는 `add`한 순서대로, `App::open`의 만드는 함수보다 먼저 붙습니다. |
 | 창 | `parent`로 연 창에는 컴포넌트를 붙이지 않습니다 |
-| 기본 창 | 연 창이 없으면 `App::run()`이 창을 하나 엽니다. 제목은 확장자를 뺀 프로그램 파일 이름이고, 크기는 960 × 640입니다. 바꾸려면 `run()` 전에 `app.open(title, width, height)`를 호출합니다. |
+| 기본 창 | 연 창이 없으면 `App::run()`이 `App` 생성자에 준 제목과 크기로 창을 하나 엽니다. `App()`은 확장자를 뺀 프로그램 파일 이름과 960 × 640을 사용합니다. |
 | 수명 | 컴포넌트는 복사됩니다. `make`와 `behave`가 캡처한 변수는 창을 여는 동안 유지되어야 합니다. |
 
 ## 창 닫기
