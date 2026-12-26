@@ -88,6 +88,7 @@ public:
     NodePtr&& onChange(std::function<void()> callback) &&;
     NodePtr&& onSubmit(std::function<void()> callback) &&;
     NodePtr&& onOpen(std::function<void()> callback) &&;
+    NodePtr&& onDrop(std::function<void(const std::vector<std::string>&)> callback) &&;
     NodePtr&& shortcut(const std::string& keys) &&;
     NodePtr&& minSize(float first, float second) &&;
     NodePtr&& collapsible(Pane pane) &&;
@@ -114,6 +115,7 @@ public:
     const bool* enabled_flag = nullptr;
     bool fixed_enabled = true;
     std::function<bool()> enabled_when;
+    std::function<void(const std::vector<std::string>&)> on_drop;
     bool shown_enabled = true;
     std::vector<NodePtr> children;
     std::vector<Node*> parts;
@@ -778,6 +780,10 @@ public:
     void post(std::function<void()> function);
     Poster poster() const;
     void inspect(bool on);
+    void onDrop(std::function<void(const std::vector<std::string>&)> function);
+    std::string clipboard() const;
+    void setClipboard(const std::string& text);
+    void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done = nullptr);
     const detail::DrawList& drawList() const;
     bool animating() const;
     detail::Cursor cursor() const;
@@ -788,6 +794,7 @@ private:
     friend class Window;
     friend struct FrameProbe;
     struct Fonts;
+    struct Ask;
     struct Timer {
         double interval = 0;
         double next = 0;
@@ -799,7 +806,9 @@ private:
     double waitTime() const;
     void tick();
     void tellClosed();
-    bool requestClose();
+    bool requestClose(bool user = false);
+    void finishAsks();
+    void drop(const Event& e);
     void runPosts();
     void paintInspector();
     std::vector<const detail::Node*> pathAt(float x, float y);
@@ -854,6 +863,8 @@ private:
     std::function<void()> on_close_;
     std::function<bool()> on_close_request_;
     bool asking_close_ = false;
+    std::vector<std::unique_ptr<Ask>> asks_;
+    std::function<void(const std::vector<std::string>&)> on_drop_;
     Poster mail_;
     bool inspect_ = false;
     bool inspect_key_ = false;

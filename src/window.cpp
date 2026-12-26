@@ -16,6 +16,7 @@
 #endif
 
 #include <algorithm>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -133,8 +134,18 @@ SDL_WindowID windowOf(const SDL_Event& s) {
         case SDL_EVENT_KEY_UP: return s.key.windowID;
         case SDL_EVENT_TEXT_INPUT: return s.text.windowID;
         case SDL_EVENT_TEXT_EDITING: return s.edit.windowID;
+        case SDL_EVENT_DROP_BEGIN:
+        case SDL_EVENT_DROP_FILE:
+        case SDL_EVENT_DROP_TEXT:
+        case SDL_EVENT_DROP_POSITION:
+        case SDL_EVENT_DROP_COMPLETE: return s.drop.windowID;
         default: return 0;
     }
+}
+
+std::map<SDL_WindowID, std::vector<std::string>>& dropped() {
+    static std::map<SDL_WindowID, std::vector<std::string>> files;
+    return files;
 }
 
 bool convert(const SDL_Event& s, Event& e) {
@@ -211,6 +222,23 @@ bool convert(const SDL_Event& s, Event& e) {
             e.type = EventType::Compose;
             e.text = s.edit.text ? s.edit.text : "";
             return true;
+        case SDL_EVENT_DROP_BEGIN:
+            dropped()[s.drop.windowID].clear();
+            return false;
+        case SDL_EVENT_DROP_FILE:
+            if (s.drop.data) dropped()[s.drop.windowID].emplace_back(s.drop.data);
+            return false;
+        case SDL_EVENT_DROP_COMPLETE: {
+            auto found = dropped().find(s.drop.windowID);
+            if (found == dropped().end()) return false;
+            e.files = std::move(found->second);
+            dropped().erase(found);
+            if (e.files.empty()) return false;
+            e.type = EventType::Drop;
+            e.x = s.drop.x;
+            e.y = s.drop.y;
+            return true;
+        }
         default:
             return false;
     }

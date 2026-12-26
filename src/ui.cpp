@@ -5358,6 +5358,11 @@ NodePtr&& NodePtr::onSubmit(std::function<void()> callback) && {
     return std::move(*this);
 }
 
+NodePtr&& NodePtr::onDrop(std::function<void(const std::vector<std::string>&)> callback) && {
+    if (*this) (*this)->on_drop = std::move(callback);
+    return std::move(*this);
+}
+
 NodePtr&& NodePtr::onOpen(std::function<void()> callback) && {
     if (*this) (*this)->addOnOpen(std::move(callback));
     return std::move(*this);
@@ -5534,6 +5539,15 @@ Poster::operator bool() const {
     std::lock_guard<std::mutex> lock(box_->mutex);
     return box_->alive;
 }
+
+struct Ui::Ask {
+    bool open = true;
+    bool finished = false;
+    int picked = -1;
+    int cancel = 0;
+    Node* node = nullptr;
+    std::function<void(int)> done;
+};
 
 struct Ui::Fonts {
     Font regular;
@@ -6308,7 +6322,7 @@ void Ui::handle(const Event& e) {
     Node* focus_before = focused_;
     switch (e.type) {
         case EventType::Close:
-            requestClose();
+            requestClose(true);
             break;
         case EventType::Resize:
         case EventType::Expose:
@@ -6400,11 +6414,18 @@ void Ui::handle(const Event& e) {
         case EventType::Compose:
             if (focused_ && !popupOpen()) focused_->compose(e.text);
             break;
+        case EventType::Drop:
+            drop(e);
+            break;
         default:
             break;
     }
     if (e.type == EventType::KeyDown && focused_ != focus_before) aimTip(focused_ ? wrapperOwning(*root_, focused_, true) : nullptr);
     if (syncTabs(true)) layout();
+    if (!asks_.empty()) {
+        layout();
+        finishAsks();
+    }
     if (pointer || e.type == EventType::MouseLeave) updateCursor();
 }
 
@@ -6624,9 +6645,12 @@ void Ui::onClose(std::function<void()> function) { on_close_ = std::move(functio
 
 void Ui::onCloseRequest(std::function<bool()> function) { on_close_request_ = std::move(function); }
 
-bool Ui::requestClose() {
+bool Ui::requestClose(bool user) {
     if (closed_) return true;
     if (asking_close_) return false;
+    if (user)
+        for (const auto& a : asks_)
+            if (!a->finished) return false;
     if (on_close_request_) {
         asking_close_ = true;
         std::function<bool()> function = on_close_request_;
@@ -6639,6 +6663,94 @@ bool Ui::requestClose() {
     }
     closed_ = true;
     return true;
+}
+
+void Ui::ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done) {
+    if (buttons.empty()) buttons.push_back("OK");
+    auto a = std::make_unique<Ask>();
+    Ask* ask = a.get();
+    ask->cancel = static_cast<int>(buttons.size()) - 1;
+    ask->done = std::move(done);
+    NodePtr row = makeRow();
+    row->names.push_back("buttons");
+    for (std::size_t i = 0; i < buttons.size(); ++i) {
+        NodePtr b = makeButton({[text = buttons[i]] { return text; }}, [ask, i] {
+            ask->picked = static_cast<int>(i);
+            ask->open = false;
+        });
+        if (i == 0) b->names.push_back("default");
+        addChild(*row, std::move(b));
+    }
+    NodePtr message = makeLabel({[text = std::move(text)] { return text; }});
+    message->names.push_back("message");
+    NodePtr body = makeColumn();
+    addChild(*body, std::move(message));
+    addChild(*body, std::move(row));
+    NodePtr box = makeDialog(ask->open, {}, std::move(body), [ask] { ask->finished = true; });
+    box->names.push_back("ask");
+    ask->node = box.get();
+    addChild(*root_->children.front(), std::move(box));
+    asks_.push_back(std::move(a));
+    layout();
+    dirty_ = true;
+}
+
+void Ui::onDrop(std::function<void(const std::vector<std::string>&)> function) { on_drop_ = std::move(function); }
+
+std::string Ui::clipboard() const { return window_.clipboard(); }
+
+void Ui::setClipboard(const std::string& text) { window_.setClipboard(text); }
+
+void Ui::drop(const Event& e) {
+    std::vector<const Node*> path;
+    if (!dialogs_.empty()) {
+        for (const NodePtr& child : dialogs_.back()->children)
+            if (path.empty()) findPath(*child, e.x, e.y, path);
+    } else if (title_ && !title_->layout.hidden && title_->rect.contains(e.x, e.y))
+        findPath(*title_, e.x, e.y, path);
+    else if (bar_ && bar_->rect.contains(e.x, e.y))
+        findPath(*bar_, e.x, e.y, path);
+    else if (status_ && !status_->layout.hidden && status_->rect.contains(e.x, e.y))
+        findPath(*status_, e.x, e.y, path);
+    else
+        findPath(*root_, e.x, e.y, path);
+    std::function<void(const std::vector<std::string>&)> target;
+    for (auto it = path.rbegin(); it != path.rend() && !target; ++it)
+        if ((*it)->on_drop && !(*it)->disabled) target = (*it)->on_drop;
+    if (!target && dialogs_.empty()) target = on_drop_;
+    if (!target) return;
+    target(e.files);
+    dirty_ = true;
+}
+
+void Ui::finishAsks() {
+    for (std::size_t i = 0; i < asks_.size();) {
+        if (!asks_[i]->finished) {
+            ++i;
+            continue;
+        }
+        std::unique_ptr<Ask> a = std::move(asks_[i]);
+        asks_.erase(asks_.begin() + static_cast<std::ptrdiff_t>(i));
+        Node& content = *root_->children.front();
+        if (hovered_ && owns(*a->node, hovered_)) setHover(nullptr);
+        if (pressed_ && owns(*a->node, pressed_)) pressed_ = nullptr;
+        if (focused_ && owns(*a->node, focused_)) setFocus(nullptr);
+        if (tip_ && owns(*a->node, tip_)) {
+            tip_ = nullptr;
+            tip_open_ = false;
+        }
+        if (popup_ && owns(*a->node, popup_)) popup_ = nullptr;
+        for (auto it = content.children.begin(); it != content.children.end(); ++it)
+            if (it->get() == a->node) {
+                content.children.erase(it);
+                break;
+            }
+        all_dialogs_.erase(std::remove(all_dialogs_.begin(), all_dialogs_.end(), a->node), all_dialogs_.end());
+        layout();
+        dirty_ = true;
+        if (a->done) a->done(a->picked >= 0 ? a->picked : a->cancel);
+        i = 0;
+    }
 }
 
 void Ui::post(std::function<void()> function) { mail_(std::move(function)); }
@@ -6737,6 +6849,10 @@ void Ui::tick() {
     runPosts();
     if (closed_) return;
     runTimers();
+    if (!asks_.empty()) {
+        layout();
+        finishAsks();
+    }
     if (closed_) return;
     if (syncTabs(false)) layout();
     checkStyle();

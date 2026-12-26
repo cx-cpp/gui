@@ -29,6 +29,7 @@ private:
     std::vector<std::unique_ptr<Entry>> entries_;
     std::string error_;
     bool quit_ = false;
+    bool system_quit_ = false;
     bool running_ = false;
 };
 

@@ -211,6 +211,173 @@ static void testInspector() {
     CHECK(!textStarts(ui, "window > column"));
 }
 
+static const TextCommand* findText(Ui& ui, const std::string& s) {
+    ui.paint();
+    for (const TextCommand& t : ui.drawList().texts())
+        if (t.text == s) return &t;
+    return nullptr;
+}
+
+static void clickText(Ui& ui, const std::string& s) {
+    const TextCommand* t = findText(ui, s);
+    CHECK(t);
+    if (!t) return;
+    float x = t->x + 2;
+    float y = t->y + 4;
+    send(ui, EventType::MouseDown, x, y);
+    send(ui, EventType::MouseUp, x, y);
+}
+
+static void testAsk() {
+    Window window("ask", 500, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    int behind = 0;
+    ui.add(column(button("Behind", [&] { ++behind; })));
+    ui.paint();
+    std::vector<int> picks;
+    ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int i) { picks.push_back(i); });
+    CHECK(hasText(ui, "Save changes?") && hasText(ui, "Don't save"));
+    const TextCommand* save = findText(ui, "Save");
+    const TextCommand* cancel = findText(ui, "Cancel");
+    CHECK(save && cancel && save->x < cancel->x);
+    send(ui, EventType::Close);
+    CHECK(!ui.closed());
+    clickText(ui, "Don't save");
+    CHECK((picks == std::vector<int>{1}));
+    CHECK(!hasText(ui, "Save changes?"));
+    ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int i) { picks.push_back(i); });
+    key(ui, Key::Escape);
+    CHECK((picks == std::vector<int>{1, 2}));
+    ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int i) { picks.push_back(i); });
+    key(ui, Key::Enter);
+    CHECK((picks == std::vector<int>{1, 2, 0}));
+    ui.ask("Again?", {"Yes", "No"}, [&](int i) {
+        picks.push_back(i);
+        if (i == 0) ui.ask("Really?", {"OK"}, [&](int j) { picks.push_back(10 + j); });
+    });
+    key(ui, Key::Enter);
+    CHECK(hasText(ui, "Really?") && !hasText(ui, "Again?"));
+    key(ui, Key::Enter);
+    CHECK((picks == std::vector<int>{1, 2, 0, 0, 10}));
+    ui.ask("Plain", {});
+    CHECK(hasText(ui, "OK"));
+    key(ui, Key::Enter);
+    CHECK(!hasText(ui, "Plain"));
+    clickText(ui, "Behind");
+    CHECK(behind == 1);
+}
+
+static void testAskOnCloseRequest() {
+    Window window("ask-close", 500, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    bool changed = true;
+    int asked = 0;
+    ui.onCloseRequest([&] {
+        if (!changed) return true;
+        ++asked;
+        ui.ask("Save changes?", {"Save", "Don't save", "Cancel"}, [&](int picked) {
+            if (picked == 2) return;
+            changed = false;
+            ui.close();
+        });
+        return false;
+    });
+    ui.paint();
+    send(ui, EventType::Close);
+    send(ui, EventType::Close);
+    CHECK(asked == 1 && !ui.closed());
+    key(ui, Key::Escape);
+    CHECK(!ui.closed());
+    send(ui, EventType::Close);
+    CHECK(asked == 2);
+    clickText(ui, "Don't save");
+    CHECK(ui.closed());
+}
+
+static void pushDrop(SDL_WindowID id, const std::vector<std::string>& files, float x, float y) {
+    SDL_Event begin{};
+    begin.type = SDL_EVENT_DROP_BEGIN;
+    begin.drop.windowID = id;
+    SDL_PushEvent(&begin);
+    for (const std::string& file : files) {
+        SDL_Event e{};
+        e.type = SDL_EVENT_DROP_FILE;
+        e.drop.windowID = id;
+        e.drop.x = x;
+        e.drop.y = y;
+        e.drop.data = file.c_str();
+        SDL_PushEvent(&e);
+    }
+    SDL_Event done{};
+    done.type = SDL_EVENT_DROP_COMPLETE;
+    done.drop.windowID = id;
+    done.drop.x = x;
+    done.drop.y = y;
+    SDL_PushEvent(&done);
+}
+
+static SDL_WindowID windowId(const char* title) {
+    int count = 0;
+    SDL_Window** windows = SDL_GetWindows(&count);
+    SDL_WindowID id = 0;
+    for (int i = 0; windows && i < count; ++i)
+        if (std::strcmp(SDL_GetWindowTitle(windows[i]), title) == 0) id = SDL_GetWindowID(windows[i]);
+    SDL_free(windows);
+    return id;
+}
+
+static void pump(Window& window, Ui& ui) {
+    Event e;
+    while (window.pollEvent(e)) ui.handle(e);
+}
+
+static void testDrop() {
+    Window window("drop-files", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    std::vector<std::string> on_window;
+    std::vector<std::string> on_button;
+    bool off = false;
+    ui.onDrop([&](const std::vector<std::string>& files) { on_window = files; });
+    ui.add(column(button("Drop here", [] {}).onDrop([&](const std::vector<std::string>& files) { on_button = files; }), button("Off").enabled(off).onDrop([&](const std::vector<std::string>& files) { on_button = {"off"}; on_button.insert(on_button.end(), files.begin(), files.end()); })));
+    CHECK(ui.setStyle("window{padding:0} column{gap:0}"));
+    ui.paint();
+    pump(window, ui);
+    SDL_WindowID id = windowId("drop-files");
+    std::vector<std::string> two{"C:/문서/a.txt", "C:/문서/b.txt"};
+    std::vector<std::string> one{"c.png"};
+    std::vector<std::string> other{"d.txt"};
+    pushDrop(id, two, 10, 10);
+    pump(window, ui);
+    CHECK((on_button == std::vector<std::string>{"C:/문서/a.txt", "C:/문서/b.txt"}));
+    CHECK(on_window.empty());
+    pushDrop(id, one, 300, 250);
+    pump(window, ui);
+    CHECK((on_window == std::vector<std::string>{"c.png"}));
+    on_window.clear();
+    on_button.clear();
+    const TextCommand* t = findText(ui, "Off");
+    CHECK(t);
+    if (t) {
+        pushDrop(id, other, t->x + 2, t->y + 4);
+        pump(window, ui);
+    }
+    CHECK(on_button.empty() && (on_window == std::vector<std::string>{"d.txt"}));
+}
+
+static void testClipboard() {
+    Window window("clip", 200, 100);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setClipboard("C:/경로/파일.txt");
+    CHECK(ui.clipboard() == "C:/경로/파일.txt");
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -223,6 +390,10 @@ int main() {
     testPosterOutlivesWindow();
     testPostDroppedAfterClose();
     testInspector();
+    testAsk();
+    testAskOnCloseRequest();
+    testDrop();
+    testClipboard();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

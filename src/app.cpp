@@ -114,14 +114,16 @@ void App::sweep() {
     for (bool again = true; again;) {
         again = false;
         bool quitting = quit_;
+        bool user = system_quit_;
         quit_ = false;
+        system_quit_ = false;
         for (std::size_t i = 0, count = entries_.size(); i < count; ++i) {
             Entry& entry = *entries_[i];
             if (entry.ui->closed_) continue;
             if (entry.parent && entry.parent->ui->closed_)
                 entry.ui->closed_ = true;
             else if (quitting)
-                entry.ui->requestClose();
+                entry.ui->requestClose(user);
         }
         for (std::size_t i = entries_.size(); i-- > 0;) {
             Entry& entry = *entries_[i];
@@ -187,6 +189,7 @@ void App::run() {
         for (; got; got = Window::waitAny(routed, 0)) {
             if (routed.quit) {
                 quit_ = true;
+                system_quit_ = true;
                 continue;
             }
             Entry* entry = find(routed.window);
