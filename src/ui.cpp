@@ -2324,10 +2324,26 @@ public:
 
     void rebuild() {
         children.clear();
-        for (const std::string& text : list_)
-            children.push_back(std::make_unique<Item>(nullptr, text, std::string(), [run = on_click_, text] {
+        for (const std::string& text : list_) {
+            std::string shown;
+            for (char c : text) shown += c == '&' ? std::string("&&") : std::string(1, c);
+            children.push_back(std::make_unique<Item>(nullptr, shown, std::string(), [run = on_click_, text] {
                 if (run) run(text);
             }));
+        }
+    }
+
+    bool addOnPick(std::function<void(const std::string&)> f) override {
+        if (!f) return true;
+        if (!on_click_) {
+            on_click_ = std::move(f);
+            return true;
+        }
+        on_click_ = [first = std::move(on_click_), next = std::move(f)](const std::string& text) {
+            first(text);
+            next(text);
+        };
+        return true;
     }
 
     void measure(const TextStyle& style) override {
@@ -5154,6 +5170,8 @@ void Node::addOnSubmit(std::function<void()>) {}
 
 void Node::addOnOpen(std::function<void()>) {}
 
+bool Node::addOnPick(std::function<void(const std::string&)>) { return false; }
+
 void Node::setShortcut(const std::string&) {}
 
 std::string Node::shortcutError() const { return {}; }
@@ -5418,6 +5436,8 @@ NodePtr check(std::string label, std::string shortcut, bool& value) {
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click) {
     return std::make_unique<ItemList>(list, std::move(on_click));
 }
+
+NodePtr items(std::vector<std::string>& list) { return items(list, nullptr); }
 
 NodePtr&& NodePtr::icon(const std::string& source) && {
     if (*this) (*this)->setIcon(cx::gui::icon(source));
@@ -7247,6 +7267,12 @@ void Ui::on(const std::string& name, const std::string& event, std::function<voi
     if (event == "change") node->addOnChange(std::move(function));
     if (event == "submit") node->addOnSubmit(std::move(function));
     if (event == "open") node->addOnOpen(std::move(function));
+}
+
+void Ui::on(const std::string& name, std::function<void(const std::string&)> function) {
+    Node* node = findId(name, nullptr, nullptr);
+    if (!node || !function) return;
+    if (!node->addOnPick(std::move(function))) idProblem("'" + name + "' does not pass text to a callback (only items() does)");
 }
 
 const std::string& Ui::idError() const {
