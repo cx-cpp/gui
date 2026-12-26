@@ -430,6 +430,7 @@ struct TabSource {
 };
 
 NodePtr makeTabs(int& value, TabSource source, std::function<void()> on_change);
+NodePtr makeTabBar(int& value, TabSource source, std::function<void()> on_change);
 }  // namespace detail
 
 template <class... Args>
@@ -444,6 +445,20 @@ NodePtr tab(Args&&... args) {
     NodePtr lead;
     if constexpr (first == 1) lead = std::move(std::get<0>(all));
     return detail::makeTab(std::move(lead), std::move(list), std::move(std::get<count>(all)));
+}
+
+template <class... Args>
+    requires(sizeof...(Args) >= 1 && !std::is_same_v<std::remove_cvref_t<std::tuple_element_t<sizeof...(Args) - 1, std::tuple<Args...>>>, NodePtr> && detail::is_button_text<Args...>)
+NodePtr tab(Args&&... args) {
+    constexpr std::size_t count = sizeof...(Args);
+    constexpr std::size_t first = detail::leadsWithIcon<Args...> ? 1 : 0;
+    auto all = std::forward_as_tuple(std::forward<Args>(args)...);
+    std::vector<LabelPart> list;
+    list.reserve(count - first);
+    [&]<std::size_t... I>(std::index_sequence<I...>) { (list.push_back(detail::labelPart(std::get<I + first>(std::move(all)))), ...); }(std::make_index_sequence<count - first>{});
+    NodePtr lead;
+    if constexpr (first == 1) lead = std::move(std::get<0>(all));
+    return detail::makeTab(std::move(lead), std::move(list), nullptr);
 }
 
 template <class... Args>
@@ -472,6 +487,16 @@ NodePtr tabs(int& value, std::vector<T>& items, Make make, std::function<void()>
     source.data = [&items] { return static_cast<const void*>(items.data()); };
     source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
     return detail::makeTabs(value, std::move(source), std::move(on_change));
+}
+
+template <class T, class Make>
+    requires std::is_convertible_v<std::invoke_result_t<Make&, T&>, NodePtr>
+NodePtr tabbar(int& value, std::vector<T>& items, Make make, std::function<void()> on_change = {}) {
+    detail::TabSource source;
+    source.size = [&items] { return items.size(); };
+    source.data = [&items] { return static_cast<const void*>(items.data()); };
+    source.make = [&items, make = std::move(make)](std::size_t i) mutable -> NodePtr { return make(items[i]); };
+    return detail::makeTabBar(value, std::move(source), std::move(on_change));
 }
 
 namespace detail {
@@ -575,6 +600,7 @@ NodePtr makeMenuBar();
 NodePtr makeMenu(std::string title);
 }  // namespace detail
 NodePtr separator();
+NodePtr spacer();
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click);
 NodePtr item(std::string label, std::function<void()> on_click);
 NodePtr item(NodePtr icon, std::string label, std::string shortcut, std::function<void()> on_click);
@@ -626,7 +652,7 @@ NodePtr titleBar(Children... children) {
 
 template <class... Menus>
 NodePtr menuBar(Menus... menus) {
-    static_assert((std::is_same_v<Menus, NodePtr> && ...), "menuBar() takes menus");
+    static_assert((std::is_same_v<Menus, NodePtr> && ...), "menuBar() takes widgets");
     NodePtr node = detail::makeMenuBar();
     (detail::addChild(*node, std::move(menus)), ...);
     return node;

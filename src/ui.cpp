@@ -1507,7 +1507,7 @@ public:
         shown_ = current();
     }
 
-    Tabs(int& value, TabSource source, std::function<void()> on_change) : value_(value), on_change_(std::move(on_change)), source_(std::move(source)) {
+    Tabs(int& value, TabSource source, std::function<void()> on_change, bool bar_only = false) : value_(value), on_change_(std::move(on_change)), source_(std::move(source)), bar_only_(bar_only) {
         children.push_back(std::make_unique<TabBar>());
         bar_ = static_cast<TabBar*>(children.front().get());
         build();
@@ -1592,15 +1592,15 @@ public:
         page_height_ = 0;
         for (int i = 0; i < count(); ++i) {
             Node& page = *children[static_cast<std::size_t>(i) + 1];
-            hidden_[static_cast<std::size_t>(i)] = page.layout.hidden;
-            if (!page.layout.hidden) {
+            hidden_[static_cast<std::size_t>(i)] = page.layout.hidden || bar_only_;
+            if (!hidden_[static_cast<std::size_t>(i)]) {
                 width = std::max(width, page.natural_width);
                 page_height_ = std::max(page_height_, page.natural_height);
             }
-            page.layout.hidden = page.layout.hidden || i != shown;
+            page.layout.hidden = page.layout.hidden || i != shown || bar_only_;
         }
         rect.width = width + pad.left + pad.right;
-        rect.height = bar_->natural_height + gap() + page_height_ + pad.top + pad.bottom;
+        rect.height = bar_->natural_height + (bar_only_ ? 0 : gap() + page_height_) + pad.top + pad.bottom;
     }
 
     float narrowWidth(bool broken) const override {
@@ -1618,6 +1618,7 @@ public:
         float tallest = 0;
         for (int i = 0; i < count(); ++i)
             if (!hidden_[static_cast<std::size_t>(i)]) tallest = std::max(tallest, children[static_cast<std::size_t>(i) + 1]->heightFor(inner));
+        if (bar_only_) return bar_->natural_height + pad.top + pad.bottom;
         return (bar_->layout.hidden ? 0 : bar_->natural_height + gap()) + tallest + pad.top + pad.bottom;
     }
 
@@ -1686,6 +1687,7 @@ private:
     int revealed_ = -1;
     float page_height_ = 0;
     std::vector<bool> hidden_;
+    bool bar_only_ = false;
 };
 
 bool TabButton::checked() const { return owner_.current() == index_; }
@@ -2318,6 +2320,17 @@ public:
     }
 };
 
+class Spacer : public Node {
+public:
+    const char* type() const override { return "spacer"; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        rect.width = std::max(0.f, resolve(layout.width, -1, 0));
+        rect.height = std::max(0.f, resolve(layout.height, -1, 0));
+    }
+};
+
 class Menu : public Entry {
 public:
     explicit Menu(std::string title) : title_(std::move(title)), popup_("popup") { parts = {&popup_, &arrow_}; }
@@ -2534,11 +2547,26 @@ public:
         rect.y = y;
         Edges pad = padding();
         float room = rect.height - pad.top - pad.bottom;
+        float gap = std::max(0.f, resolve(layout.column_gap, -1, 0));
+        float used = 0;
+        float grow = 0;
+        int shown = 0;
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            child->rect.width = child->natural_width;
+            child->rect.height = child->natural_height;
+            used += child->rect.width;
+            grow += std::max(0.f, child->layout.grow);
+            ++shown;
+        }
+        if (shown > 1) used += gap * static_cast<float>(shown - 1);
+        float spare = std::max(0.f, rect.width - pad.left - pad.right - used);
         float cx = x + pad.left;
         for (const NodePtr& child : children) {
             if (child->layout.hidden) continue;
-            child->place(cx, std::round(y + pad.top + (room - child->rect.height) / 2));
-            cx += child->rect.width;
+            if (grow > 0 && child->layout.grow > 0) child->rect.width += std::floor(spare * child->layout.grow / grow);
+            child->place(std::round(cx), std::round(y + pad.top + (room - child->rect.height) / 2));
+            cx += child->rect.width + gap;
         }
     }
 
@@ -5205,6 +5233,8 @@ NodePtr detail::makeTabs(int& value, std::vector<NodePtr> pages, std::function<v
 
 NodePtr detail::makeTabs(int& value, TabSource source, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(source), std::move(on_change)); }
 
+NodePtr detail::makeTabBar(int& value, TabSource source, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(source), std::move(on_change), true); }
+
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
 }
@@ -5230,6 +5260,8 @@ NodePtr detail::makeMenuBar() { return std::make_unique<MenuBar>(); }
 NodePtr detail::makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
 
 NodePtr separator() { return std::make_unique<Separator>(); }
+
+NodePtr spacer() { return std::make_unique<Spacer>(); }
 
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click) {
     return std::make_unique<Item>(nullptr, std::move(label), std::move(shortcut), std::move(on_click));
@@ -6139,7 +6171,7 @@ void Ui::hover(float x, float y, bool moved) {
     if (!menus || !hovered_) return;
     if (menus->hitOverlay(x, y) == hovered_) {
         if (hovered_ != before || (hovered_->opensPopup() && !hovered_->open)) open(hovered_, true);
-    } else if (menus == bar_.get() && moved && hovered_->opensPopup() && !hovered_->open) {
+    } else if (menus == bar_.get() && moved && dynamic_cast<Menu*>(hovered_) && !hovered_->open) {
         bar_->closePopups();
         open(hovered_, false);
     }
