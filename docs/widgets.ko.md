@@ -1121,8 +1121,9 @@ ui.setStatusBar(
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | [파일 대화 상자](#file-dialogs)를 엽니다 |
 | `const std::string& iconError() const` | 찾지 못했거나 읽지 못한 아이콘을 한 줄에 하나씩 반환합니다 |
 | `const std::string& shortcutError() const` | 읽지 못한 메뉴 단축키를 한 줄에 하나씩 반환합니다 |
-| `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다 |
-| `void close()` | `run()`을 종료합니다 |
+| `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다. `App::open`이 반환한 `Ui`에서는 [`App::run()`](usage.ko.md#여러-창)을 호출합니다. |
+| `void close()` | `run()`을 종료합니다. `App`에서는 이 창만 닫습니다. |
+| `void onClose(std::function<void()> callback)` | 창이 닫힐 때 한 번 호출됩니다 |
 
 `handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하는 함수이며 버전에 따라 바뀔 수 있습니다.
 

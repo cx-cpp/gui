@@ -177,8 +177,80 @@ Window window("Title", 480, 320, {.resizable = false});
 | `maximized` | `false` | Starts maximized |
 | `always_on_top` | `false` | Stays above other windows |
 | `transparent` | `false` | Requests a transparent window |
+| `parent` | `nullptr` | `Ui` of the owner window. The window stays above the owner. |
+| `modal` | `false` | With `parent`, the owner does not take input while the window is open |
 
 Designated initializers must follow the order of the table.
+
+Without `App`, the operating system destroys a window together with its owner. Declare the owner `Window` before the window that uses it as `parent`, so that it is destroyed later. How `modal` blocks the owner without `App` depends on the operating system.
+
+## Multiple windows
+
+```cpp
+#include <cx/gui/ui.hpp>
+
+using namespace cx::gui;
+
+int main() {
+    App app;
+    Ui& main = app.open("Memo", 760, 480);
+    main.setMenuBar(
+        menuBar(
+            menu(
+                "File",
+                item("New Window").onClick([&] {
+                    Ui& other = app.open("Memo", 760, 480);
+                    other.add(label("New window"));
+                }),
+                item("Close Window").onClick([&] { main.close(); })
+            )
+        )
+    );
+    main.add(label("First window"));
+    app.run();
+}
+```
+
+`App` runs several windows in one loop. A program with one window can use `Window`, `Renderer` and `Ui` with `ui.run()` as before.
+
+| Function | Description |
+|---|---|
+| `Ui& App::open(const std::string& title, int width, int height, const WindowOptions& options = {})` | Opens a window and returns its `Ui`. Can be called before `run()` or from a callback. |
+| `void App::run()` | Processes the events of every window. Returns when the last window closes or `quit()` is called. |
+| `void App::quit()` | Closes every window |
+| `std::size_t App::windows() const` | Number of open windows |
+| `const std::string& App::error() const` | Reason the last window could not be opened |
+| `void Ui::onClose(std::function<void()> callback)` | Called once when the window closes. Also called by `ui.run()` without `App`. |
+
+| Item | Rule |
+|---|---|
+| Closing a window | The close button, `ui.close()` and a close request from the system close one window. The window is removed after the current event and its callbacks have finished. |
+| Closing the program | `App::run()` returns when no window is open. A quit request from the system, such as Ctrl+C in the console, closes every window. |
+| `Ui&` | Valid until the `onClose` callback of the window returns |
+| Bound variables | Must stay alive until the `onClose` callback of the window returns. They can be destroyed in the callback. |
+| Failed window | `open` returns a closed `Ui`. `error()` returns the reason, and the `onClose` callback is not called. |
+| Fonts | Windows without `setFont` share one system font |
+| Position | A new window opens 32 px right of and below the window opened last. A window with `parent` opens at the center of the parent. |
+| `ui.run()` | On a `Ui` returned by `open`, calls `App::run()` |
+| Mixing | Do not run a `Window` with `ui.run()` while an `App` has open windows |
+| Threads | Use `App` on the main thread only |
+
+```cpp
+bool done = false;
+Ui& settings = app.open(
+    "Settings",
+    360,
+    240,
+    {.resizable = false, .parent = &main, .modal = true}
+);
+settings.add(button("OK", [&] { settings.close(); }));
+settings.onClose([&] { done = true; });
+```
+
+| `WindowOptions` member | Effect with `App` |
+|---|---|
+| `parent` | The window stays above the parent and closes when the parent closes |
+| `modal` | With `parent`, the parent ignores mouse and keyboard input until the window closes. A click on the parent brings the window to the front. |
 
 ## Layout
 

@@ -1121,8 +1121,9 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | Open a [file dialog](#file-dialogs) |
 | `const std::string& iconError() const` | Icons that could not be found or read, one per line |
 | `const std::string& shortcutError() const` | Menu shortcuts that could not be read, one per line |
-| `void run()` | Processes events until the window closes or `close()` is called |
-| `void close()` | Ends `run()` |
+| `void run()` | Processes events until the window closes or `close()` is called. On a `Ui` returned by `App::open`, calls [`App::run()`](usage.md#multiple-windows). |
+| `void close()` | Ends `run()`. With `App`, closes this window only. |
+| `void onClose(std::function<void()> callback)` | Called once when the window closes |
 
 The tests of this library use `handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock`. These functions may change between versions.
 
