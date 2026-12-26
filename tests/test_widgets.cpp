@@ -357,6 +357,42 @@ static void testComponents() {
     }
 }
 
+static void testAppSettings() {
+    {
+        std::FILE* f = std::fopen("app_style_test.css", "w");
+        std::fputs("button { background: #ff0000; }", f);
+        std::fclose(f);
+        App notepad("Notepad", 400, 300);
+        CHECK(notepad.watchStyle("app_style_test.css"));
+        int opened = 0;
+        notepad.add(Component([] { return button("Go"); }, [&](Ui& ui) {
+            ++opened;
+            CHECK(ui.styleError().empty());
+            if (opened == 1) {
+                int count = 0;
+                SDL_Window** windows = SDL_GetWindows(&count);
+                CHECK(count == 1 && std::string(SDL_GetWindowTitle(windows[0])) == "Notepad");
+                int w = 0, h = 0;
+                SDL_GetWindowSize(windows[0], &w, &h);
+                CHECK(w == 400 && h == 300);
+                SDL_free(windows);
+                ui.openNew();
+                ui.every(5, [&notepad] { notepad.quit(); });
+            }
+        }));
+        notepad.run();
+        CHECK(opened == 2);
+        std::remove("app_style_test.css");
+    }
+    {
+        App app;
+        Ui& ui = app.open("styled", 200, 100);
+        CHECK(!app.loadStyle("no_such_style.css"));
+        CHECK(app.styleError().find("no_such_style.css") != std::string::npos);
+        CHECK(ui.styleError() == app.styleError());
+    }
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -371,6 +407,7 @@ int main() {
     testItemsOn();
     testOpenNew();
     testComponents();
+    testAppSettings();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

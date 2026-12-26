@@ -28,9 +28,6 @@ constexpr int kCascade = 32;
 
 double now() { return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
 
-constexpr int kDefaultWidth = 960;
-constexpr int kDefaultHeight = 640;
-
 std::string programName() {
 #ifdef _WIN32
     wchar_t path[1024];
@@ -60,6 +57,42 @@ struct App::Entry {
 };
 
 App::App() = default;
+
+App::App(std::string title, int width, int height) : title_(std::move(title)), width_(width), height_(height) {}
+
+void App::applyStyle(Ui& ui) {
+    if (style_path_.empty()) return;
+    if (style_watch_)
+        ui.watchStyle(style_path_);
+    else
+        ui.loadStyle(style_path_);
+}
+
+bool App::useStyle(const std::string& path, bool watch) {
+    style_path_ = path;
+    style_watch_ = watch;
+    style_error_.clear();
+    bool ok = true;
+    for (const auto& entry : entries_)
+        if (!entry->ui->closed_) {
+            applyStyle(*entry->ui);
+            ok = ok && entry->ui->styleError().empty();
+        }
+    return ok;
+}
+
+bool App::loadStyle(const std::string& path) { return useStyle(path, false); }
+
+bool App::watchStyle(const std::string& path) { return useStyle(path, true); }
+
+const std::string& App::styleError() const {
+    for (const auto& entry : entries_)
+        if (!entry->ui->closed_ && !style_path_.empty()) {
+            style_error_ = entry->ui->styleError();
+            break;
+        }
+    return style_error_;
+}
 
 App::~App() {
     while (!entries_.empty())
@@ -109,6 +142,7 @@ Ui& App::open(const std::string& title, int width, int height, const WindowOptio
     Ui& ui = *entry->ui;
     bool owned = entry->parent != nullptr;
     entries_.push_back(std::move(entry));
+    if (!ui.closed_) applyStyle(ui);
     if (!ui.closed_ && !owned) {
         std::vector<std::shared_ptr<const Component>> parts = components_;
         for (const auto& part : parts) part->attach(ui);
@@ -207,7 +241,7 @@ void App::sweep() {
 
 void App::run() {
     if (running_) return;
-    if (entries_.empty()) open(programName(), kDefaultWidth, kDefaultHeight);
+    if (entries_.empty()) open(title_.empty() ? programName() : title_, width_, height_);
     running_ = true;
     bool waiting = false;
     Window::watchLive([this, &waiting](unsigned window) {
