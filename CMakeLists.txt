@@ -50,7 +50,7 @@ extern const std::size_t kBuiltinIconCount = @CX_GUI_ICON_COUNT@;
 }
 ")
 
-add_library(cx_gui src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp src/color.cpp src/motion.cpp src/image.cpp src/file.cpp src/text.cpp src/part.cpp src/icon.cpp ${CMAKE_CURRENT_BINARY_DIR}/cx_gui_icons.cpp)
+add_library(cx_gui src/app.cpp src/window.cpp src/renderer.cpp src/draw.cpp src/font.cpp src/ui.cpp src/input.cpp src/box.cpp src/css.cpp src/color.cpp src/motion.cpp src/image.cpp src/file.cpp src/text.cpp src/part.cpp src/icon.cpp ${CMAKE_CURRENT_BINARY_DIR}/cx_gui_icons.cpp)
 add_library(cx::gui ALIAS cx_gui)
 target_include_directories(cx_gui PUBLIC include)
 target_include_directories(cx_gui SYSTEM PRIVATE third_party)
@@ -153,6 +153,11 @@ if(CX_GUI_BUILD_TESTS)
   target_link_libraries(cx_gui_test_combo PRIVATE cx::gui SDL3::SDL3)
   add_test(NAME combo COMMAND cx_gui_test_combo)
   set_tests_properties(combo PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
+
+  add_executable(cx_gui_test_app tests/test_app.cpp)
+  target_link_libraries(cx_gui_test_app PRIVATE cx::gui SDL3::SDL3)
+  add_test(NAME app COMMAND cx_gui_test_app)
+  set_tests_properties(app PROPERTIES ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_RENDER_DRIVER=software")
 
   add_executable(cx_gui_test_callbacks tests/test_callbacks.cpp)
   target_link_libraries(cx_gui_test_callbacks PRIVATE cx::gui SDL3::SDL3)

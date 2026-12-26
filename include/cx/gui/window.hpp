@@ -9,6 +9,9 @@
 
 namespace cx::gui {
 
+class App;
+class Ui;
+
 struct WindowOptions {
     bool resizable = true;
     bool high_dpi = true;
@@ -17,6 +20,8 @@ struct WindowOptions {
     bool maximized = false;
     bool always_on_top = false;
     bool transparent = false;
+    Ui* parent = nullptr;
+    bool modal = false;
 };
 
 struct FileFilter {
@@ -63,6 +68,7 @@ public:
     void showFileDialog(detail::FileDialog kind, const std::vector<FileFilter>& filters, const std::string& location, std::function<void(std::vector<std::string>)> done);
 
 private:
+    friend class App;
     friend class Renderer;
     friend class Ui;
     friend struct FrameProbe;
@@ -77,6 +83,18 @@ private:
     };
     void setFrameLook(const FrameLook& look);
     void* nativeHandle() const;
+    struct Routed {
+        Event event;
+        unsigned window = 0;
+        bool quit = false;
+    };
+    Window(const char* title, int width, int height, const WindowOptions& options, int x, int y);
+    static bool waitAny(Routed& out, int timeout_ms);
+    static void watchLive(std::function<void(unsigned window)> update);
+    unsigned id() const;
+    bool position(int& x, int& y) const;
+    void applyCursor();
+    void raise();
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };
