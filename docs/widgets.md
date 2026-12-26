@@ -69,6 +69,7 @@ ui.add(
 | `.onChange(callback)` | Called after the user changes the value: `checkbox`, `check`, `radio`, `toggle`, `slider`, `spin`, `input`, `textarea`, `combo`, `list`, `table`, `tree`, `tabs` |
 | `.onSubmit(callback)` | `input`: called when Enter is pressed |
 | `.onOpen(callback)` | `list`, `table`, `tree`: called on a double click or Enter |
+| `.shortcut(keys)` | Menu `item` and `check`: sets the [shortcut](#menu-bar) |
 | `.tooltip(text...)` | Same as `tooltip(text..., widget)` |
 | `.minSize(first, second)`, `.collapsible(...)` | Only for [hsplit and vsplit](#hsplit-and-vsplit) |
 
@@ -797,7 +798,9 @@ std::string last;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
-        item("Copy", "Ctrl+C", [&] { last = "copy"; }),
+        item("Copy")
+            .shortcut("Ctrl+C")
+            .onClick([&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
         item("Unavailable", [] {}).enabled(false)
@@ -943,7 +946,9 @@ ui.setMenuBar(
     menuBar(
         menu(
             "File",
-            item("New", "Ctrl+N").onClick([&] { opened.clear(); }),
+            item("New")
+                .shortcut("Ctrl+N")
+                .onClick([&] { opened.clear(); }),
             menu(
                 "Recent",
                 items(recent, [&](const std::string& path) { opened = path; })
@@ -951,7 +956,7 @@ ui.setMenuBar(
             separator(),
             item("Quit").onClick([&] { ui.close(); })
         ),
-        menu("View", check("Dark", "Ctrl+D", dark))
+        menu("View", check("Dark", dark).shortcut("Ctrl+D"))
     )
 );
 ```
@@ -965,6 +970,7 @@ ui.setMenuBar(
 | `item(text, shortcut, callback)` | Entry with a shortcut |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | Entry with an [icon](#icon) before the text. When some entries of a menu have icons, the texts of all entries are aligned. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | Entry that toggles a variable |
+| `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | Sets the shortcut text and the key. Replaces a shortcut given as an argument. An empty string removes the shortcut. |
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
 | `separator()` | Separator line |
 
