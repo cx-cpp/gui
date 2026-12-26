@@ -160,7 +160,7 @@ A notepad with several windows. Each window is built by one function, and the me
 | Structure | `notepadMenu()` and `notepadBody()` return widgets with `.id(...)` and take no arguments |
 | Behavior | `notepadWindow(Ui&)` uses `ui.find<TextArea>("editor")` and `ui.on("save", ...)` |
 | Values | `textarea(hint, 20)` and `check(text, true)` hold their values. Shared state of one window is kept in `std::shared_ptr` values captured by the callbacks. |
-| New window | `ui.app().open("메모장", 900, 600, notepadWindow)` |
+| New window | `ui.openNew()` opens a window with the same title, size and function |
 | Closing | `ui.onCloseRequest` with `ui.ask` asks to save changes |
 | Menus | `&` in the menu texts gives Alt access keys |
 

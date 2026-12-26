@@ -1261,6 +1261,7 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `windowState`, `restoreWindowState` | [Window position and size](#window-state) |
 | `find`, `on`, `idError` | [Ids](#ids) |
 | `App& app() const` | The `App` that opened the window. Throws `std::logic_error` for a `Ui` that `App::open` did not create. |
+| `bool openNew()` | Opens [another window of the same kind](usage.md#multiple-windows) |
 | `void inspect(bool on)` | Shows the [inspector](#inspector) |
 
 The tests of this library use `handle`, `paint`, `needsRedraw`, `drawList`, `cursor` and `setClock`. These functions may change between versions.

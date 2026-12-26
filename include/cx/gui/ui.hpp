@@ -236,6 +236,16 @@ public:
     static bool accepts(const detail::Node& node);
 };
 
+class Component {
+public:
+    Component(std::function<NodePtr()> make, std::function<void(Ui&)> behave = nullptr);
+    void attach(Ui& ui) const;
+
+private:
+    std::function<NodePtr()> make_;
+    std::function<void(Ui&)> behave_;
+};
+
 namespace detail {
 template <class T>
 inline constexpr bool is_widget = std::is_same_v<std::remove_cvref_t<T>, NodePtr> || std::is_base_of_v<Widget, std::remove_cvref_t<T>>;
@@ -1007,6 +1017,7 @@ public:
     void on(const std::string& name, std::function<void(const std::string&)> function);
     const std::string& idError() const;
     App& app() const;
+    bool openNew();
     void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done = nullptr);
     const detail::DrawList& drawList() const;
     bool animating() const;
@@ -1099,6 +1110,11 @@ private:
     bool alt_tap_ = false;
     bool alt_mode_ = false;
     bool menu_keys_ = false;
+    std::string open_title_;
+    int open_width_ = 0;
+    int open_height_ = 0;
+    WindowOptions open_options_;
+    std::function<void(Ui&)> open_build_;
     mutable std::string id_error_;
     std::vector<std::string> id_problems_;
     bool close_told_ = false;

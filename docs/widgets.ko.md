@@ -1261,6 +1261,7 @@ ui.setStatusBar(
 | `windowState`, `restoreWindowState` | [창 위치와 크기](#window-state) |
 | `find`, `on`, `idError` | [id](#id) |
 | `App& app() const` | 이 창을 연 `App`입니다. `App::open`으로 만들지 않은 `Ui`에서는 `std::logic_error`를 던집니다. |
+| `bool openNew()` | [같은 종류의 창](usage.ko.md#여러-창)을 하나 더 엽니다 |
 | `void inspect(bool on)` | [위젯 살펴보기](#inspector)를 표시합니다 |
 
 `handle`, `paint`, `needsRedraw`, `drawList`, `cursor`, `setClock`은 이 라이브러리의 테스트에서 사용하는 함수이며 버전에 따라 바뀔 수 있습니다.

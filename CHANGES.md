@@ -49,7 +49,8 @@ There is no numbered release yet. Changes are grouped by release, newest first. 
 | Icons | `icon(name or path)`, 44 built-in SVG icons, icons as the first argument of `button`, `item`, `tab`, `toggle` and `collapse`, CSS type `icon`, `icon-size`, status colors, `ui.iconError()`. `mark-shape` uses the same SVG shapes. Adds nanosvg to `third_party/`. |
 | Widgets that hold their value | `input(hint)`, `textarea(hint)`, `checkbox(text)`, `toggle(text)`, `check(text, true)`, `combo({...})`, `list({...})`, `slider(min, max, value)` and `spin(min, max, value)` hold their value and return the handles `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider` and `Spin`. The forms with a variable are unchanged. |
 | Ids | `.id(name)`, CSS `#name`, `ui.find<T>(name)`, `ui.on(name, callback)`, `ui.on(name, event, callback)`, `ui.idError()` |
-| `App::open` with a build function | `app.open(title, width, height[, options], build)` calls `build(ui)`. `ui.app()` returns the `App` of the window. |
+| `App::open` with a build function | `app.open(title, width, height[, options], build)` calls `build(ui)`. `ui.app()` returns the `App` of the window. `ui.openNew()` opens another window the same way. |
+| Components | `Component(make, behave)` groups a part of a window with its behavior. `app.add(component)` attaches it to every window. `App::run()` opens a default window when none is open. |
 | Closing a window | `ui.onCloseRequest(callback)` keeps the window open when the callback returns `false` |
 | Message box | `ui.ask(text, buttons, callback)`. CSS `dialog.ask`. |
 | Posting from threads | `ui.post(callback)` and `ui.poster()` run a callback on the main thread |

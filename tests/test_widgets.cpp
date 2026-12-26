@@ -270,6 +270,93 @@ static void testItemsOn() {
     CHECK(picked.size() == 4 && picked[2] == "c.txt");
 }
 
+static void testOpenNew() {
+    App app;
+    int built = 0;
+    std::vector<Ui*> made;
+    Ui& first = app.open("again", 320, 200, {.resizable = false}, [&](Ui& ui) {
+        ++built;
+        made.push_back(&ui);
+        ui.add(textarea("Text").id("editor"));
+    });
+    Ui& plain = app.open("plain", 300, 180);
+    CHECK(first.openNew());
+    CHECK(built == 2 && app.windows() == 3);
+    Ui& second = *made.back();
+    CHECK(&second != &first && second.find<TextArea>("editor"));
+    std::string a = first.windowState();
+    std::string b = second.windowState();
+    int ax = 0, ay = 0, aw = 0, ah = 0, bx = 0, by = 0, bw = 0, bh = 0, m = 0;
+    CHECK(std::sscanf(a.c_str(), "%d %d %d %d %d", &ax, &ay, &aw, &ah, &m) == 5);
+    CHECK(std::sscanf(b.c_str(), "%d %d %d %d %d", &bx, &by, &bw, &bh, &m) == 5);
+    CHECK(aw == 320 && ah == 200 && bw == 320 && bh == 200);
+    CHECK(second.openNew() && built == 3 && app.windows() == 4);
+    CHECK(plain.openNew() && built == 3 && app.windows() == 5);
+    first.every(5, [&] { app.quit(); });
+    app.run();
+    Window window("single", 200, 100);
+    Renderer renderer(window);
+    Ui alone(window, renderer);
+    CHECK(!alone.openNew());
+}
+
+static Component testMenubar(std::vector<std::string>& ran) {
+    return Component(
+        [] {
+            return menuBar(
+                menu("File",
+                     item("New Window").id("new-window"),
+                     item("Close").id("close"))
+            );
+        },
+        [&ran](Ui& ui) {
+            ran.push_back("behave");
+            ui.on("new-window", [&ui] { ui.openNew(); });
+            ui.on("close", [&ui] { ui.close(); });
+        }
+    );
+}
+
+static void testComponents() {
+    std::vector<std::string> ran;
+    {
+        App app;
+        Ui& first = app.open("parts-a", 300, 200);
+        app.add(testMenubar(ran));
+        app.add(Component([] { return statusbar("Ready"); }));
+        app.add(Component([] { return label("Body").id("body"); }));
+        CHECK(ran.size() == 1);
+        CHECK(first.find("new-window") && first.find("body"));
+        CHECK(first.openNew());
+        CHECK(ran.size() == 2 && app.windows() == 2);
+        Ui& child = app.open("parts-child", 200, 100, {.parent = &first});
+        CHECK(ran.size() == 2 && !child.find("new-window"));
+        first.every(5, [&] { app.quit(); });
+        app.run();
+    }
+    {
+        App app;
+        int built = 0;
+        app.add(Component(
+            [] { return menuBar(menu("File", item("Close").id("close"))); },
+            [&built](Ui& ui) {
+                ++built;
+                int count = 0;
+                SDL_Window** windows = SDL_GetWindows(&count);
+                CHECK(count == 1 && std::string(SDL_GetWindowTitle(windows[0])) == "cx_gui_test_widgets");
+                int w = 0, h = 0;
+                SDL_GetWindowSize(windows[0], &w, &h);
+                CHECK(w == 960 && h == 640);
+                SDL_free(windows);
+                ui.every(5, [&ui] { ui.close(); });
+            }
+        ));
+        CHECK(app.windows() == 0);
+        app.run();
+        CHECK(built == 1 && app.windows() == 0);
+    }
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -282,6 +369,8 @@ int main() {
     testBoundStillWorks();
     testAppOpenBuild();
     testItemsOn();
+    testOpenNew();
+    testComponents();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
