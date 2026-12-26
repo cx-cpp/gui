@@ -69,6 +69,7 @@ ui.add(
 | `.onChange(callback)` | 사용자가 값을 바꾼 뒤 호출합니다: `checkbox`, `check`, `radio`, `toggle`, `slider`, `spin`, `input`, `textarea`, `combo`, `list`, `table`, `tree`, `tabs` |
 | `.onSubmit(callback)` | `input`: Enter를 누르면 호출합니다 |
 | `.onOpen(callback)` | `list`, `table`, `tree`: 두 번 클릭하거나 Enter를 누르면 호출합니다 |
+| `.shortcut(keys)` | 메뉴 `item`, `check`: [단축키](#menu-bar)를 지정합니다 |
 | `.tooltip(text...)` | `tooltip(text..., widget)`과 같습니다 |
 | `.minSize(first, second)`, `.collapsible(...)` | [hsplit and vsplit](#hsplit-and-vsplit) 전용입니다 |
 
@@ -797,7 +798,9 @@ std::string last;
 ui.add(
     contextmenu(
         button("Right-click here", [] {}),
-        item("Copy", "Ctrl+C", [&] { last = "copy"; }),
+        item("Copy")
+            .shortcut("Ctrl+C")
+            .onClick([&] { last = "copy"; }),
         separator(),
         menu("More", item("Rename", [&] { last = "rename"; })),
         item("Unavailable", [] {}).enabled(false)
@@ -943,7 +946,9 @@ ui.setMenuBar(
     menuBar(
         menu(
             "File",
-            item("New", "Ctrl+N").onClick([&] { opened.clear(); }),
+            item("New")
+                .shortcut("Ctrl+N")
+                .onClick([&] { opened.clear(); }),
             menu(
                 "Recent",
                 items(recent, [&](const std::string& path) { opened = path; })
@@ -951,7 +956,7 @@ ui.setMenuBar(
             separator(),
             item("Quit").onClick([&] { ui.close(); })
         ),
-        menu("View", check("Dark", "Ctrl+D", dark))
+        menu("View", check("Dark", dark).shortcut("Ctrl+D"))
     )
 );
 ```
@@ -965,6 +970,7 @@ ui.setMenuBar(
 | `item(text, shortcut, callback)` | 단축키가 있는 항목 |
 | `item(...).icon(...)`, `item(icon(...), text[, shortcut], callback)` | 텍스트 앞에 [아이콘](#icon)이 있는 항목. 메뉴의 일부 항목에 아이콘이 있으면 모든 항목의 텍스트를 같은 위치에 정렬합니다. |
 | `check(text, bool&)`, `check(text, shortcut, bool&)` | 변수를 반전하는 항목 |
+| `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | 단축키 텍스트와 키를 함께 지정합니다. 인자로 준 단축키를 대체하며, 빈 문자열을 주면 단축키를 제거합니다. |
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
 | `separator()` | 구분선 |
 
