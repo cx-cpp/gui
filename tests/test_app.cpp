@@ -165,6 +165,20 @@ static void testParent() {
     CHECK(app.windows() == 0);
 }
 
+static void testChildToldFirst() {
+    App app;
+    Ui& main = app.open("order-main", 200, 120);
+    Ui& child = app.open("order-child", 100, 80, {.parent = &main});
+    Ui& grandchild = app.open("order-grandchild", 80, 60, {.parent = &child});
+    std::vector<std::string> order;
+    main.onClose([&] { order.push_back("main"); });
+    child.onClose([&] { order.push_back("child"); });
+    grandchild.onClose([&] { order.push_back("grandchild"); });
+    main.every(5, [&] { main.close(); });
+    app.run();
+    CHECK((order == std::vector<std::string>{"grandchild", "child", "main"}));
+}
+
 static void testModalEnds() {
     App app;
     Ui& main = app.open("modal-main", 300, 200);
@@ -274,6 +288,7 @@ int main() {
     testRouting();
     testQuitEvent();
     testParent();
+    testChildToldFirst();
     testModalEnds();
     testUiRunUsesApp();
     testCloseInsideClose();

@@ -225,6 +225,7 @@ int main() {
 | Item | Rule |
 |---|---|
 | Closing a window | The close button, `ui.close()` and a close request from the system close one window. The window is removed after the current event and its callbacks have finished. |
+| Closing a parent | Windows opened with `parent` close with the parent. Their `onClose` callbacks are called before the callback of the parent. |
 | Closing the program | `App::run()` returns when no window is open. A quit request from the system, such as Ctrl+C in the console, closes every window. |
 | `Ui&` | Valid until the `onClose` callback of the window returns |
 | Bound variables | Must stay alive until the `onClose` callback of the window returns. They can be destroyed in the callback. |
