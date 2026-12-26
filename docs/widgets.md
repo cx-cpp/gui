@@ -10,7 +10,7 @@ API reference for every widget and `Ui` function. All names are in the `cx::gui`
 - [Text input](#text-input): [input](#input), [textarea](#textarea)
 - [Numbers](#numbers): [spin](#spin), [slider](#slider), [progress](#progress)
 - [Lists](#lists): [combo](#combo), [list](#list), [table](#table), [tree](#tree)
-- [Containers](#containers): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs)
+- [Containers](#containers): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs), [pages](#pages)
 - [Overlays](#overlays): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [Modifiers](#modifiers): [enabled](#enabled), [style](#style)
 - [Icons and images](#icons-and-images): [icon](#icon), [image](#image)
@@ -539,6 +539,17 @@ ui.add(
 | `column(widgets...)` | Top to bottom |
 | `row(widgets...)` | Left to right |
 | `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | Same, for widgets created in a loop. Pass the vector with `std::move`. |
+| `spacer()` | Empty widget that takes the remaining space in a `row`, `column`, title bar or menu bar |
+
+```cpp
+ui.add(
+    row(
+        label("Left"),
+        spacer(),
+        button("Right")
+    )
+);
+```
 
 ```cpp
 std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
@@ -701,6 +712,26 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | Also calls the callback when the user switches pages |
 | `tab(...).closable(callback)` | Adds a close button to the tab. Clicking the button, or clicking the tab with the middle button, calls the callback. |
 | `tab(...).dirty(bool&)` | Shows a dot while the variable is `true`. On a closable tab, the dot replaces the close button until the pointer is over the tab. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | Only the row of tabs, without pages. `make` returns `tab(text...)` without content. [pages](#pages) bound to the same variable shows the content. |
+| `tab(text...)` | Tab without content, for `tabbar` |
+
+```cpp
+std::vector<std::string> files{"a.txt", "b.txt"};
+std::vector<std::string> texts{"first", "second"};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, files, [](std::string& name) { return tab(name); }),
+        button(icon("plus")).onClick([&] {
+            files.push_back("new.txt");
+            texts.push_back("");
+        })
+    )
+);
+ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
+```
+
+`tabbar` follows the vector tab rules below for vector changes, closing, the page after closing and overflow. In a title bar, dragging a tab selects it. Dragging the empty area beside the tabs moves the window.
 
 | Item | Rule |
 |---|---|
@@ -722,6 +753,60 @@ ui.add(
 | Left, Right on a tab | Previous or next tab |
 | Ctrl+Tab, Ctrl+Shift+Tab | Next or previous tab from anywhere |
 | Tab | Focuses only the selected tab, then its page |
+
+### pages
+
+```cpp
+int step = 0;
+ui.add(
+    column(
+        pages(
+            step,
+            label("Step 1"),
+            label("Step 2")
+        ),
+        button("Next").onClick([&] { step = 1; })
+    )
+);
+```
+
+| Signature | Description |
+|---|---|
+| `pages(int&, widget...)` | Shows only the widget at the index in the variable. There is no row of tabs. |
+| `pages(int&, std::vector<T>&, make)` | One page for each element of the vector. `make` receives `T&` and returns a widget. The vector is bound. |
+
+```cpp
+struct Note {
+    std::string name;
+    std::string text;
+};
+
+std::vector<Note> notes{{"a.txt", "first"}, {"b.txt", "second"}};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, notes, [](Note& note) { return tab(note.name); })
+    )
+);
+ui.add(
+    pages(page, notes, [](Note& note) {
+        return textarea("Text", note.text, 12);
+    })
+);
+```
+
+`pages` follows the [tabs](#tabs) rules for hidden pages, height, disabled pages, vector changes and lifetime. It differs in these points.
+
+| Item | Rule |
+|---|---|
+| Index outside the pages | No page is shown |
+| Callback | None. `pages` never changes the variable except through Ctrl+Tab. |
+| Empty vector | Nothing is shown |
+
+| Key | Action |
+|---|---|
+| Ctrl+Tab, Ctrl+Shift+Tab | Next or previous page when the window has no `tabs` before it. If the focus was inside the page, the focus is cleared. |
+| Tab | Moves only through the widgets of the shown page |
 
 ## Overlays
 
@@ -963,7 +1048,7 @@ ui.setMenuBar(
 
 | Function | Description |
 |---|---|
-| `menuBar(menus...)` | Menu bar for `setMenuBar` |
+| `menuBar(widgets...)` | Menu bar for `setMenuBar`. Besides `menu`, it takes other widgets such as `button`, `combo`, `label` and `spacer()`. |
 | `menu(title, entries...)` | Menu, or a submenu inside a menu |
 | `item(text)`, `item(text, shortcut)` | Entry without a callback. `.onClick()` adds one. |
 | `item(text, callback)` | Entry that calls the callback |
@@ -974,7 +1059,35 @@ ui.setMenuBar(
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
 | `separator()` | Separator line |
 
-A shortcut is `Ctrl`, `Shift` or `Alt` joined with a key by `+`, such as `Ctrl+Shift+S`. On macOS, Command works as `Ctrl`. Shortcuts are inactive while a dialog is open.
+```cpp
+int heading = 0;
+std::vector<std::string> headings{"Body", "Title"};
+ui.setMenuBar(
+    menuBar(
+        menu("File", item("Quit").onClick([&] { ui.close(); })),
+        combo(heading, headings),
+        button("B"),
+        spacer(),
+        button(icon("settings"))
+    )
+);
+```
+
+Widgets other than `menu` are placed in order from the left, centered vertically. Moving the pointer over them while a menu is open does not open another menu. They are not Tab stops.
+
+A shortcut is zero or more modifiers (`Ctrl`, `Shift`, `Alt`) and one key, joined by `+`, such as `Ctrl+Shift+S`. Names are case-insensitive, and spaces are ignored. On macOS, Command works as `Ctrl`. Shortcuts are inactive while a dialog is open.
+
+| Key | Names |
+|---|---|
+| Letters and digits | `A` to `Z`, `0` to `9` |
+| Function keys | `F1` to `F12` |
+| Plus | `Plus`, `+`. `Ctrl++` is the same as `Ctrl+Plus`. Matches the `=` key with or without Shift, and the keypad `+`. |
+| Minus | `Minus`, `-`. Matches the `-` key and the keypad `-`. |
+| Other keys | `Esc`, `Escape`, `Enter`, `Tab`, `Backspace`, `Del`, `Delete`, `Insert`, `Space`, `Left`, `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `=`, `,`, `.`, `/` |
+
+When a menu bar has both `Ctrl+Plus` and `Ctrl+Shift+Plus`, Ctrl+Shift+= runs the entry with Shift.
+
+The menu shows the shortcut text as written. A shortcut that cannot be read does nothing, and `ui.shortcutError()` lists it with the entry text, one per line.
 
 ### status bar
 
@@ -1007,6 +1120,7 @@ The window content takes the remaining height. Widgets in the status bar receive
 | `toast(text...)`, `toast(text..., duration)` | Shows a [toast](#toast) |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | Open a [file dialog](#file-dialogs) |
 | `const std::string& iconError() const` | Icons that could not be found or read, one per line |
+| `const std::string& shortcutError() const` | Menu shortcuts that could not be read, one per line |
 | `void run()` | Processes events until the window closes or `close()` is called |
 | `void close()` | Ends `run()` |
 

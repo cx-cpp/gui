@@ -10,7 +10,7 @@
 - [텍스트 입력](#텍스트-입력): [input](#input), [textarea](#textarea)
 - [숫자](#숫자): [spin](#spin), [slider](#slider), [progress](#progress)
 - [목록](#목록): [combo](#combo), [list](#list), [table](#table), [tree](#tree)
-- [컨테이너](#컨테이너): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs)
+- [컨테이너](#컨테이너): [column and row](#column-and-row), [scroll](#scroll), [hsplit and vsplit](#hsplit-and-vsplit), [collapse](#collapse), [tabs](#tabs), [pages](#pages)
 - [오버레이](#오버레이): [dialog](#dialog), [tooltip](#tooltip), [contextmenu](#contextmenu)
 - [수정자](#수정자): [enabled](#enabled), [style](#style)
 - [아이콘과 이미지](#아이콘과-이미지): [icon](#icon), [image](#image)
@@ -539,6 +539,17 @@ ui.add(
 | `column(widgets...)` | 위에서 아래 |
 | `row(widgets...)` | 왼쪽에서 오른쪽 |
 | `column(std::vector<NodePtr>)`, `row(std::vector<NodePtr>)` | 반복문에서 만든 위젯용입니다. 벡터는 `std::move`로 전달합니다. |
+| `spacer()` | `row`, `column`, 제목 표시줄, 메뉴 표시줄에서 남는 공간을 차지하는 빈 위젯입니다 |
+
+```cpp
+ui.add(
+    row(
+        label("Left"),
+        spacer(),
+        button("Right")
+    )
+);
+```
 
 ```cpp
 std::vector<std::string> files = {"main.cpp", "ui.cpp", "style.css"};
@@ -701,6 +712,26 @@ ui.add(
 | `tabs(int&, std::vector<T>&, make, callback)` | 사용자가 페이지를 바꾸면 콜백도 호출합니다 |
 | `tab(...).closable(callback)` | 탭에 닫기 버튼을 추가합니다. 버튼을 클릭하거나 탭을 가운데 버튼으로 클릭하면 콜백을 호출합니다. |
 | `tab(...).dirty(bool&)` | 변수가 `true`인 동안 점을 표시합니다. 닫기 버튼이 있는 탭에서는 포인터가 탭 위에 올라올 때까지 점이 닫기 버튼 자리에 표시됩니다. |
+| `tabbar(int&, std::vector<T>&, make[, callback])` | 페이지 없이 탭 줄만 만듭니다. `make`는 내용이 없는 `tab(text...)`을 반환합니다. 내용은 같은 변수에 바인딩한 [pages](#pages)로 표시합니다. |
+| `tab(text...)` | `tabbar`용 내용 없는 탭 |
+
+```cpp
+std::vector<std::string> files{"a.txt", "b.txt"};
+std::vector<std::string> texts{"first", "second"};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, files, [](std::string& name) { return tab(name); }),
+        button(icon("plus")).onClick([&] {
+            files.push_back("new.txt");
+            texts.push_back("");
+        })
+    )
+);
+ui.add(pages(page, texts, [](std::string& text) { return label(text); }));
+```
+
+벡터 변경, 닫기, 닫은 뒤 페이지, 넘침은 아래 벡터 탭 규칙을 따릅니다. 제목 표시줄 안에서 탭을 끌면 탭이 선택되고, 탭 옆의 빈 곳을 끌면 창이 이동합니다.
 
 | 항목 | 규칙 |
 |---|---|
@@ -722,6 +753,60 @@ ui.add(
 | 탭에서 Left, Right | 이전 또는 다음 탭 |
 | Ctrl+Tab, Ctrl+Shift+Tab | 포커스 위치와 관계없이 다음 또는 이전 탭 |
 | Tab | 선택된 탭에만 포커스를 준 뒤 그 페이지로 이동합니다 |
+
+### pages
+
+```cpp
+int step = 0;
+ui.add(
+    column(
+        pages(
+            step,
+            label("Step 1"),
+            label("Step 2")
+        ),
+        button("Next").onClick([&] { step = 1; })
+    )
+);
+```
+
+| 시그니처 | 설명 |
+|---|---|
+| `pages(int&, widget...)` | 변수의 인덱스에 해당하는 위젯만 표시합니다. 탭 행은 없습니다. |
+| `pages(int&, std::vector<T>&, make)` | 벡터의 원소마다 페이지를 하나씩 만듭니다. `make`는 `T&`를 받아 위젯을 반환합니다. 벡터는 바인딩됩니다. |
+
+```cpp
+struct Note {
+    std::string name;
+    std::string text;
+};
+
+std::vector<Note> notes{{"a.txt", "first"}, {"b.txt", "second"}};
+int page = 0;
+ui.setTitleBar(
+    titleBar(
+        tabbar(page, notes, [](Note& note) { return tab(note.name); })
+    )
+);
+ui.add(
+    pages(page, notes, [](Note& note) {
+        return textarea("Text", note.text, 12);
+    })
+);
+```
+
+숨겨진 페이지, 높이, 비활성화된 페이지, 벡터 변경, 수명은 [tabs](#tabs) 규칙을 따릅니다. 다른 점은 다음과 같습니다.
+
+| 항목 | 규칙 |
+|---|---|
+| 범위를 벗어난 인덱스 | 아무 페이지도 표시하지 않습니다 |
+| 콜백 | 없습니다. `pages`는 Ctrl+Tab 외에는 변수를 바꾸지 않습니다. |
+| 빈 벡터 | 아무것도 표시하지 않습니다 |
+
+| 키 | 동작 |
+|---|---|
+| Ctrl+Tab, Ctrl+Shift+Tab | 창에서 앞에 있는 `tabs`가 없으면 다음 또는 이전 페이지로 바꿉니다. 포커스가 페이지 안에 있었다면 포커스를 해제합니다. |
+| Tab | 표시 중인 페이지의 위젯 사이에서만 이동합니다 |
 
 ## 오버레이
 
@@ -963,7 +1048,7 @@ ui.setMenuBar(
 
 | 함수 | 설명 |
 |---|---|
-| `menuBar(menus...)` | `setMenuBar`에 전달할 메뉴 표시줄 |
+| `menuBar(widgets...)` | `setMenuBar`에 전달할 메뉴 표시줄입니다. `menu` 외에 `button`, `combo`, `label`, `spacer()` 같은 위젯도 받습니다. |
 | `menu(title, entries...)` | 메뉴. 메뉴 안에 두면 하위 메뉴가 됩니다. |
 | `item(text)`, `item(text, shortcut)` | 콜백이 없는 항목입니다. `.onClick()`으로 콜백을 추가합니다. |
 | `item(text, callback)` | 콜백을 호출하는 항목 |
@@ -974,7 +1059,35 @@ ui.setMenuBar(
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
 | `separator()` | 구분선 |
 
-단축키는 `Ctrl`, `Shift`, `Alt`와 키를 `+`로 연결해 지정합니다. 예: `Ctrl+Shift+S`. macOS에서는 Command 키가 `Ctrl`로 동작합니다. 대화 상자가 열려 있는 동안 단축키는 동작하지 않습니다.
+```cpp
+int heading = 0;
+std::vector<std::string> headings{"Body", "Title"};
+ui.setMenuBar(
+    menuBar(
+        menu("File", item("Quit").onClick([&] { ui.close(); })),
+        combo(heading, headings),
+        button("B"),
+        spacer(),
+        button(icon("settings"))
+    )
+);
+```
+
+`menu`가 아닌 위젯은 왼쪽부터 순서대로 배치하며 세로 가운데에 정렬합니다. 메뉴가 열린 상태에서 포인터를 올려도 다른 메뉴가 열리지 않으며, Tab 포커스를 받지 않습니다.
+
+단축키는 수정 키(`Ctrl`, `Shift`, `Alt`) 0개 이상과 키 하나를 `+`로 연결해 지정합니다. 예: `Ctrl+Shift+S`. 이름은 대소문자를 구분하지 않으며 공백은 무시합니다. macOS에서는 Command 키가 `Ctrl`로 동작합니다. 대화 상자가 열려 있는 동안 단축키는 동작하지 않습니다.
+
+| 키 | 이름 |
+|---|---|
+| 문자와 숫자 | `A`~`Z`, `0`~`9` |
+| 기능 키 | `F1`~`F12` |
+| 더하기 | `Plus`, `+`. `Ctrl++`는 `Ctrl+Plus`와 같습니다. Shift 여부와 관계없이 `=` 키와 숫자 키패드 `+`에 반응합니다. |
+| 빼기 | `Minus`, `-`. `-` 키와 숫자 키패드 `-`에 반응합니다. |
+| 기타 키 | `Esc`, `Escape`, `Enter`, `Tab`, `Backspace`, `Del`, `Delete`, `Insert`, `Space`, `Left`, `Right`, `Up`, `Down`, `Home`, `End`, `PageUp`, `PageDown`, `=`, `,`, `.`, `/` |
+
+메뉴 표시줄에 `Ctrl+Plus`와 `Ctrl+Shift+Plus`가 함께 있으면 Ctrl+Shift+=는 Shift가 있는 항목을 실행합니다.
+
+메뉴에는 단축키 텍스트를 지정한 그대로 표시합니다. 읽을 수 없는 단축키는 동작하지 않으며, `ui.shortcutError()`가 항목 텍스트와 함께 한 줄에 하나씩 반환합니다.
 
 ### status bar
 
@@ -1007,6 +1120,7 @@ ui.setStatusBar(
 | `toast(text...)`, `toast(text..., duration)` | [토스트 알림](#toast)을 표시합니다 |
 | `openFile`, `openFiles`, `saveFile`, `openFolder` | [파일 대화 상자](#file-dialogs)를 엽니다 |
 | `const std::string& iconError() const` | 찾지 못했거나 읽지 못한 아이콘을 한 줄에 하나씩 반환합니다 |
+| `const std::string& shortcutError() const` | 읽지 못한 메뉴 단축키를 한 줄에 하나씩 반환합니다 |
 | `void run()` | 창이 닫히거나 `close()`가 호출될 때까지 이벤트를 처리합니다 |
 | `void close()` | `run()`을 종료합니다 |
 

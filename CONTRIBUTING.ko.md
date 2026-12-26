@@ -80,6 +80,7 @@ ASAN_OPTIONS=detect_leaks=0 ctest --test-dir build-asan --output-on-failure
 | `draw.hpp` | `Color` |
 | `event.hpp` | `Event`, `EventType`, `Key`, `MouseButton` |
 | `font.hpp` | `Font` |
+| `text_file.hpp` | `readText`, `writeText`, `LineEnd` |
 | `image.hpp` `layout.hpp` `look.hpp` `cursor.hpp` | 다른 헤더가 사용하는 `cx::gui::detail`의 내부 타입 |
 
 ## 코드 스타일

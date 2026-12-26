@@ -107,7 +107,7 @@ button { background: #2563eb; }
 
 명시도와 `!important`는 CSS와 같게 동작합니다.
 
-타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
+타입 선택자는 `window` `column` `row` `label` `button` `checkbox` `radio` `radioitem` `toggle` `input` `textarea` `spin` `slider` `progress` `combo` `option` `list` `listitem` `table` `tablehead` `tablecolumn` `tablerow` `tree` `treeitem` `spacer` `image` `scroll` `scrollbar` `hsplit` `vsplit` `splitter` `collapse` `tabs` `tabbar` `tabbutton` `tabpage` `pages` `dialog` `tooltip` `contextmenu` `titlebar` `titlebutton` `menubar` `menu` `item` `separator` `statusbar` `toasts` `toast` `icon`입니다. 위젯별 내용은 [위젯별 레퍼런스](#위젯별-레퍼런스)에 있습니다.
 
 ## 의사 클래스
 
@@ -432,6 +432,12 @@ radioitem:checked .status {
 
 `scrollbar`나 `scrollbar::thumb`를 지정한 규칙이 없으면 `scrollbar-color`로 손잡이와 트랙 색상을 지정합니다.
 
+### spacer
+
+| 선택자 | 대상 |
+|---|---|
+| `spacer` | 빈 위젯. 기본 스타일은 `flex: 1`입니다. `flex: 0`과 함께 `width`나 `height`를 지정하면 고정 크기가 됩니다. |
+
 ### hsplit and vsplit
 
 | 선택자 | 대상 |
@@ -455,12 +461,18 @@ radioitem:checked .status {
 
 | 선택자 | 대상 |
 |---|---|
-| `tabs` | 위젯 전체 |
+| `tabs` | 위젯 전체. `tabbar()`도 `tabpage` 없이 `tabbar`만 있는 `tabs`를 만듭니다. |
 | `tabbar` | 탭 버튼이 놓이는 행. 들어가지 않는 탭은 잘리고 가로로 스크롤됩니다. |
 | `tabbutton` | 탭 버튼. `:hover` `:checked` `:focus` `:disabled` |
 | `tabbutton::close` | 닫을 수 있는 탭의 닫기 버튼. `mark-shape`, `:hover` `:active` |
 | `tabbutton::dirty` | `.dirty()` 변수가 `true`인 탭의 점 |
 | `tabpage` | 선택된 페이지 영역 |
+
+### pages
+
+| 선택자 | 대상 |
+|---|---|
+| `pages` | 위젯 전체. 각 페이지는 전달하거나 `make`가 반환한 위젯 그대로이며 `tabpage`로 감싸지 않습니다. |
 
 ### dialog
 
@@ -525,7 +537,7 @@ radioitem:checked .status {
 
 | 선택자 | 대상 |
 |---|---|
-| `menubar` | 메뉴 표시줄 |
+| `menubar` | 메뉴 표시줄. `gap`으로 위젯 사이 간격을 지정합니다. |
 | `menu` | 메뉴 제목 |
 | `menu::popup` | 열린 메뉴 |
 | `item` | 메뉴 항목. `:hover` `:checked` `:disabled` |

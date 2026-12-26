@@ -154,6 +154,65 @@ static void testShortcut() {
     CHECK(drawn(ui, "Ctrl+C"));
 }
 
+static void press(Ui& ui, Key k, bool ctrl, bool shift = false) {
+    Event e;
+    e.type = EventType::KeyDown;
+    e.key = k;
+    e.ctrl = ctrl;
+    e.shift = shift;
+    ui.handle(e);
+}
+
+static void testPlusMinus() {
+    Window window{"callbacks", 400, 300};
+    Renderer renderer{window};
+    Ui ui{window, renderer};
+    int in = 0, out = 0, plus = 0, big = 0, named = 0;
+    bool flag = false;
+    ui.setMenuBar(menuBar(
+        menu(
+            "View",
+            item("Zoom in", "Ctrl++", [&] { ++in; }),
+            item("Zoom out").shortcut("ctrl+MINUS").onClick([&] { ++out; }),
+            item("Bigger", "Ctrl+Shift++", [&] { ++big; }),
+            item("Named", "Alt+Plus", [&] { ++named; })
+        ),
+        menu(
+            "Bad",
+            item("Unknown", "Ctrl+Foo", [&] { ++plus; }),
+            item("Empty", "Ctrl+", [&] { ++plus; }),
+            check("Check", "Hyper+Q", flag),
+            item("Removed", "Ctrl+Bar").shortcut(""),
+            item("Fixed", "Ctrl+Baz").shortcut("F2")
+        )
+    ));
+    ui.paint();
+    press(ui, Key::Equal, true);
+    press(ui, Key::Equal, true, true);
+    press(ui, Key::Plus, true);
+    CHECK(in == 2 && big == 1);
+    press(ui, Key::Minus, true);
+    CHECK(out == 1);
+    press(ui, Key::Minus, true, true);
+    CHECK(out == 1);
+    Event alt;
+    alt.type = EventType::KeyDown;
+    alt.key = Key::Plus;
+    alt.alt = true;
+    ui.handle(alt);
+    CHECK(named == 1);
+    CHECK(ui.shortcutError() == "Unknown shortcut: Ctrl+Foo (Unknown)\nUnknown shortcut: Ctrl+ (Empty)\nUnknown shortcut: Hyper+Q (Check)\n");
+    CHECK(plus == 0);
+    Ui other{window, renderer};
+    int zoom = 0;
+    other.setMenuBar(menuBar(menu("View", item("Zoom in").shortcut("Ctrl++").onClick([&] { ++zoom; }))));
+    other.paint();
+    press(other, Key::Equal, true, true);
+    press(other, Key::Equal, true);
+    press(other, Key::Plus, true);
+    CHECK(zoom == 3 && other.shortcutError().empty());
+}
+
 static void testEnabled() {
     int a = 0, b = 0, c = 0, d = 0, e = 0;
     bool on = false;
@@ -292,6 +351,7 @@ int main() {
     testTabs();
     testIgnored();
     testShortcut();
+    testPlusMinus();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

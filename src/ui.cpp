@@ -24,13 +24,19 @@ using namespace detail;
 
 namespace {
 
+bool loose_plus = false;
+
 struct Shortcut {
     Key key = Key::None;
     bool ctrl = false;
     bool shift = false;
     bool alt = false;
 
-    bool matches(const Event& e) const { return key != Key::None && e.key == key && e.ctrl == ctrl && e.shift == shift && e.alt == alt; }
+    bool matches(const Event& e) const {
+        if (key == Key::None || e.ctrl != ctrl || e.alt != alt) return false;
+        if (key == Key::Plus) return (e.key == Key::Plus || e.key == Key::Equal) && (e.shift == shift || (loose_plus && !shift));
+        return e.key == key && e.shift == shift;
+    }
 };
 
 Key keyFromName(const std::string& name) {
@@ -47,16 +53,27 @@ Key keyFromName(const std::string& name) {
         {"del", Key::Delete},     {"delete", Key::Delete},     {"left", Key::Left},   {"right", Key::Right}, {"up", Key::Up},
         {"down", Key::Down},      {"home", Key::Home},         {"end", Key::End},     {"pageup", Key::PageUp}, {"pagedown", Key::PageDown},
         {"insert", Key::Insert},  {"space", Key::Space},       {"-", Key::Minus},     {"=", Key::Equal},     {",", Key::Comma},
-        {".", Key::Period},       {"/", Key::Slash},
+        {".", Key::Period},       {"/", Key::Slash},           {"+", Key::Plus},      {"plus", Key::Plus},   {"minus", Key::Minus},
     };
     for (const auto& [text, key] : names)
         if (name == text) return key;
     return Key::None;
 }
 
-Shortcut parseShortcut(const std::string& text) {
+Shortcut parseShortcut(std::string text) {
+    text.erase(std::remove(text.begin(), text.end(), ' '), text.end());
     Shortcut s;
     std::string part;
+    if (text.size() >= 2 && text.back() == '+' && text[text.size() - 2] == '+') {
+        Shortcut mods = text.size() == 2 ? Shortcut{} : parseShortcut(text.substr(0, text.size() - 2) + "+a");
+        if (text.size() > 2 && mods.key == Key::None) return Shortcut{};
+        mods.key = Key::Plus;
+        return mods;
+    }
+    if (text == "+") {
+        s.key = Key::Plus;
+        return s;
+    }
     auto finish = [&] {
         if (part == "ctrl")
             s.ctrl = true;
@@ -1481,33 +1498,37 @@ private:
     float shown_offset_ = 0;
 };
 
+enum class TabsMode { Full, BarOnly, PagesOnly };
+
 class Tabs : public Node {
 public:
-    Tabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change) : value_(value), on_change_(std::move(on_change)) {
+    Tabs(int& value, std::vector<NodePtr> pages, std::function<void()> on_change, TabsMode mode = TabsMode::Full) : value_(value), on_change_(std::move(on_change)), mode_(mode) {
         children.push_back(std::make_unique<TabBar>());
         bar_ = static_cast<TabBar*>(children.front().get());
         for (NodePtr& page : pages) addPage(std::move(page));
         shown_ = current();
     }
 
-    Tabs(int& value, TabSource source, std::function<void()> on_change) : value_(value), on_change_(std::move(on_change)), source_(std::move(source)) {
+    Tabs(int& value, TabSource source, std::function<void()> on_change, TabsMode mode = TabsMode::Full) : value_(value), on_change_(std::move(on_change)), source_(std::move(source)), mode_(mode) {
         children.push_back(std::make_unique<TabBar>());
         bar_ = static_cast<TabBar*>(children.front().get());
         build();
         shown_ = current();
     }
 
-    const char* type() const override { return "tabs"; }
+    const char* type() const override { return mode_ == TabsMode::PagesOnly ? "pages" : "tabs"; }
 
     bool stretches() const override { return true; }
 
     int count() const { return static_cast<int>(children.size()) - 1; }
 
-    int current() const { return value_ >= 0 && value_ < count() ? value_ : 0; }
+    int current() const { return value_ >= 0 && value_ < count() ? value_ : mode_ == TabsMode::PagesOnly ? -1 : 0; }
 
     bool selectable(int i) const { return i >= 0 && i < count() && children[static_cast<std::size_t>(i) + 1]->isEnabled(); }
 
     Node* button(int i) const { return i >= 0 && i < count() ? bar_->children[static_cast<std::size_t>(i)].get() : nullptr; }
+
+    bool barHidden() const { return bar_->layout.hidden; }
 
     void choose(int i) {
         if (!selectable(i)) return;
@@ -1569,21 +1590,24 @@ public:
     void measure(const TextStyle& style) override {
         Node::measure(style);
         int shown = current();
+        bool bar_only = mode_ == TabsMode::BarOnly;
+        if (mode_ == TabsMode::PagesOnly) bar_->layout.hidden = true;
         hidden_.assign(static_cast<std::size_t>(count()), false);
         Edges pad = padding();
-        float width = bar_->natural_width;
+        float width = bar_->layout.hidden ? 0 : bar_->natural_width;
         page_height_ = 0;
         for (int i = 0; i < count(); ++i) {
             Node& page = *children[static_cast<std::size_t>(i) + 1];
-            hidden_[static_cast<std::size_t>(i)] = page.layout.hidden;
-            if (!page.layout.hidden) {
+            hidden_[static_cast<std::size_t>(i)] = page.layout.hidden || bar_only;
+            if (!hidden_[static_cast<std::size_t>(i)]) {
                 width = std::max(width, page.natural_width);
                 page_height_ = std::max(page_height_, page.natural_height);
             }
-            page.layout.hidden = page.layout.hidden || i != shown;
+            page.layout.hidden = page.layout.hidden || i != shown || bar_only;
         }
+        float bar = bar_->layout.hidden ? 0 : bar_->natural_height + (bar_only ? 0 : gap());
         rect.width = width + pad.left + pad.right;
-        rect.height = bar_->natural_height + gap() + page_height_ + pad.top + pad.bottom;
+        rect.height = bar + (bar_only ? 0 : page_height_) + pad.top + pad.bottom;
     }
 
     float narrowWidth(bool broken) const override {
@@ -1601,6 +1625,7 @@ public:
         float tallest = 0;
         for (int i = 0; i < count(); ++i)
             if (!hidden_[static_cast<std::size_t>(i)]) tallest = std::max(tallest, children[static_cast<std::size_t>(i) + 1]->heightFor(inner));
+        if (mode_ == TabsMode::BarOnly) return (bar_->layout.hidden ? 0 : bar_->natural_height) + pad.top + pad.bottom;
         return (bar_->layout.hidden ? 0 : bar_->natural_height + gap()) + tallest + pad.top + pad.bottom;
     }
 
@@ -1614,7 +1639,7 @@ public:
             bar_->rect.width = inner;
             bar_->rect.height = bar_->natural_height;
             bar_->place(x + pad.left, top);
-            if (revealed_ != current() && count() > 0) {
+            if (revealed_ != current() && button(current())) {
                 revealed_ = current();
                 if (bar_->show(*button(current()))) bar_->place(x + pad.left, top);
             }
@@ -1638,6 +1663,13 @@ public:
 
 private:
     void addPage(NodePtr page) {
+        if (mode_ == TabsMode::PagesOnly) {
+            if (!page) page = std::make_unique<Box>("column", false);
+            auto button = std::make_unique<TabButton>(*this, count(), nullptr, std::vector<LabelPart>{}, nullptr, nullptr);
+            addChild(*bar_, std::move(button));
+            children.push_back(std::move(page));
+            return;
+        }
         if (!page) page = std::make_unique<TabPage>(nullptr, std::vector<LabelPart>{}, nullptr);
         if (!dynamic_cast<TabPage*>(page.get())) page = std::make_unique<TabPage>(nullptr, std::vector<LabelPart>{}, std::move(page));
         auto& source = static_cast<TabPage&>(*page);
@@ -1669,6 +1701,7 @@ private:
     int revealed_ = -1;
     float page_height_ = 0;
     std::vector<bool> hidden_;
+    TabsMode mode_ = TabsMode::Full;
 };
 
 bool TabButton::checked() const { return owner_.current() == index_; }
@@ -2177,6 +2210,8 @@ public:
         keys_ = parseShortcut(keys);
     }
 
+    std::string shortcutError() const override { return !shortcut_.text.empty() && keys_.key == Key::None ? "Unknown shortcut: " + shortcut_.text + " (" + label_ + ")\n" : ""; }
+
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
 private:
@@ -2199,6 +2234,8 @@ public:
         shortcut_.text = keys;
         keys_ = parseShortcut(keys);
     }
+
+    std::string shortcutError() const override { return !shortcut_.text.empty() && keys_.key == Key::None ? "Unknown shortcut: " + shortcut_.text + " (" + label_ + ")\n" : ""; }
 
     Node* findShortcut(const Event& e) override { return isEnabled() && keys_.matches(e) ? this : nullptr; }
 
@@ -2294,6 +2331,17 @@ public:
         float width = rect.width - pad.left - pad.right;
         float height = rect.height - pad.top - pad.bottom;
         if (width > 0 && height > 0) list.rect(rect.x + pad.left, rect.y + pad.top, width, height, look.color ? textColor(style, false) : kBorder);
+    }
+};
+
+class Spacer : public Node {
+public:
+    const char* type() const override { return "spacer"; }
+
+    void measure(const TextStyle& style) override {
+        Node::measure(style);
+        rect.width = std::max(0.f, resolve(layout.width, -1, 0));
+        rect.height = std::max(0.f, resolve(layout.height, -1, 0));
     }
 };
 
@@ -2513,11 +2561,26 @@ public:
         rect.y = y;
         Edges pad = padding();
         float room = rect.height - pad.top - pad.bottom;
+        float gap = std::max(0.f, resolve(layout.column_gap, -1, 0));
+        float used = 0;
+        float grow = 0;
+        int shown = 0;
+        for (const NodePtr& child : children) {
+            if (child->layout.hidden) continue;
+            child->rect.width = child->natural_width;
+            child->rect.height = child->natural_height;
+            used += child->rect.width;
+            grow += std::max(0.f, child->layout.grow);
+            ++shown;
+        }
+        if (shown > 1) used += gap * static_cast<float>(shown - 1);
+        float spare = std::max(0.f, rect.width - pad.left - pad.right - used);
         float cx = x + pad.left;
         for (const NodePtr& child : children) {
             if (child->layout.hidden) continue;
-            child->place(cx, std::round(y + pad.top + (room - child->rect.height) / 2));
-            cx += child->rect.width;
+            if (grow > 0 && child->layout.grow > 0) child->rect.width += std::floor(spare * child->layout.grow / grow);
+            child->place(std::round(cx), std::round(y + pad.top + (room - child->rect.height) / 2));
+            cx += child->rect.width + gap;
         }
     }
 
@@ -5024,6 +5087,8 @@ void Node::addOnOpen(std::function<void()>) {}
 
 void Node::setShortcut(const std::string&) {}
 
+std::string Node::shortcutError() const { return {}; }
+
 void Node::chain(std::function<void()>& slot, std::function<void()> f) {
     if (!f) return;
     if (!slot) {
@@ -5182,6 +5247,12 @@ NodePtr detail::makeTabs(int& value, std::vector<NodePtr> pages, std::function<v
 
 NodePtr detail::makeTabs(int& value, TabSource source, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(source), std::move(on_change)); }
 
+NodePtr detail::makeTabBar(int& value, TabSource source, std::function<void()> on_change) { return std::make_unique<Tabs>(value, std::move(source), std::move(on_change), TabsMode::BarOnly); }
+
+NodePtr detail::makePages(int& value, std::vector<NodePtr> pages) { return std::make_unique<Tabs>(value, std::move(pages), nullptr, TabsMode::PagesOnly); }
+
+NodePtr detail::makePages(int& value, TabSource source) { return std::make_unique<Tabs>(value, std::move(source), nullptr, TabsMode::PagesOnly); }
+
 NodePtr list(int& selected, std::vector<std::string>& items, int rows, std::function<void()> on_change, std::function<void()> on_open) {
     return std::make_unique<ListBox>(selected, &items, std::vector<std::string>{}, rows, std::move(on_change), std::move(on_open));
 }
@@ -5207,6 +5278,8 @@ NodePtr detail::makeMenuBar() { return std::make_unique<MenuBar>(); }
 NodePtr detail::makeMenu(std::string title) { return std::make_unique<Menu>(std::move(title)); }
 
 NodePtr separator() { return std::make_unique<Separator>(); }
+
+NodePtr spacer() { return std::make_unique<Spacer>(); }
 
 NodePtr item(std::string label, std::string shortcut, std::function<void()> on_click) {
     return std::make_unique<Item>(nullptr, std::move(label), std::move(shortcut), std::move(on_click));
@@ -5665,6 +5738,29 @@ bool Ui::checkStyle() {
 
 const std::string& Ui::styleError() const { return style_error_; }
 
+static void collectShortcutErrors(const Node& node, std::string& out) {
+    out += node.shortcutError();
+    for (const NodePtr& child : node.children) collectShortcutErrors(*child, out);
+}
+
+Node* Ui::findMenuShortcut(const Event& e) {
+    loose_plus = false;
+    Node* found = bar_->findShortcut(e);
+    if (!found && e.shift && (e.key == Key::Equal || e.key == Key::Plus)) {
+        loose_plus = true;
+        found = bar_->findShortcut(e);
+        loose_plus = false;
+    }
+    return found;
+}
+
+const std::string& Ui::shortcutError() const {
+    shortcut_error_.clear();
+    for (const NodePtr* node : {&root_, &title_, &bar_, &status_})
+        if (*node) collectShortcutErrors(**node, shortcut_error_);
+    return shortcut_error_;
+}
+
 const std::string& Ui::iconError() const {
     icon_error_.clear();
     for (const NodePtr* node : {&root_, &title_, &bar_, &status_})
@@ -5862,7 +5958,7 @@ bool Ui::syncTabs(bool run_pending) {
             if (inside(back)) back = nullptr;
         all_dialogs_.erase(std::remove_if(all_dialogs_.begin(), all_dialogs_.end(), inside), all_dialogs_.end());
         tabs.rebuild();
-        if (bar_focus && tabs.count() > 0) {
+        if (bar_focus && tabs.button(tabs.current())) {
             focused_ = tabs.button(tabs.current());
             focused_->focused = true;
         }
@@ -6036,7 +6132,7 @@ bool Ui::switchTabs(bool backwards) {
     bool inside = focused_ && owns(*tabs, focused_);
     Node* next = tabs->move(tabs->current(), backwards ? -1 : 1);
     if (!next) return true;
-    if (inside) setFocus(next);
+    if (inside) setFocus(tabs->barHidden() ? nullptr : next);
     layout();
     dirty_ = true;
     return true;
@@ -6093,7 +6189,7 @@ void Ui::hover(float x, float y, bool moved) {
     if (!menus || !hovered_) return;
     if (menus->hitOverlay(x, y) == hovered_) {
         if (hovered_ != before || (hovered_->opensPopup() && !hovered_->open)) open(hovered_, true);
-    } else if (menus == bar_.get() && moved && hovered_->opensPopup() && !hovered_->open) {
+    } else if (menus == bar_.get() && moved && dynamic_cast<Menu*>(hovered_) && !hovered_->open) {
         bar_->closePopups();
         open(hovered_, false);
     }
@@ -6180,7 +6276,7 @@ void Ui::handle(const Event& e) {
                 revealFocus();
             } else if (e.key == Key::Tab && !e.ctrl && !e.alt && !popupOpen() && focusNext(e.shift)) {
                 break;
-            } else if (Node* node = bar_ && !e.repeat && dialogs_.empty() ? bar_->findShortcut(e) : nullptr) {
+            } else if (Node* node = bar_ && !e.repeat && dialogs_.empty() ? findMenuShortcut(e) : nullptr) {
                 activate(node, true);
                 aiming_ = false;
                 dirty_ = true;

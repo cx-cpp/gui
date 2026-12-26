@@ -33,9 +33,9 @@ The source of this window is in [Examples](docs/examples.md#player).
 | Text input | `input` (single line), `textarea` (multi-line), placeholder text, selection, clipboard, Hangul IME composition |
 | Numbers | `spin`, `slider`, `progress` |
 | Lists | `combo`, `list`, `table` (sortable, resizable columns), `tree` (expandable rows) |
-| Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, collapsible panes), `collapse`, `tabs` (fixed pages, or one closable tab per vector element) |
+| Containers | `column`, `row`, `scroll`, `hsplit` and `vsplit` (minimum sizes, collapsible panes), `collapse`, `tabs` (fixed pages, or one closable tab per vector element), `tabbar` (row of tabs only), `pages` (content of one page, without tabs), `spacer` |
 | Overlays | `dialog` (modal), `tooltip`, `contextmenu`, toast notifications |
-| Window parts | System title bar or a title bar made of widgets, menu bar with submenus and shortcuts, status bar |
+| Window parts | System title bar or a title bar made of widgets, menu bar with submenus, shortcuts and other widgets, status bar |
 | Keyboard | Tab and Shift+Tab focus navigation, arrow keys, Enter, Space, Esc, menu key |
 | Method chaining | `.icon()`, `.style()`, `.enabled()`, `.tooltip()`, `.onClick()`, `.onChange()`, `.onSubmit()`, `.onOpen()` and `.shortcut()` on any widget function |
 | Layout | Rows and columns with CSS flexbox properties |
@@ -43,7 +43,7 @@ The source of this window is in [Examples](docs/examples.md#player).
 | Style files | `@import` with paths relative to the importing file, reloading of every imported file at runtime |
 | Icons | 44 built-in SVG icons colored with the text color, SVG and PNG files, icons in buttons, menus, tabs, toggles and sections |
 | Images | PNG and JPEG |
-| Files | File reading and writing, native open, save and folder dialogs |
+| Files | `readText` and `writeText` for UTF-8 text files (byte order mark, line ends, safe replace), native open, save and folder dialogs |
 
 Every feature in this table has automated tests. The native file dialogs are tested only for the case where no dialog can be opened. No feature is experimental.
 

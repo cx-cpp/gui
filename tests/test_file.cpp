@@ -5,6 +5,8 @@
 #include <cx/gui/ui.hpp>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
+#include <string>
 #include <thread>
 
 static int failed = 0;
@@ -195,6 +197,54 @@ static void testRun() {
     CHECK((p.renderer.pixel(100, 50) == Color{0, 255, 0, 255}));
 }
 
+static std::string bytes(const fs::path& path) {
+    std::ifstream file(path, std::ios::binary);
+    return std::string((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+}
+
+static void put(const fs::path& path, const std::string& data) {
+    std::ofstream file(path, std::ios::binary);
+    file << data;
+}
+
+static void testTextFiles(const fs::path& here) {
+    std::string folder = "한글 폴더";
+    fs::path dir = here / fs::path(std::u8string(folder.begin(), folder.end()));
+    fs::create_directories(dir);
+    std::string name = "한글 폴더/메모.txt";
+    fs::path file = here / fs::path(std::u8string(name.begin(), name.end()));
+    put(file, "\xEF\xBB\xBF" "one\r\ntwo\rthree\nfour");
+    std::string text = "old";
+    CHECK(readText(name, text));
+    CHECK(text == "one\ntwo\nthree\nfour");
+    std::string kept = "kept";
+    CHECK(!readText("없는 파일.txt", kept));
+    CHECK(kept == "kept");
+    CHECK(writeText(name, "a\nb\r\nc", LineEnd::CRLF));
+    CHECK(bytes(file) == "a\r\nb\r\nc");
+    CHECK(writeText(name, "x\r\ny\n", LineEnd::LF));
+    CHECK(bytes(file) == "x\ny\n");
+    CHECK(writeText(name, "z\n"));
+#ifdef _WIN32
+    CHECK(bytes(file) == "z\r\n");
+#else
+    CHECK(bytes(file) == "z\n");
+#endif
+    std::string fresh = "한글 폴더/새 파일.txt";
+    CHECK(writeText(fresh, "new"));
+    std::string back;
+    CHECK(readText(fresh, back) && back == "new");
+    CHECK(!writeText("없는 폴더/파일.txt", "x"));
+    CHECK(!writeText("", "x"));
+    int leftovers = 0;
+    for (const auto& entry : fs::directory_iterator(dir))
+        if (entry.path().u8string().find(u8".cxtmp") != std::u8string::npos) ++leftovers;
+    CHECK(leftovers == 0);
+    std::string empty = "unchanged";
+    put(dir / "empty.txt", "");
+    CHECK(readText("한글 폴더/empty.txt", empty) && empty.empty());
+}
+
 int main() {
     fs::path here = fs::temp_directory_path() / ("cx_gui_file_" + std::to_string(SDL_GetPerformanceCounter()));
     fs::path before = fs::current_path();
@@ -206,6 +256,7 @@ int main() {
     testImport();
     testWatchImport();
     testRun();
+    testTextFiles(here);
     fs::current_path(before);
     fs::remove_all(here);
     std::printf(failed ? "%d FAILED\n" : "all checks passed\n", failed);
