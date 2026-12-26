@@ -160,6 +160,7 @@ void notepadWindow(Ui& ui) {
 | `T Ui::find<T>(const std::string& name)` | Returns the handle of the widget with the id. `T` is `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin` or `Widget`. Without `T`, returns a `Widget`. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | Adds the callback to the default event: `onChange` for a value widget, `onClick` for others |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | Adds the callback to `"click"`, `"change"`, `"submit"` or `"open"` |
+| `void Ui::on(const std::string& name, std::function<void(const std::string&)> callback)` | For `items()`: the callback receives the string of the clicked entry. Other widgets add a line to `idError()`. |
 | `const std::string& Ui::idError() const` | Problems with ids, one per line |
 
 | Item | Rule |
@@ -1156,6 +1157,7 @@ ui.setMenuBar(
 | `check(text, true)`, `check(text, shortcut, true)` | Entry that holds its value. Returns a [`Check`](#widgets-that-hold-their-value). |
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | Sets the shortcut text and the key. Replaces a shortcut given as an argument. An empty string removes the shortcut. |
 | `items(std::vector<std::string>&, callback)` | One entry for each string. The callback is `std::function<void(const std::string&)>` and receives the string. |
+| `items(std::vector<std::string>&)` | Same, without a callback. Add one with `ui.on(name, callback)`. An `&` in a string is shown as it is. |
 | `separator()` | Separator line |
 
 ```cpp

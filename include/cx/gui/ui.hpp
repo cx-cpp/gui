@@ -360,6 +360,7 @@ public:
     virtual void addOnChange(std::function<void()> callback);
     virtual void addOnSubmit(std::function<void()> callback);
     virtual void addOnOpen(std::function<void()> callback);
+    virtual bool addOnPick(std::function<void(const std::string&)> callback);
     virtual void setShortcut(const std::string& keys);
     virtual std::string shortcutError() const;
     static void chain(std::function<void()>& slot, std::function<void()> callback);
@@ -851,6 +852,7 @@ NodePtr item(std::string label, S&& shortcut) {
 NodePtr check(std::string label, bool& value);
 NodePtr check(std::string label, std::string shortcut, bool& value);
 NodePtr items(std::vector<std::string>& list, std::function<void(const std::string&)> on_click);
+NodePtr items(std::vector<std::string>& list);
 NodePtr enabled(bool& flag, NodePtr widget);
 NodePtr enabled(bool&& value, NodePtr widget);
 
@@ -1002,6 +1004,7 @@ public:
     }
     void on(const std::string& name, std::function<void()> function);
     void on(const std::string& name, const std::string& event, std::function<void()> function);
+    void on(const std::string& name, std::function<void(const std::string&)> function);
     const std::string& idError() const;
     App& app() const;
     void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done = nullptr);

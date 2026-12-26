@@ -245,6 +245,31 @@ static void testAppOpenBuild() {
     CHECK(threw);
 }
 
+static void testItemsOn() {
+    Window window("items", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    std::vector<std::string> recent{"a.txt", "R&D.txt"};
+    std::vector<std::string> picked;
+    ui.setMenuBar(menuBar(menu("File", menu("Recent", items(recent).id("recent")), item("Quit").id("quit"))));
+    ui.on("recent", [&](const std::string& path) { picked.push_back(path); });
+    ui.on("recent", [&](const std::string& path) { picked.push_back("again " + path); });
+    ui.on("quit", [&](const std::string&) { picked.push_back("never"); });
+    CHECK(ui.idError().find("'quit' does not pass text") != std::string::npos);
+    ui.paint();
+    clickText(ui, "File");
+    clickText(ui, "Recent");
+    CHECK(findText(ui, "R&D.txt"));
+    clickText(ui, "R&D.txt");
+    CHECK((picked == std::vector<std::string>{"R&D.txt", "again R&D.txt"}));
+    recent.push_back("c.txt");
+    clickText(ui, "File");
+    clickText(ui, "Recent");
+    clickText(ui, "c.txt");
+    CHECK(picked.size() == 4 && picked[2] == "c.txt");
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -256,6 +281,7 @@ int main() {
     testDuplicateIds();
     testBoundStillWorks();
     testAppOpenBuild();
+    testItemsOn();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;

@@ -160,6 +160,7 @@ void notepadWindow(Ui& ui) {
 | `T Ui::find<T>(const std::string& name)` | 그 id를 가진 위젯의 핸들을 반환합니다. `T`는 `Input`, `TextArea`, `Check`, `Combo`, `List`, `Slider`, `Spin`, `Widget` 중 하나입니다. `T`를 생략하면 `Widget`을 반환합니다. |
 | `void Ui::on(const std::string& name, std::function<void()> callback)` | 기본 이벤트에 콜백을 추가합니다. 값 위젯은 `onChange`, 그 밖의 위젯은 `onClick`입니다. |
 | `void Ui::on(const std::string& name, const std::string& event, std::function<void()> callback)` | `"click"`, `"change"`, `"submit"`, `"open"` 중 지정한 이벤트에 콜백을 추가합니다 |
+| `void Ui::on(const std::string& name, std::function<void(const std::string&)> callback)` | `items()` 전용입니다. 콜백은 클릭한 항목의 문자열을 받습니다. 다른 위젯이면 `idError()`에 한 줄이 남습니다. |
 | `const std::string& Ui::idError() const` | id 관련 문제를 한 줄에 하나씩 반환합니다 |
 
 | 항목 | 규칙 |
@@ -1156,6 +1157,7 @@ ui.setMenuBar(
 | `check(text, true)`, `check(text, shortcut, true)` | 값을 직접 보관하는 항목. [`Check`](#값을-가지는-위젯)를 반환합니다. |
 | `item(...).shortcut(keys)`, `check(...).shortcut(keys)` | 단축키 텍스트와 키를 함께 지정합니다. 인자로 준 단축키를 대체하며, 빈 문자열을 주면 단축키를 제거합니다. |
 | `items(std::vector<std::string>&, callback)` | 문자열마다 항목을 하나씩 만듭니다. 콜백은 `std::function<void(const std::string&)>`이며 해당 문자열을 받습니다. |
+| `items(std::vector<std::string>&)` | 콜백 없이 같은 항목을 만듭니다. 콜백은 `ui.on(name, callback)`으로 추가합니다. 문자열 안의 `&`는 그대로 표시합니다. |
 | `separator()` | 구분선 |
 
 ```cpp
