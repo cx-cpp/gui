@@ -1298,6 +1298,7 @@ void StyleSheet::parse(const std::string& css) {
     bold_ = false;
     animates_ = css.find("ransition") != std::string::npos || css.find("RANSITION") != std::string::npos;
     imports_.clear();
+    uses_scheme_ = false;
     chain_.clear();
     chain_names_.clear();
     if (!origin_.empty()) {
@@ -1370,7 +1371,9 @@ void StyleSheet::parseText(const std::string& css) {
         }
         std::string body = text.substr(open + 1, close - open - 1);
         if (close >= text.size()) error(body_line, "missing '}'");
-        if (trim(selectors).compare(0, 1, "@") == 0)
+        if (lower(trim(selectors)).compare(0, 6, "@media") == 0 && (trim(selectors).size() == 6 || !isName(trim(selectors)[6])))
+            parseMedia(trim(selectors).substr(6), body, start_line, body_line);
+        else if (trim(selectors).compare(0, 1, "@") == 0)
             error(start_line, trim(selectors) + " is not supported");
         else if (body.find('{') != std::string::npos)
             error(start_line, "missing '}' or nested rule");
@@ -1379,7 +1382,26 @@ void StyleSheet::parseText(const std::string& css) {
         line = body_line + static_cast<int>(std::count(body.begin(), body.end(), '\n'));
         i = close + 1;
     }
-    if (chain_.size() <= (origin_.empty() ? 0u : 1u)) checkVariables();
+    if (!scheme_ && chain_.size() <= (origin_.empty() ? 0u : 1u)) checkVariables();
+}
+
+void StyleSheet::parseMedia(const std::string& condition, const std::string& body, int line, int body_line) {
+    std::string text;
+    for (char c : lower(condition))
+        if (!isSpace(c)) text += c;
+    int scheme = text == "(prefers-color-scheme:dark)" ? 2 : text == "(prefers-color-scheme:light)" ? 1 : 0;
+    if (!scheme) {
+        error(line, "@media supports only (prefers-color-scheme: dark) and (prefers-color-scheme: light)");
+        return;
+    }
+    if (scheme_) {
+        error(line, "@media cannot be nested");
+        return;
+    }
+    uses_scheme_ = true;
+    scheme_ = scheme;
+    parseText(std::string(static_cast<std::size_t>(std::max(0, body_line - 1)), '\n') + body);
+    scheme_ = 0;
 }
 
 void StyleSheet::checkVariables() {
@@ -1421,6 +1443,7 @@ void StyleSheet::parseRule(const std::string& selectors, const std::string& body
         rule.text = trim(part);
         rule.file = file_.empty() ? origin_name_ : file_;
         rule.line = selector_line;
+        rule.scheme = scheme_;
         parsed.push_back(std::move(rule));
     }
     rules_.insert(rules_.end(), std::make_move_iterator(parsed.begin()), std::make_move_iterator(parsed.end()));
@@ -1658,7 +1681,7 @@ std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<cons
     };
     std::vector<const Rule*> found;
     for (const Rule& rule : rules_)
-        if (rule.hint == hint && rule.part == part && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
+        if (rule.hint == hint && rule.part == part && (!rule.scheme || rule.scheme == (dark_ ? 2 : 1)) && states(rule) && matches(rule, path, hint)) found.push_back(&rule);
     std::stable_sort(found.begin(), found.end(), [](const Rule* a, const Rule* b) { return a->base != b->base ? a->base : a->weight < b->weight; });
     return found;
 }

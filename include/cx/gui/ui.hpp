@@ -783,6 +783,8 @@ public:
     void onDrop(std::function<void(const std::vector<std::string>&)> function);
     std::string clipboard() const;
     void setClipboard(const std::string& text);
+    std::string windowState() const;
+    bool restoreWindowState(const std::string& state);
     void ask(std::string text, std::vector<std::string> buttons, std::function<void(int picked)> done = nullptr);
     const detail::DrawList& drawList() const;
     bool animating() const;

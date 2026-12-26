@@ -5885,6 +5885,7 @@ void Ui::layout() {
     if (bar_) bars.push_back(bar_.get());
     if (status_) bars.push_back(status_.get());
     if (toasts_ && !toasts_->children.empty()) bars.push_back(toasts_.get());
+    if (sheet_->usesScheme()) sheet_->setDark(Window::darkTheme());
     sheet_->apply(content, bars, animation_, root_.get());
     if (listOpen() && !reachable(*root_, popup_) && !(title_ && reachable(*title_, popup_)) && !(status_ && reachable(*status_, popup_))) closePopups();
     TextStyle base = content.styled(style_);
@@ -6700,6 +6701,17 @@ void Ui::onDrop(std::function<void(const std::vector<std::string>&)> function) {
 std::string Ui::clipboard() const { return window_.clipboard(); }
 
 void Ui::setClipboard(const std::string& text) { window_.setClipboard(text); }
+
+std::string Ui::windowState() const { return window_.state(); }
+
+bool Ui::restoreWindowState(const std::string& state) {
+    bool ok = window_.restoreState(state);
+    if (ok) {
+        layout();
+        dirty_ = true;
+    }
+    return ok;
+}
 
 void Ui::drop(const Event& e) {
     std::vector<const Node*> path;

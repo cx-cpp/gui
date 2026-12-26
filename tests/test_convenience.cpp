@@ -23,6 +23,12 @@ using namespace cx::gui::detail;
 
 static Font font;
 
+namespace cx::gui {
+struct FrameProbe {
+    static void theme(int dark) { Window::forceTheme(dark); }
+};
+}  // namespace cx::gui
+
 static void send(Ui& ui, EventType type, float x = 0, float y = 0) {
     Event e;
     e.type = type;
@@ -378,6 +384,66 @@ static void testClipboard() {
     CHECK(ui.clipboard() == "C:/경로/파일.txt");
 }
 
+static void testWindowState() {
+    Window window("state", 400, 300);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    std::string first = ui.windowState();
+    int x = 0, y = 0, w = 0, h = 0, m = -1;
+    CHECK(std::sscanf(first.c_str(), "%d %d %d %d %d", &x, &y, &w, &h, &m) == 5);
+    CHECK(w == 400 && h == 300 && m == 0);
+    CHECK(ui.restoreWindowState("100 80 500 320 0"));
+    CHECK(ui.windowState() == "100 80 500 320 0");
+    CHECK(ui.restoreWindowState("90000 90000 500 320 0"));
+    std::string moved = ui.windowState();
+    CHECK(std::sscanf(moved.c_str(), "%d %d %d %d %d", &x, &y, &w, &h, &m) == 5);
+    SDL_Rect area{};
+    SDL_GetDisplayUsableBounds(SDL_GetPrimaryDisplay(), &area);
+    CHECK(x >= area.x && y >= area.y && x + w <= area.x + area.w && y + h <= area.y + area.h && w == 500);
+    CHECK(ui.restoreWindowState("0 0 50000 40000 0"));
+    std::string big = ui.windowState();
+    CHECK(std::sscanf(big.c_str(), "%d %d %d %d %d", &x, &y, &w, &h, &m) == 5);
+    CHECK(w <= area.w && h <= area.h);
+    CHECK(!ui.restoreWindowState(""));
+    CHECK(!ui.restoreWindowState("1 2 3"));
+    CHECK(!ui.restoreWindowState("1 2 0 4 0"));
+    CHECK(!ui.restoreWindowState("1 2 3 4 0 x"));
+}
+
+static bool hasFill(Ui& ui, Color c) {
+    ui.paint();
+    for (const RectCommand& r : ui.drawList().rects())
+        if (!r.is_shadow && r.color == c) return true;
+    return false;
+}
+
+static void testDarkMedia() {
+    Window window("media", 300, 200);
+    Renderer renderer(window);
+    Ui ui(window, renderer);
+    ui.setFont(font, 16);
+    ui.add(column(button("Go", [] {})));
+    FrameProbe::theme(0);
+    CHECK(ui.setStyle(":root { --panel: #00ff00; }\nbutton { background: var(--panel); }\n@media (prefers-color-scheme: dark) {\n  :root { --panel: #0000ff; }\n  label { color: #ffffff; }\n}"));
+    CHECK(ui.styleError().empty());
+    CHECK(hasFill(ui, Color{0, 255, 0, 255}));
+    FrameProbe::theme(1);
+    CHECK(hasFill(ui, Color{0, 0, 255, 255}) && !hasFill(ui, Color{0, 255, 0, 255}));
+    SDL_Event changed{};
+    changed.type = SDL_EVENT_SYSTEM_THEME_CHANGED;
+    SDL_PushEvent(&changed);
+    Event e;
+    bool woke = false;
+    while (window.pollEvent(e)) woke = woke || e.type == EventType::Expose;
+    CHECK(woke);
+    CHECK(hasFill(ui, Color{0, 255, 0, 255}));
+    CHECK(!ui.setStyle("@media (max-width: 600px) { button { color: red; } }"));
+    CHECK(ui.styleError().find("line 1") != std::string::npos);
+    CHECK(!ui.setStyle("@media (prefers-color-scheme: dark) {\n button { colr: red; }\n}"));
+    CHECK(ui.styleError().find("line 2") != std::string::npos);
+    FrameProbe::theme(0);
+}
+
 int main() {
     if (!font.load("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")) {
         std::printf("no font, skipped\n");
@@ -394,6 +460,8 @@ int main() {
     testAskOnCloseRequest();
     testDrop();
     testClipboard();
+    testWindowState();
+    testDarkMedia();
     if (failed) {
         std::printf("%d FAILED\n", failed);
         return 1;
