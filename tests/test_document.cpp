@@ -239,6 +239,202 @@ static void testStyle() {
     CHECK(f.ui.getError().empty());
 }
 
+
+static bool same(Color c, int r, int g, int b) { return c.r == r && c.g == g && c.b == b; }
+
+static const TextCommand* textOf(Fixture& f, const std::string& text) {
+    for (const TextCommand& t : UiAccess::drawList(f.ui).texts())
+        if (t.text == text) return &t;
+    return nullptr;
+}
+
+static int rectsOf(Fixture& f, int r, int g, int b, float* y = nullptr) {
+    int n = 0;
+    for (const RectCommand& c : UiAccess::drawList(f.ui).rects())
+        if (same(c.color, r, g, b) && !c.is_shadow) {
+            ++n;
+            if (y) *y = c.y;
+        }
+    return n;
+}
+
+static void testLineNumbers() {
+    Fixture f;
+    Document doc;
+    doc.setText("a\nb\nc");
+    f.show(column({}, editor({"code", nullptr}, doc)));
+    const TextCommand* one = textOf(f, "1");
+    const TextCommand* three = textOf(f, "3");
+    const TextCommand* a = textOf(f, "a");
+    CHECK(one && three && a);
+    if (one && a) {
+        CHECK(same(one->color, 0x9c, 0xa3, 0xaf));
+        CHECK(a->x > one->x);
+    }
+    float with = a ? a->x : 0;
+    CHECK(f.ui.setStyle("editor::line-number { display: none; }"));
+    UiAccess::paint(f.ui);
+    CHECK(!textOf(f, "1"));
+    a = textOf(f, "a");
+    CHECK(a && a->x < with);
+    CHECK(f.ui.setStyle("editor::line-number { color: #ff0000; padding: 0 30px 0 0; }"));
+    UiAccess::paint(f.ui);
+    one = textOf(f, "1");
+    a = textOf(f, "a");
+    CHECK(one && same(one->color, 255, 0, 0));
+    if (one && a) CHECK(a->x - one->x > 30);
+    doc.setText("1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+    f.ui.setFocus("code");
+    UiAccess::paint(f.ui);
+    f.key(Key::Home, true);
+    CHECK(textOf(f, "10") == nullptr);
+    f.key(Key::End, true);
+    CHECK(textOf(f, "10") != nullptr);
+}
+
+static void testCurrentLine() {
+    Fixture f;
+    Document doc;
+    doc.setText("one\ntwo\nthree");
+    f.show(column({}, editor({"code", nullptr}, doc)));
+    f.ui.setFocus("code");
+    UiAccess::paint(f.ui);
+    f.key(Key::Home, true);
+    float first = 0;
+    CHECK(rectsOf(f, 0xf3, 0xf4, 0xf6, &first) == 1);
+    f.key(Key::Down);
+    float second = 0;
+    CHECK(rectsOf(f, 0xf3, 0xf4, 0xf6, &second) == 1);
+    CHECK(second > first);
+    CHECK(f.ui.setStyle("editor::current-line { background: #00ff00; }"));
+    UiAccess::paint(f.ui);
+    CHECK(rectsOf(f, 0, 255, 0) == 1);
+    CHECK(f.ui.setStyle("editor::current-line { display: none; }"));
+    UiAccess::paint(f.ui);
+    CHECK(rectsOf(f, 0xf3, 0xf4, 0xf6) == 0);
+}
+
+static void testBrackets() {
+    Fixture f;
+    Document doc;
+    doc.setText("f(a[b]c)\n{x}\nzz");
+    f.show(column({}, editor({"code", nullptr}, doc)));
+    f.ui.setFocus("code");
+    UiAccess::paint(f.ui);
+    f.key(Key::Home, true);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 0);
+    f.key(Key::Right);
+    f.key(Key::Right);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 2);
+    f.key(Key::Right);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 2);
+    f.key(Key::End);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 2);
+    f.key(Key::Down);
+    f.key(Key::Home);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 2);
+    f.type("(");
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 0);
+    f.key(Key::Down);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 0);
+    CHECK(f.ui.setStyle("editor::bracket { display: none; }"));
+    f.key(Key::End);
+    CHECK(rectsOf(f, 0xdb, 0xe3, 0xf5) == 0);
+}
+
+static void testTabAndIndent() {
+    Fixture f;
+    Document doc;
+    doc.setText("    int a;");
+    f.show(column({}, editor({"code", nullptr}, doc)));
+    f.ui.setFocus("code");
+    UiAccess::paint(f.ui);
+    f.key(Key::End, true);
+    f.key(Key::Enter);
+    f.type("b");
+    CHECK(doc.text() == "    int a;\n    b");
+    f.key(Key::Home);
+    f.key(Key::Enter);
+    CHECK(doc.text() == "    int a;\n\n    b");
+    f.key(Key::Home, true);
+    f.key(Key::Tab);
+    CHECK(doc.text() == "        int a;\n\n    b");
+    f.key(Key::Right);
+    f.key(Key::Tab);
+    CHECK(doc.line(0) == "           int a;");
+    CHECK(f.ui.setStyle("editor { tab-size: 2; }"));
+    UiAccess::paint(f.ui);
+    doc.setText("x");
+    UiAccess::paint(f.ui);
+    f.key(Key::End, true);
+    f.key(Key::Tab);
+    CHECK(doc.text() == "x ");
+    f.key(Key::Tab);
+    CHECK(doc.text() == "x   ");
+    f.key(Key::Z, true);
+    f.key(Key::Z, true);
+    CHECK(doc.text() == "x");
+    CHECK(!f.ui.setStyle("editor { tab-size: 0; }"));
+    CHECK(!f.ui.setStyle("editor { tab-size: 2px; }"));
+}
+
+static void testColors() {
+    Fixture f;
+    Document doc;
+    doc.setText("int a;\nreturn a;");
+    doc.setColors(0, {{0, 3, "keyword"}, {4, 5, "name"}});
+    doc.setColors(1, {{0, 6, "keyword"}});
+    doc.setColors(5, {{0, 1, "keyword"}});
+    CHECK(f.ui.setStyle("editor::token.keyword { color: #c678dd; } editor::token.name { color: #61afef; }"));
+    f.show(row({}, editor({"left", nullptr}, doc), editor({"right", nullptr}, doc)));
+    int keywords = 0;
+    int names = 0;
+    for (const TextCommand& t : UiAccess::drawList(f.ui).texts()) {
+        if (t.text == "int" && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+        if (t.text == "return" && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+        if (t.text == "a" && same(t.color, 0x61, 0xaf, 0xef)) ++names;
+    }
+    CHECK(keywords == 4);
+    CHECK(names == 2);
+    f.ui.setFocus("left");
+    UiAccess::paint(f.ui);
+    f.key(Key::Home, true);
+    f.type("// top\n");
+    keywords = 0;
+    for (const TextCommand& t : UiAccess::drawList(f.ui).texts())
+        if ((t.text == "int" || t.text == "return") && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+    CHECK(keywords == 4);
+    f.key(Key::Down);
+    f.key(Key::End);
+    f.type(" b");
+    keywords = 0;
+    for (const TextCommand& t : UiAccess::drawList(f.ui).texts()) {
+        if (t.text == "int" && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+        if (t.text == "return" && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+    }
+    CHECK(keywords == 2);
+    doc.onChange([&] { doc.setColors(1, {{0, 3, "keyword"}}); });
+    f.type("c");
+    keywords = 0;
+    for (const TextCommand& t : UiAccess::drawList(f.ui).texts())
+        if (t.text == "int" && same(t.color, 0xc6, 0x78, 0xdd)) ++keywords;
+    CHECK(keywords == 2);
+    doc.onChange(nullptr);
+    doc.setColors(2, {{0, 6, "unknown"}, {2, 100, "keyword"}});
+    UiAccess::paint(f.ui);
+    const TextCommand* plain = textOf(f, "return");
+    const TextCommand* rest = textOf(f, " a; bc");
+    CHECK(plain && !same(plain->color, 0xc6, 0x78, 0xdd));
+    CHECK(rest && same(rest->color, 0xc6, 0x78, 0xdd));
+    doc.setText("가나다");
+    doc.setColors(0, {{1, 4, "keyword"}});
+    UiAccess::paint(f.ui);
+    const TextCommand* mid = textOf(f, "나");
+    CHECK(mid && same(mid->color, 0xc6, 0x78, 0xdd));
+    CHECK(f.ui.setStyle("editor::token.keyword:hover { color: red; }"));
+    CHECK(!f.ui.setStyle("textarea::token.keyword { color: red; }"));
+}
+
 int main() {
     const char* custom = std::getenv("CX_GUI_TEST_FONT");
     font_path = custom ? custom : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
@@ -251,6 +447,11 @@ int main() {
     testCursorShift();
     testDocumentOutlivesNothing();
     testStyle();
+    testLineNumbers();
+    testCurrentLine();
+    testBrackets();
+    testTabAndIndent();
+    testColors();
     if (failed) std::printf("%d checks failed\n", failed);
     return failed ? 1 : 0;
 }

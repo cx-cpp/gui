@@ -60,6 +60,7 @@ struct Look {
     Length line_height;
     bool line_multiple = false;
     bool ellipsis = false;
+    int tab_size = 0;
     float opacity = 1;
     bool background_state = false;
     bool color_state = false;

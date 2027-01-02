@@ -193,13 +193,13 @@ const std::initializer_list<std::pair<const char*, Align>> kItems = {
 const char* const kTypes[] = {"window", "column", "row", "button", "checkbox", "label", "input", "scroll", "menubar", "menu", "item", "image", "titlebar", "titlebutton", "slider", "progress", "dropdown", "option", "textarea", "editor", "radio", "radioitem", "scrollbar", "separator", "tabs", "tabbar", "tabbutton", "tabpage", "pages", "list", "listitem", "dialog", "floating", "tooltip", "contextmenu", "spin", "toggle", "collapse", "splitter", "hsplit", "vsplit", "statusbar", "toasts", "toast", "table", "tablehead", "tablecolumn", "tablerow", "tree", "treeitem", "icon", "spacer", "grid", "sidebar", "radiogroup"};
 const char* const kStates[] = {"hover", "active", "focus", "disabled", "checked", "first-child", "last-child", "root", "placeholder", "expanded", "collapsed"};
 const char* const kSides[] = {"top", "right", "bottom", "left"};
-const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent", "dirty"};
+const char* const kParts[] = {"box", "dot", "mark", "label", "track", "fill", "thumb", "arrow", "caret", "selection", "shortcut", "popup", "minimize", "maximize", "close", "backdrop", "title", "body", "up", "down", "header", "handle", "indent", "dirty", "line-number", "current-line", "bracket", "token"};
 const char* const kPartStates[] = {"hover", "active", "focus", "disabled", "checked"};
 
 bool hasPart(const std::string& type, const std::string& part) {
     static const std::pair<const char*, const char*> owners[] = {
         {"radio", " box dot label "},     {"checkbox", " box mark label "}, {"toggle", " track thumb label "}, {"collapse", " header arrow body "}, {"splitter", " handle "}, {"tablecolumn", " arrow handle "}, {"treeitem", " indent arrow "}, {"hsplit", " handle "}, {"vsplit", " handle "},   {"slider", " track fill thumb "},       {"progress", " track fill "},
-        {"dropdown", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "}, {"editor", " caret selection "},
+        {"dropdown", " arrow popup "},       {"scrollbar", " thumb "},           {"input", " caret selection "}, {"spin", " caret selection up down "},         {"textarea", " caret selection "}, {"editor", " caret selection line-number current-line bracket token "},
         {"item", " shortcut arrow mark "}, {"menu", " popup arrow shortcut "}, {"titlebar", " minimize maximize close "}, {"option", " mark "}, {"dialog", " backdrop title close body "}, {"floating", " backdrop body "}, {"tabbutton", " close dirty "}};
     for (const auto& [owner, list] : owners)
         if (type == owner) return std::string(list).find(" " + part + " ") != std::string::npos;
@@ -316,6 +316,9 @@ const char* const kBaseSheet =
     "input::caret, textarea::caret, editor::caret, spin::caret { width: 1.5px; }"
     "input::selection, textarea::selection, editor::selection, spin::selection { background: #e5e7eb; }"
     "input:focus::selection, textarea:focus::selection, editor:focus::selection, spin:focus::selection { background: #cfdcfd; }"
+    "editor::line-number { color: #9ca3af; padding: 0 12px 0 4px; }"
+    "editor::current-line { background: #f3f4f6; }"
+    "editor::bracket { background: #dbe3f5; border-radius: 2px; }"
     "spin::up, spin::down { width: 22px; border-left: 1px solid #e3e6eb; color: #6b7280; stroke-width: 1.5px; }"
     "spin::up { padding: 5px 7px 2px 7px; mark-shape: chevron-up; border-top-right-radius: 5px; }"
     "spin::down { padding: 2px 7px 5px 7px; mark-shape: chevron-down; border-bottom-right-radius: 5px; }"
@@ -1101,6 +1104,12 @@ LookSetter parseLook(const std::string& name, const std::string& value, bool& kn
         if (value != "normal" && value != "nowrap") return nullptr;
         return [wrap = value == "normal"](Look& l, bool) { l.wrap = wrap; };
     }
+    if (name == "tab-size") {
+        std::string unit;
+        float v = 0;
+        if (!parseNumber(value, v, unit) || !unit.empty() || v < 1 || v > 16 || v != std::floor(v)) return nullptr;
+        return [n = static_cast<int>(v)](Look& l, bool) { l.tab_size = n; };
+    }
     if (name == "text-overflow") {
         if (value != "clip" && value != "ellipsis") return nullptr;
         return [ellipsis = value == "ellipsis"](Look& l, bool) { l.ellipsis = ellipsis; };
@@ -1556,6 +1565,14 @@ bool StyleSheet::parseSelector(const std::string& text, Rule& rule, std::string&
                     return false;
                 }
                 std::size_t rest = i;
+                while (rest < s.size() && s[rest] == '.') {
+                    i = rest + 1;
+                    std::string n = name();
+                    if (n.empty()) return false;
+                    rule.part_names.push_back(n);
+                    rule.weight += 100;
+                    rest = i;
+                }
                 while (rest < s.size() && s[rest] == ':') {
                     i = rest + 1;
                     std::string state = lower(name());
@@ -1736,6 +1753,8 @@ void StyleSheet::apply(Node& root, const std::vector<Node*>& bars, Animation& cl
 
 std::vector<const StyleSheet::Rule*> StyleSheet::matching(const std::vector<const Node*>& path, bool hint, const std::string& part, const Node* part_node) const {
     auto states = [&](const Rule& rule) {
+        for (const std::string& name : rule.part_names)
+            if (!part_node || std::find(part_node->names.begin(), part_node->names.end(), name) == part_node->names.end()) return false;
         for (const std::string& state : rule.part_states) {
             if (!part_node) return false;
             bool on = false;

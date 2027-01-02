@@ -47,9 +47,52 @@ struct DocState {
 
     static std::shared_ptr<DocState> of(Document& doc) { return doc.state_; }
 
+    std::vector<std::vector<ColorRange>> colors;
+    std::string colors_base;
+    int colors_version = 0;
+    std::vector<std::string> color_names;
+
     void changed() {
         ++version;
+        if (!colors.empty()) moveColors();
         if (on_change) on_change();
+    }
+
+    void moveColors() {
+        const std::string& was = colors_base;
+        std::size_t keep = std::min(was.size(), text.size());
+        std::size_t head = static_cast<std::size_t>(std::mismatch(was.begin(), was.begin() + static_cast<std::ptrdiff_t>(keep), text.begin()).first - was.begin());
+        std::size_t tail = static_cast<std::size_t>(std::mismatch(was.rbegin(), was.rbegin() + static_cast<std::ptrdiff_t>(keep - head), text.rbegin()).first - was.rbegin());
+        std::size_t first = static_cast<std::size_t>(std::count(was.begin(), was.begin() + static_cast<std::ptrdiff_t>(head), '\n'));
+        std::vector<std::vector<ColorRange>> moved(lineStarts().size());
+        std::size_t delta = moved.size() - colors.size();
+        for (std::size_t k = 0; k < first && k < colors.size() && k < moved.size(); ++k) moved[k] = std::move(colors[k]);
+        std::size_t cut = was.size() - tail;
+        std::size_t new_cut = text.size() - tail;
+        auto keep_line = [&](std::size_t line, std::size_t start) {
+            std::size_t at = new_cut + (start - cut);
+            if (line >= first && line < colors.size() && line + delta < moved.size() && (start > cut || at == 0 || text[at - 1] == '\n')) moved[line + delta] = std::move(colors[line]);
+        };
+        std::size_t line = colors.size();
+        for (std::size_t i = was.size(); i-- > 0 && i + 1 >= cut;)
+            if (was[i] == '\n') keep_line(--line, i + 1);
+        if (cut == 0) keep_line(0, 0);
+        colors = std::move(moved);
+        colors_base = text;
+        ++colors_version;
+    }
+
+    void setColors(int line, std::vector<ColorRange> ranges) {
+        if (line < 0 || static_cast<std::size_t>(line) >= lineStarts().size()) return;
+        if (colors.empty()) {
+            colors.resize(lineStarts().size());
+            colors_base = text;
+        }
+        for (const ColorRange& range : ranges)
+            if (std::find(color_names.begin(), color_names.end(), range.name) == color_names.end()) color_names.push_back(range.name);
+        std::stable_sort(ranges.begin(), ranges.end(), [](const ColorRange& a, const ColorRange& b) { return a.start < b.start; });
+        colors[static_cast<std::size_t>(line)] = std::move(ranges);
+        ++colors_version;
     }
 
     const std::vector<std::size_t>& lineStarts() {
@@ -134,7 +177,7 @@ std::string singleLine(const std::string& text) {
     return out;
 }
 
-std::string multiLine(const std::string& text) {
+std::string multiLine(const std::string& text, int tab = 4) {
     std::string out;
     for (std::size_t i = 0; i < text.size(); ++i) {
         unsigned char c = static_cast<unsigned char>(text[i]);
@@ -142,7 +185,7 @@ std::string multiLine(const std::string& text) {
         if (c == '\n' || c == '\r')
             out += '\n';
         else if (c == '\t')
-            out += "    ";
+            out.append(static_cast<std::size_t>(tab), ' ');
         else if (c >= 0x20 && c != 0x7F)
             out += text[i];
     }
@@ -541,6 +584,8 @@ protected:
         known_ = value_;
         ++edits_;
         followed_ = true;
+        followed_view_ = view_;
+        followed_edits_ = edits_;
     }
 
     void notify() {
@@ -675,6 +720,8 @@ protected:
     TextHistory own_history_;
     TextHistory* hist_ = &own_history_;
     bool followed_ = false;
+    View followed_view_;
+    std::size_t followed_edits_ = 0;
 };
 
 class InputBox : public TextBox {
@@ -855,7 +902,8 @@ public:
         float step = lineStep(style_);
         if (!wraps()) side_scroll_ = std::clamp(side_scroll_, 0.f, maxSideScroll());
         bool followed = std::exchange(followed_, false);
-        if (!followed && (edits_ != placed_edits_ || !(view_ == placed_view_) || wraps() != placed_wrap_ || zoom_ != placed_zoom_)) {
+        bool moved = followed ? edits_ != followed_edits_ || !(view_ == followed_view_) : edits_ != placed_edits_ || !(view_ == placed_view_) || wraps() != placed_wrap_ || zoom_ != placed_zoom_;
+        if (moved) {
             std::size_t k = lineOf(caretPos(), upstream());
             float top = static_cast<float>(k) * step;
             if (top < scroll_) scroll_ = top;
@@ -863,7 +911,7 @@ public:
             if (wraps()) {
                 side_scroll_ = 0;
             } else {
-                float at = xIn(k, caretPos()) - (rect.x + padding().left) + side_scroll_;
+                float at = xIn(k, caretPos()) - textLeft() + side_scroll_;
                 if (at < side_scroll_) side_scroll_ = at;
                 if (at + caretWidth() > side_scroll_ + innerWidth()) side_scroll_ = at + caretWidth() - innerWidth();
             }
@@ -874,7 +922,7 @@ public:
         float top = rect.y + padding().top;
         bar_.place(Rect{std::round(rect.x + rect.width - (border().right + padding().right + width) / 2), top, width, innerHeight()}, innerHeight(), contentHeight(), scroll_);
         float thick = side_bar_.width();
-        side_bar_.place(Rect{rect.x + padding().left, std::round(rect.y + rect.height - (border().bottom + padding().bottom + thick) / 2), innerWidth(), thick}, innerWidth(), contentWidth(), side_scroll_);
+        side_bar_.place(Rect{textLeft(), std::round(rect.y + rect.height - (border().bottom + padding().bottom + thick) / 2), innerWidth(), thick}, innerWidth(), contentWidth(), side_scroll_);
         placed_wrap_ = wraps();
         placed_zoom_ = zoom_;
         placed_edits_ = edits_;
@@ -886,11 +934,12 @@ public:
         if (!hasFont(style)) return;
 
         Color ink = textColor(style, disabled);
-        float left = rect.x + padding().left;
+        float left = textLeft();
         float top = rect.y + padding().top;
         float step = lineStep(style);
         float height = textHeight(style);
         list.pushClip(left, top, innerWidth(), innerHeight());
+        paintUnder(list, style);
         std::size_t first = static_cast<std::size_t>(std::max(0.f, std::floor(scroll_ / step)));
         std::size_t lo = toShown(low());
         std::size_t hi = toShown(high());
@@ -908,7 +957,7 @@ public:
                 if (hi > line.end && line.hard) x2 += std::max(4.f, textWidth(style, " "));
                 if (x2 > x1) drawSelection(list, x1, y - (step - height) / 2, x2 - x1, step);
             }
-            if (line.end > line.start) drawText(list, style, lineX(k), y, laid_.substr(line.start, line.end - line.start), ink);
+            if (line.end > line.start) paintRow(list, style, k, y, ink);
             if (lo != hi && lo <= line.end && hi > line.start && select_.look.color && line.end > line.start) {
                 float x1 = xIn(k, std::max(lo, line.start));
                 float x2 = xIn(k, std::min(hi, line.end));
@@ -928,6 +977,7 @@ public:
         }
         if (focused) drawCaret(list, style, caret());
         list.popClip();
+        paintGutter(list, style);
         if (contentHeight() > innerHeight() + kSlack) bar_.draw(list, style, false);
         if (!wraps() && contentWidth() > innerWidth() + kSlack) side_bar_.draw(list, style, false);
     }
@@ -935,7 +985,7 @@ public:
     Rect caret() const override {
         std::size_t pos = caretPos();
         std::size_t k = lineOf(pos, upstream());
-        float x = std::min(xIn(k, pos), rect.x + padding().left + innerWidth() - caretWidth());
+        float x = std::min(xIn(k, pos), textLeft() + innerWidth() - caretWidth());
         return Rect{x, rowY(k) - 1, caretWidth(), textHeight(style_) + 2};
     }
 
@@ -984,7 +1034,7 @@ public:
         view_.compose.clear();
         std::string lines = multiLine(text);
         if (!lines.empty()) replace(lines, Edit::Type);
-        if (std::exchange(enter_waits_, false)) replace("\n", Edit::Type);
+        if (std::exchange(enter_waits_, false)) replace(newline(), Edit::Type);
         notify();
     }
 
@@ -1018,12 +1068,26 @@ public:
         return used;
     }
 
-private:
+protected:
+    float textLeft() const { return rect.x + padding().left + reserved(); }
+
+    virtual std::string newline() const { return "\n"; }
+
+    virtual void paintUnder(DrawList&, const TextStyle&) const {}
+
+    virtual void paintRow(DrawList& list, const TextStyle& style, std::size_t k, float y, Color ink) const {
+        const Line& line = lines_[k];
+        drawText(list, style, lineX(k), y, laid_.substr(line.start, line.end - line.start), ink);
+    }
+
+    virtual void paintGutter(DrawList&, const TextStyle&) const {}
+
     struct Line {
         std::size_t start = 0;
         std::size_t end = 0;
         float width = 0;
         bool hard = true;
+        std::size_t doc = 0;
     };
 
     bool handleKey(const Event& e) {
@@ -1037,7 +1101,7 @@ private:
         switch (e.key) {
             case Key::Enter:
                 if (!plain) return false;
-                replace("\n", Edit::Type);
+                replace(newline(), Edit::Type);
                 return true;
             case Key::Up:
             case Key::Down:
@@ -1066,7 +1130,7 @@ private:
 
     void vertical(int delta, bool shift) {
         std::size_t k = lineOf(view_.cursor, upstream());
-        float left = rect.x + padding().left;
+        float left = textLeft();
         if (!(goal_set_ && goal_at_ == view_.cursor && goal_edits_ == edits_)) goal_ = xIn(k, view_.cursor) - left;
         long target = static_cast<long>(k) + delta;
         bool soft = false;
@@ -1149,7 +1213,7 @@ private:
         return k;
     }
 
-    float lineX(std::size_t k) const { return rect.x + padding().left + std::max(0.f, innerWidth() - lines_[k].width) * align() - side_scroll_; }
+    float lineX(std::size_t k) const { return textLeft() + std::max(0.f, innerWidth() - lines_[k].width) * align() - side_scroll_; }
 
     bool wraps() const { return wrap_override_ ? *wrap_override_ : style_.wrap; }
 
@@ -1194,9 +1258,11 @@ private:
         laid_size_ = style_.size;
         laid_bold_ = style_.bold;
         lines_.clear();
-        for (std::size_t from = 0;;) {
+        for (std::size_t from = 0, doc = 0;; ++doc) {
             std::size_t end = std::min(laid_.find('\n', from), laid_.size());
+            std::size_t at = lines_.size();
             breakLine(from, end, width);
+            for (std::size_t k = at; k < lines_.size(); ++k) lines_[k].doc = doc;
             if (end == laid_.size()) break;
             from = end + 1;
         }
@@ -1262,12 +1328,230 @@ private:
 
 class EditorBox : public TextAreaBox {
 public:
-    explicit EditorBox(std::shared_ptr<DocState> doc) : TextAreaBox("", doc->text, 4, nullptr, doc.get()), doc_state_(std::move(doc)) {}
+    explicit EditorBox(std::shared_ptr<DocState> doc) : TextAreaBox("", doc->text, 4, nullptr, doc.get()), doc_state_(std::move(doc)) {
+        parts.push_back(&number_);
+        parts.push_back(&line_);
+        parts.push_back(&bracket_);
+        parts.push_back(&pair_);
+    }
 
     const char* type() const override { return "editor"; }
 
+    void syncParts() override {
+        TextAreaBox::syncParts();
+        const std::vector<std::string>& names = doc_state_->color_names;
+        for (std::size_t i = tokens_.size(); i < names.size(); ++i) {
+            auto part = std::make_unique<Part>("token");
+            part->names = {names[i]};
+            parts.push_back(part.get());
+            tokens_.push_back(std::move(part));
+        }
+    }
+
+    void measure(const TextStyle& style) override {
+        TextAreaBox::measure(style);
+        for (Part* part : {&number_, &line_, &bracket_, &pair_}) part->prepare(style);
+        for (const std::unique_ptr<Part>& token : tokens_) token->prepare(style);
+    }
+
+    void place(float x, float y) override {
+        gutter_ = 0;
+        if (number_.shown()) {
+            TextStyle own = number_.styled(style_);
+            int digits = 1;
+            for (std::size_t n = doc_state_->lineStarts().size(); n >= 10; n /= 10) ++digits;
+            float width = hasFont(own) ? textWidth(own, std::string(static_cast<std::size_t>(digits), '0')) : 0;
+            gutter_ = std::clamp(std::ceil(number_.outerWidth(width)), 0.f, std::max(0.f, rect.width - padding().left - padding().right));
+        }
+        TextAreaBox::place(x, y);
+        number_.at(rect.x + padding().left, rect.y + padding().top, gutter_, innerHeight());
+        findBracket();
+        placeMarks();
+    }
+
+    bool changed() const override { return doc_state_->colors_version != shown_colors_ || TextAreaBox::changed(); }
+
+    void synced() override {
+        shown_colors_ = doc_state_->colors_version;
+        TextAreaBox::synced();
+    }
+
+    bool key(const Event& e, Window& window) override {
+        if (e.key != Key::Tab || e.ctrl || e.alt || e.shift) return TextAreaBox::key(e, window);
+        refresh();
+        if (!view_.compose.empty()) return true;
+        std::size_t from = lineRange(low()).first;
+        std::size_t column = static_cast<std::size_t>(std::count_if(value_.begin() + static_cast<std::ptrdiff_t>(from), value_.begin() + static_cast<std::ptrdiff_t>(low()), [](char c) { return (static_cast<unsigned char>(c) & 0xC0) != 0x80; }));
+        std::size_t tab = static_cast<std::size_t>(tabSize());
+        replace(std::string(tab - column % tab, ' '), Edit::Type);
+        notify();
+        return true;
+    }
+
+protected:
+    float reserved() const override { return gutter_; }
+
+    std::string newline() const override {
+        std::size_t at = low();
+        std::size_t from = lineRange(at).first;
+        std::size_t end = from;
+        while (end < at && value_[end] == ' ') ++end;
+        return "\n" + value_.substr(from, end - from);
+    }
+
+    std::string clean(const std::string& text) const override { return multiLine(text, tabSize()); }
+
+    void paintUnder(DrawList& list, const TextStyle& style) const override {
+        if (line_.rect.width > 0) line_.draw(list, style);
+        if (bracket_.rect.width > 0) bracket_.draw(list, style);
+        if (pair_.rect.width > 0) pair_.draw(list, style);
+    }
+
+    void paintRow(DrawList& list, const TextStyle& style, std::size_t k, float y, Color ink) const override {
+        const Line& line = lines_[k];
+        const std::vector<std::vector<ColorRange>>& colors = doc_state_->colors;
+        const std::vector<std::size_t>& starts = doc_state_->lineStarts();
+        if (line.doc >= colors.size() || colors[line.doc].empty() || line.doc >= starts.size()) {
+            TextAreaBox::paintRow(list, style, k, y, ink);
+            return;
+        }
+        std::size_t base = starts[line.doc];
+        std::size_t length = (line.doc + 1 < starts.size() ? starts[line.doc + 1] - 1 : value_.size()) - base;
+        auto edge = [&](int at) {
+            std::size_t pos = static_cast<std::size_t>(std::clamp(at, 0, static_cast<int>(length)));
+            while (pos < length && (static_cast<unsigned char>(value_[base + pos]) & 0xC0) == 0x80) ++pos;
+            return toShown(base + pos);
+        };
+        auto draw = [&](std::size_t from, std::size_t to, Color color) {
+            if (to > from) drawText(list, style, xIn(k, from), y, laid_.substr(from, to - from), color);
+        };
+        std::size_t pos = line.start;
+        for (const ColorRange& range : colors[line.doc]) {
+            std::size_t from = std::max(edge(range.start), pos);
+            std::size_t to = std::min(edge(range.end), line.end);
+            if (from >= to) continue;
+            draw(pos, from, ink);
+            draw(from, to, tokenColor(range.name, ink));
+            pos = to;
+        }
+        draw(pos, line.end, ink);
+    }
+
+    void paintGutter(DrawList& list, const TextStyle& style) const override {
+        if (gutter_ <= 0 || !number_.shown()) return;
+        number_.draw(list, style);
+        TextStyle own = number_.styled(style);
+        if (!hasFont(own)) return;
+        Color color = textColor(own, disabled);
+        Rect in = number_.inner();
+        float step = lineStep(style);
+        float height = textHeight(style);
+        list.pushClip(number_.rect.x, number_.rect.y, number_.rect.width, number_.rect.height);
+        for (std::size_t k = static_cast<std::size_t>(std::max(0.f, std::floor(scroll_ / step))); k < lines_.size(); ++k) {
+            float y = rowY(k);
+            if (y - (step - height) / 2 > number_.rect.y + number_.rect.height) break;
+            if (k > 0 && lines_[k - 1].doc == lines_[k].doc) continue;
+            std::string label = std::to_string(lines_[k].doc + 1);
+            drawText(list, own, in.x + in.width - textWidth(own, label), y + (height - textHeight(own)) / 2, label, color);
+        }
+        list.popClip();
+    }
+
 private:
+    int tabSize() const { return look.tab_size > 0 ? look.tab_size : 4; }
+
+    Color tokenColor(const std::string& name, Color ink) const {
+        if (disabled) return ink;
+        const std::vector<std::string>& names = doc_state_->color_names;
+        std::size_t i = static_cast<std::size_t>(std::find(names.begin(), names.end(), name) - names.begin());
+        if (i >= tokens_.size()) return ink;
+        const Part& part = *tokens_[i];
+        return !part.layout.hidden && part.look.color ? *part.look.color : ink;
+    }
+
+    void findBracket() {
+        if (bracket_edits_ == edits_ && bracket_view_ == view_ && bracket_on_ == bracket_.shown()) return;
+        bracket_edits_ = edits_;
+        bracket_view_ = view_;
+        bracket_on_ = bracket_.shown();
+        bracket_at_ = match_at_ = std::string::npos;
+        if (!bracket_on_ || low() != high() || !view_.compose.empty()) return;
+        auto kind = [](char c) {
+            switch (c) {
+                case '(': return 1;
+                case ')': return -1;
+                case '[': return 2;
+                case ']': return -2;
+                case '{': return 3;
+                case '}': return -3;
+                default: return 0;
+            }
+        };
+        const std::string& text = value_;
+        std::size_t at = view_.cursor;
+        std::size_t from = at > 0 && kind(text[at - 1]) ? at - 1 : at < text.size() && kind(text[at]) ? at : std::string::npos;
+        if (from == std::string::npos) return;
+        int want = kind(text[from]);
+        int depth = 0;
+        if (want > 0) {
+            for (std::size_t i = from; i < text.size(); ++i) {
+                int c = kind(text[i]);
+                if (c == want) ++depth;
+                if (c == -want && --depth == 0) {
+                    bracket_at_ = from;
+                    match_at_ = i;
+                    return;
+                }
+            }
+        } else {
+            for (std::size_t i = from + 1; i-- > 0;) {
+                int c = kind(text[i]);
+                if (c == want) ++depth;
+                if (c == -want && --depth == 0) {
+                    bracket_at_ = from;
+                    match_at_ = i;
+                    return;
+                }
+            }
+        }
+    }
+
+    void placeMarks() {
+        float step = lineStep(style_);
+        float lift = (step - textHeight(style_)) / 2;
+        line_.at(0, 0, 0, 0);
+        if (line_.shown() && !lines_.empty()) {
+            std::size_t k = lineOf(caretPos(), upstream());
+            std::size_t a = k;
+            std::size_t b = k;
+            while (a > 0 && lines_[a - 1].doc == lines_[k].doc) --a;
+            while (b + 1 < lines_.size() && lines_[b + 1].doc == lines_[k].doc) ++b;
+            line_.at(textLeft(), rowY(a) - lift, innerWidth(), step * static_cast<float>(b - a + 1));
+        }
+        auto mark = [&](Part& part, std::size_t pos) {
+            part.at(0, 0, 0, 0);
+            if (pos == std::string::npos || pos >= laid_.size()) return;
+            std::size_t k = lineOf(pos, false);
+            float x = xIn(k, pos);
+            part.at(x, rowY(k) - lift, xIn(k, nextPos(laid_, pos)) - x, step);
+        };
+        mark(bracket_, bracket_at_);
+        mark(pair_, match_at_);
+    }
+
     std::shared_ptr<DocState> doc_state_;
+    Part number_{"line-number"};
+    Part line_{"current-line"};
+    Part bracket_{"bracket"};
+    Part pair_{"bracket"};
+    std::vector<std::unique_ptr<Part>> tokens_;
+    float gutter_ = 0;
+    int shown_colors_ = 0;
+    std::size_t bracket_edits_ = static_cast<std::size_t>(-1);
+    View bracket_view_;
+    bool bracket_on_ = false;
+    std::size_t bracket_at_ = std::string::npos;
+    std::size_t match_at_ = std::string::npos;
 };
 
 class SpinBox;
@@ -1534,5 +1818,7 @@ std::string_view Document::line(int index) const {
 int Document::version() const { return state_->version; }
 
 void Document::onChange(std::function<void()> function) { state_->on_change = std::move(function); }
+
+void Document::setColors(int line, std::vector<ColorRange> ranges) { state_->setColors(line, std::move(ranges)); }
 
 }  // namespace cx::gui

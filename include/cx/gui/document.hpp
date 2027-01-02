@@ -3,12 +3,19 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace cx::gui {
 
 namespace detail {
 struct DocState;
 }  // namespace detail
+
+struct ColorRange {
+    int start = 0;
+    int end = 0;
+    std::string name;
+};
 
 class Document {
 public:
@@ -25,6 +32,7 @@ public:
     std::string_view line(int index) const;
     int version() const;
     void onChange(std::function<void()> function);
+    void setColors(int line, std::vector<ColorRange> ranges);
 
 private:
     friend struct detail::DocState;

@@ -65,6 +65,7 @@ private:
         bool hint = false;
         bool base = false;
         std::string part;
+        std::vector<std::string> part_names;
         std::vector<std::string> part_states;
         std::vector<Declaration> declarations;
         std::string text;
