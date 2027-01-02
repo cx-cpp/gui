@@ -1817,6 +1817,18 @@ std::string_view Document::line(int index) const {
 
 int Document::version() const { return state_->version; }
 
+void Document::setSaved() {
+    TextHistory& history = state_->history;
+    history.saved_at = history.at;
+    history.saved = state_->text;
+    history.forced_modified = false;
+}
+
+bool Document::getModified() const {
+    const TextHistory& history = state_->history;
+    return history.at != history.saved_at && history.saved != state_->text;
+}
+
 void Document::onChange(std::function<void()> function) { state_->on_change = std::move(function); }
 
 void Document::setColors(int line, std::vector<ColorRange> ranges) { state_->setColors(line, std::move(ranges)); }

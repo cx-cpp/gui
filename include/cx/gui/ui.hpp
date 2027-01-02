@@ -529,6 +529,33 @@ private:
     std::shared_ptr<detail::Link> link_;
 };
 
+class Editor {
+public:
+    Editor() = default;
+    explicit operator bool() const;
+    void undo() const;
+    void redo() const;
+    void cut() const;
+    void copy() const;
+    void paste() const;
+    void selectAll() const;
+    std::string getSelection() const;
+    bool canUndo() const;
+    bool canRedo() const;
+    bool find(const std::string& text, FindOptions options) const;
+    void replace(const std::string& text) const;
+    int replaceAll(const std::string& find, const std::string& with, FindOptions options) const;
+    int getCursorLine() const;
+    int getCursorColumn() const;
+    bool goToLine(int line) const;
+
+private:
+    friend class Ui;
+    explicit Editor(std::shared_ptr<detail::Link> link) : link_(std::move(link)) {}
+    detail::Node* node() const { return link_ ? link_->node : nullptr; }
+    std::shared_ptr<detail::Link> link_;
+};
+
 class TabBar {
 public:
     TabBar() = default;
@@ -719,6 +746,7 @@ public:
 
     TextArea findTextarea(const std::string& id);
     Input findInput(const std::string& id);
+    Editor findEditor(const std::string& id);
     TabBar findTabBar(const std::string& id);
     Pages findPages(const std::string& id);
 

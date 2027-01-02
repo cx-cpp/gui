@@ -8053,6 +8053,40 @@ std::string TextArea::getFont() const { return node() ? node()->fontFamily() : s
 
 int TextArea::getFontSize() const { return node() ? node()->fontPixels() : 0; }
 
+Editor::operator bool() const { return node() != nullptr; }
+
+void Editor::undo() const { editBox(node(), Key::Z); }
+
+void Editor::redo() const { editBox(node(), Key::Y); }
+
+void Editor::cut() const { editBox(node(), Key::X); }
+
+void Editor::copy() const { editBox(node(), Key::C); }
+
+void Editor::paste() const { editBox(node(), Key::V); }
+
+void Editor::selectAll() const { editBox(node(), Key::A); }
+
+std::string Editor::getSelection() const { return node() ? node()->selection() : std::string(); }
+
+bool Editor::canUndo() const { return editHas(node(), 2); }
+
+bool Editor::canRedo() const { return editHas(node(), 4); }
+
+bool Editor::find(const std::string& text, FindOptions options) const { return node() && node()->findText(text, options); }
+
+void Editor::replace(const std::string& text) const {
+    if (node()) node()->replaceText(text);
+}
+
+int Editor::replaceAll(const std::string& find, const std::string& with, FindOptions options) const { return node() ? node()->replaceAllText(find, with, options) : 0; }
+
+int Editor::getCursorLine() const { return node() ? node()->caretLine() : 0; }
+
+int Editor::getCursorColumn() const { return node() ? node()->caretColumn() : 0; }
+
+bool Editor::goToLine(int line) const { return node() && node()->moveToLine(line); }
+
 Input::operator bool() const { return node() != nullptr; }
 
 void Input::undo() const { editBox(node(), Key::Z); }
@@ -8755,6 +8789,8 @@ void Ui::setShortcut(const std::string& id, const std::string& keys) {
 TextArea Ui::findTextarea(const std::string& id) { return TextArea(linkTo(lookup(id, "textarea"))); }
 
 Input Ui::findInput(const std::string& id) { return Input(linkTo(lookup(id, "input"))); }
+
+Editor Ui::findEditor(const std::string& id) { return Editor(linkTo(lookup(id, "editor"))); }
 
 TabBar Ui::findTabBar(const std::string& id) {
     Node* node = lookup(id);

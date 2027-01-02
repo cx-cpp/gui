@@ -435,6 +435,83 @@ static void testColors() {
     CHECK(!f.ui.setStyle("textarea::token.keyword { color: red; }"));
 }
 
+static void testEditorHandle() {
+    Fixture f;
+    Document doc;
+    doc.setText("alpha beta\nalpha");
+    f.show(row({}, editor({"left", nullptr}, doc), editor({"right", nullptr}, doc), textarea({"notes", nullptr}, "", "")));
+    Editor left = f.ui.findEditor("left");
+    Editor right = f.ui.findEditor("right");
+    CHECK(left);
+    CHECK(right);
+    CHECK(!f.ui.findEditor("notes"));
+    CHECK(!f.ui.findEditor("missing"));
+    CHECK(!Editor());
+    CHECK(left.goToLine(2));
+    CHECK(left.getCursorLine() == 2);
+    CHECK(left.getCursorColumn() == 1);
+    CHECK(!left.goToLine(9));
+    CHECK(left.find("beta", FindOptions{}));
+    CHECK(left.getSelection() == "beta");
+    CHECK(left.getCursorLine() == 1);
+    CHECK(left.getCursorColumn() == 11);
+    left.replace("gamma");
+    CHECK(doc.text() == "alpha gamma\nalpha");
+    UiAccess::paint(f.ui);
+    CHECK(left.canUndo());
+    CHECK(right.canUndo());
+    CHECK(!left.canRedo());
+    left.undo();
+    CHECK(doc.text() == "alpha beta\nalpha");
+    UiAccess::paint(f.ui);
+    CHECK(right.canRedo());
+    right.redo();
+    CHECK(doc.text() == "alpha gamma\nalpha");
+    UiAccess::paint(f.ui);
+    CHECK(right.replaceAll("alpha", "x", FindOptions{}) == 2);
+    CHECK(doc.text() == "x gamma\nx");
+    UiAccess::paint(f.ui);
+    left.selectAll();
+    CHECK(left.getSelection() == "x gamma\nx");
+    Editor none;
+    none.undo();
+    none.replace("z");
+    CHECK(!none.find("x", FindOptions{}));
+    CHECK(none.getCursorLine() == 0);
+    CHECK(doc.text() == "x gamma\nx");
+}
+
+static void testSaved() {
+    Fixture f;
+    Document doc;
+    CHECK(!doc.getModified());
+    doc.setText("saved");
+    CHECK(doc.getModified());
+    doc.setSaved();
+    CHECK(!doc.getModified());
+    f.show(row({}, editor({"left", nullptr}, doc), editor({"right", nullptr}, doc)));
+    f.ui.setFocus("left");
+    UiAccess::paint(f.ui);
+    f.key(Key::End, true);
+    f.type("!");
+    CHECK(doc.text() == "saved!");
+    CHECK(doc.getModified());
+    f.key(Key::Z, true);
+    CHECK(doc.text() == "saved");
+    CHECK(!doc.getModified());
+    f.ui.setFocus("right");
+    UiAccess::paint(f.ui);
+    f.type("?");
+    CHECK(doc.getModified());
+    doc.setSaved();
+    CHECK(!doc.getModified());
+    f.ui.findEditor("left").undo();
+    CHECK(doc.text() == "saved");
+    CHECK(doc.getModified());
+    f.ui.findEditor("left").redo();
+    CHECK(!doc.getModified());
+}
+
 int main() {
     const char* custom = std::getenv("CX_GUI_TEST_FONT");
     font_path = custom ? custom : "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
@@ -452,6 +529,8 @@ int main() {
     testBrackets();
     testTabAndIndent();
     testColors();
+    testEditorHandle();
+    testSaved();
     if (failed) std::printf("%d checks failed\n", failed);
     return failed ? 1 : 0;
 }

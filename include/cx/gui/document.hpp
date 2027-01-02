@@ -31,6 +31,8 @@ public:
     int lineCount() const;
     std::string_view line(int index) const;
     int version() const;
+    void setSaved();
+    bool getModified() const;
     void onChange(std::function<void()> function);
     void setColors(int line, std::vector<ColorRange> ranges);
 
